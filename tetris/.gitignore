@@ -1,0 +1,3 @@
+tests/tetris.bin
+tools/build.tmp.*
+__pycache__/
