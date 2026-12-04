@@ -174,7 +174,8 @@ total_games:
 
 @ ----------------------------------------------------------------------------
 @  history_screen: the list of past games, newest first
-@  HROWMAX rows per page: date and time, White, Black, result. Up and
+@  HROWMAX games per page, two lines each: date, time and result, then
+@  White - Black. Up and
 @  down move the selection, 4 and 6 go a page back or forward, ENTER
 @  replays the selected game, EXIT goes back to the title screen.
 @  The rows of the page shown are kept in the row cache, read again only
@@ -234,7 +235,7 @@ hs_paint:
         movs r3, #0
         bl buf_at
         mov r6, r5
-        movs r7, #24
+        movs r7, #26
 hs_row:
         add r0, r5, #HROWMAX
         cmp r6, r0
@@ -245,11 +246,11 @@ hs_row:
         mov r1, r7
         bl draw_hrow
         adds r6, #1
-        adds r7, #15
+        adds r7, #33
         b hs_row
 hs_foot:
         movs r0, #4
-        movs r1, #226
+        movs r1, #224
         ldr r2, =STR_HISTKEYS
         movs r3, #0
         bl text_at
@@ -312,10 +313,9 @@ hs_done:
         pop {r4-r7, pc}
 
 @ ----------------------------------------------------------------------------
-@  draw_hrow: r0 = row, r1 = y: one row of the game list from the cache
-@  Columns, a character apart: date and time (16 characters) at x = 2,
-@  White (up to 13) at 121, Black at 219, result at 317. The selected row
-@  is white on a black bar.
+@  draw_hrow: r0 = row, r1 = y: one game of the list, from the row cache,
+@  on two lines: date and time at x = 4 with the result at x = 300, then
+@  White - Black at x = 22. The selected game is white on a black bar.
 @    r4 cache slot    r5 y    r6 flags
 @ ----------------------------------------------------------------------------
 draw_hrow:
@@ -331,32 +331,33 @@ draw_hrow:
         bne dh_text
         movs r6, #2             @ Selected
         movs r0, #0
-        mov r1, r5
+        subs r1, r5, #1
         movw r2, #400
-        movs r3, #FH
+        movs r3, #33
         movs r12, #1
         bl rect_c
 dh_text:
-        movs r0, #2
+        movs r0, #4             @ Date and time
         mov r1, r5
         mov r2, r4
         mov r3, r6
         bl draw_text
-        movs r0, #121
-        mov r1, r5
-        add r2, r4, #20
-        mov r3, r6
-        bl draw_text
-        movs r0, #219
-        mov r1, r5
-        add r2, r4, #36
-        mov r3, r6
-        bl draw_text
-        movw r0, #317
+        movw r0, #300           @ Result
         mov r1, r5
         add r2, r4, #52
         mov r3, r6
         bl draw_text
+        add r0, r11, #U_BUF     @ White - Black
+        add r1, r4, #20
+        bl put_cstr
+        ldr r1, =STR_VS
+        bl put_str
+        add r1, r4, #36
+        bl put_cstr
+        movs r0, #22
+        adds r1, r5, #16
+        mov r3, r6
+        bl buf_at
         pop {r4-r6, pc}
         .ltorg
 
@@ -559,11 +560,11 @@ wok_none:
 @ ----------------------------------------------------------------------------
 @  draw_rpanel: the side panel during a replay (draw_panel comes here)
 @    y = 2    Replay, double size
-@    y = 34   date and time of the game
-@    y = 49   White: name     y = 64   Black: name
-@    y = 79   Result: 1-0     y = 94   Ply n of N
-@    y = 112  the last five full moves up to the position shown
-@    y = 195  the keys, three lines
+@    y = 36   date and time of the game
+@    y = 53   W: name         y = 70   B: name
+@    y = 87   Result: 1-0     y = 104  Ply n of N
+@    y = 123  the last three full moves up to the position shown
+@    y = 189  the keys, three lines
 @ ----------------------------------------------------------------------------
 draw_rpanel:
         push {r4, lr}
@@ -579,7 +580,7 @@ draw_rpanel:
         movs r3, #5
         bl text_at
         movs r0, #PX            @ Date
-        movs r1, #34
+        movs r1, #36
         add r2, r11, #U_GDATE
         movs r3, #0
         bl draw_text
@@ -589,7 +590,7 @@ draw_rpanel:
         add r1, r11, #W_NAME
         bl put_cstr
         movs r0, #PX
-        movs r1, #49
+        movs r1, #53
         movs r3, #0
         bl buf_at
         add r0, r11, #U_BUF     @ Black: name
@@ -598,7 +599,7 @@ draw_rpanel:
         add r1, r11, #B_NAME
         bl put_cstr
         movs r0, #PX
-        movs r1, #64
+        movs r1, #70
         movs r3, #0
         bl buf_at
         add r0, r11, #U_BUF     @ Result: 1-0
@@ -607,7 +608,7 @@ draw_rpanel:
         add r1, r11, #U_RESULT
         bl put_cstr
         movs r0, #PX
-        movs r1, #79
+        movs r1, #87
         movs r3, #0
         bl buf_at
         add r0, r11, #U_BUF     @ Ply n of N
@@ -620,24 +621,24 @@ draw_rpanel:
         ldr r1, [r11, #U_RPLEN]
         bl put_num
         movs r0, #PX
-        movs r1, #94
+        movs r1, #104
         movs r3, #0
         bl buf_at
-        movs r0, #112           @ The moves
-        movs r1, #5
+        movs r0, #123           @ The moves
+        movs r1, #3
         bl draw_moves
         movs r0, #PX            @ Keys
-        movs r1, #195
+        movs r1, #189
         ldr r2, =STR_RKEYS1
         movs r3, #0
         bl text_at
         movs r0, #PX
-        movs r1, #210
+        movs r1, #206
         ldr r2, =STR_RKEYS2
         movs r3, #0
         bl text_at
         movs r0, #PX
-        movs r1, #225
+        movs r1, #223
         ldr r2, =STR_RKEYS3
         movs r3, #0
         bl text_at
@@ -657,12 +658,13 @@ STR_FREND:      .asciz " Get Explode DROP THEN END"
 STR_NOGAMES:    .asciz "No games yet"
 STR_PRESSKEY:   .asciz "Press a key"
 STR_PASTGAMES:  .asciz "Past games ("
-STR_HISTKEYS:   .asciz "ENTER replay   4 6 page   EXIT back"
+STR_HISTKEYS:   .asciz "ENTER replay  4 6 page  EXIT back"
+STR_VS:         .asciz " - "
 STR_REPLAY:     .asciz "Replay"
 STR_RESULTC:    .asciz "Result: "
 STR_PLY:        .asciz "Ply "
 STR_OF:         .asciz " of "
 STR_RKEYS1:     .asciz "4 6 back, next"
 STR_RKEYS2:     .asciz "8 2 start, end"
-STR_RKEYS3:     .asciz "5 play  EXIT list"
+STR_RKEYS3:     .asciz "5 play EXIT list"
         .align 2

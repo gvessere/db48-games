@@ -218,7 +218,7 @@
 @ shifted left, like 3072 = 0xC0 << 4. Those used with ldr/str need not.)
 @ Areas shared while nothing else uses them
         .equ HROWS, MOVES       @ Row cache of the game list: HROWMAX rows
-        .equ HROWMAX, 13        @ of 64 bytes (date, white, black, result)
+        .equ HROWMAX, 6         @ of 64 bytes (date, white, black, result)
         .equ LOADBUF, HIST - 64 @ A saved game is read here: the moves end
         .equ LOADCAP, W_NAME - LOADBUF @ up in HIST (1280 bytes)
         .equ SAVEBUF, MOVES + 512 @ Text buffer, 512 bytes (shares MOVES:
@@ -231,9 +231,9 @@
         .equ MAXPLY, 24         @ Deepest ply of the capture search
 
 @ Screen layout. The screen is 400 x 240 pixels, 1 bit per pixel.
-        .equ FW, 7              @ Font: 7x14 bold
-        .equ FH, 14
-        .equ FMASK, 0x7F        @ The FW bits of a font row
+        .equ FW, 9              @ Font: 9x15 bold
+        .equ FH, 15
+        .equ FMASK, 0x1FF       @ The FW bits of a font row
         .equ BX, 8              @ Board left
         .equ BY, 8              @ Board top
         .equ SQ, 28             @ Square size

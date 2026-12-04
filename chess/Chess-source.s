@@ -218,7 +218,7 @@
 @ shifted left, like 3072 = 0xC0 << 4. Those used with ldr/str need not.)
 @ Areas shared while nothing else uses them
         .equ HROWS, MOVES       @ Row cache of the game list: HROWMAX rows
-        .equ HROWMAX, 13        @ of 64 bytes (date, white, black, result)
+        .equ HROWMAX, 6         @ of 64 bytes (date, white, black, result)
         .equ LOADBUF, HIST - 64 @ A saved game is read here: the moves end
         .equ LOADCAP, W_NAME - LOADBUF @ up in HIST (1280 bytes)
         .equ SAVEBUF, MOVES + 512 @ Text buffer, 512 bytes (shares MOVES:
@@ -231,9 +231,9 @@
         .equ MAXPLY, 24         @ Deepest ply of the capture search
 
 @ Screen layout. The screen is 400 x 240 pixels, 1 bit per pixel.
-        .equ FW, 7              @ Font: 7x14 bold
-        .equ FH, 14
-        .equ FMASK, 0x7F        @ The FW bits of a font row
+        .equ FW, 9              @ Font: 9x15 bold
+        .equ FH, 15
+        .equ FMASK, 0x1FF       @ The FW bits of a font row
         .equ BX, 8              @ Board left
         .equ BY, 8              @ Board top
         .equ SQ, 28             @ Square size
@@ -1976,7 +1976,7 @@ sl_done:
         .ltorg
 
 @ ----------------------------------------------------------------------------
-@  Text: FW x FH font (7 x 14 bold). flags: 1 extra bold (double size
+@  Text: FW x FH font (9 x 15 bold). flags: 1 extra bold (double size
 @  only), 2 white on black, 4 double size
 @ ----------------------------------------------------------------------------
 @  Texts are zero-terminated byte strings. Characters outside space..tilde
@@ -2001,7 +2001,7 @@ draw_char:                      @ r0 = x, r1 = y, r2 = character, r3 = flags
         bls dc_ok               @ (unsigned: below space is huge too)
         movs r2, #0             @ Unknown: draw a space
 dc_ok:
-        movs r0, #FH            @ FH bytes per character
+        movs r0, #FH * 2        @ FH halfwords per character
         mul r2, r2, r0
         and r0, r3, #1          @ Extra bold (double size only): each row
         str r0, [sp, #8]        @ OR'ed with itself moved one pixel
@@ -2018,10 +2018,12 @@ dc_ok:
 dc_scale:                       @ Normal size: write the pixels directly
         movs r7, #FH            @ r7 = rows left
 dc_srow:
-        ldrb r10, [r6], #1      @ Next row of the glyph
+        ldrh r10, [r6], #2      @ Next row of the glyph
         cmp r8, #0
-        it ne
-        eorne r10, r10, #FMASK  @ White on black: flip the FW pixels
+        beq dc_snorm
+        movw r0, #FMASK         @ White on black: flip the FW pixels
+        eor r10, r10, r0
+dc_snorm:
         ldr r0, [r11, #U_LCD]   @ Byte and bit of pixel (x, y), as in plot
         movs r1, #52
         mla r0, r5, r1, r0
@@ -2056,12 +2058,13 @@ dc_big:
         movs r0, #FH            @ Rows left
         str r0, [sp]
 dc_row:
-        ldrb r10, [r6], #1
+        ldrh r10, [r6], #2
         ldr r0, [sp, #8]
         cmp r0, #0
         beq dc_bnb
         orr r10, r10, r10, lsl #1 @ Extra bold: smear one pixel right
-        and r10, r10, #FMASK
+        movw r0, #FMASK
+        and r10, r10, r0
 dc_bnb:
         movs r0, #0             @ Column 0
         str r0, [sp, #4]
@@ -2095,7 +2098,9 @@ dc_nrow:
 @ ----------------------------------------------------------------------------
 @  draw_text: r0 = x, r1 = y, r2 = text address, r3 = flags
 @  -> r0 = x just after the text. Each character advances FW pixels
-@  (twice that at double size).
+@  (twice that at double size). A text that would go past the right edge
+@  of the screen stops there (draw_char writes into the screen buffer
+@  directly and must not go past the end of a line).
 @ ----------------------------------------------------------------------------
 draw_text:                      @ r0 = x, r1 = y, r2 = text address,
         push {r4-r7, lr}        @ r3 = flags -> r0 = x after the text
@@ -2107,6 +2112,12 @@ dt_loop:
         ldrb r2, [r6], #1
         cmp r2, #0
         beq dt_done             @ End of the text
+        adds r0, r4, #FW        @ Room for this character?
+        tst r7, #4
+        it ne
+        addne r0, #FW
+        cmp r0, #400
+        bgt dt_done
         mov r0, r4
         mov r1, r5
         mov r3, r7
@@ -2897,9 +2908,11 @@ st_t0:
 
 @ ----------------------------------------------------------------------------
 @  draw_panel: redraw the whole side panel in the screen buffer
-@    y = 2    the title          y = 34, 49   White: name, Black: name
-@    y = 66   the status line    y = 84       the last four full moves
-@    y = 148  suggestions        y = 210      the keys
+@    y = 2    the title          y = 36, 53   W: name, B: name
+@    y = 72   the status line
+@    y = 92   the last five full moves, or the suggestions when shown
+@    y = 206  the keys
+@  The panel is 156 pixels wide: 17 characters. Longer lines are cut.
 @  During a replay the panel is different: see draw_rpanel (history.s).
 @    r4 number of suggestions    r5 suggestion    r8 write pointer
 @ ----------------------------------------------------------------------------
@@ -2925,7 +2938,7 @@ draw_panel:
         add r1, r11, #W_NAME
         bl put_cstr
         movs r0, #PX
-        movs r1, #34
+        movs r1, #36
         movs r3, #0
         bl buf_at
         add r0, r11, #U_BUF     @ Black: name
@@ -2934,24 +2947,24 @@ draw_panel:
         add r1, r11, #B_NAME
         bl put_cstr
         movs r0, #PX
-        movs r1, #49
+        movs r1, #53
         movs r3, #0
         bl buf_at
         bl status_text          @ Status
         movs r0, #PX
-        movs r1, #66
+        movs r1, #72
         movs r3, #0
         bl text_at
-        movs r0, #84            @ Moves
-        movs r1, #4
-        bl draw_moves
-
-dp_hints:
         ldr r4, [r11, #U_HINTN] @ r4 = number of suggestions
         cmp r4, #0
-        beq dp_keys
-        movs r0, #PX
-        movs r1, #148
+        bne dp_hints
+        movs r0, #92            @ No suggestions: the moves
+        movs r1, #5
+        bl draw_moves
+        b dp_keys
+dp_hints:
+        movs r0, #PX            @ Suggestions instead of the moves
+        movs r1, #92
         ldr r2, =STR_HINTS
         movs r3, #0
         bl text_at
@@ -2977,9 +2990,9 @@ dp_hloop:
         ldr r1, [r1, r5, lsl #2]
         bl put_score
         movs r0, #PX
-        movs r1, #15            @ y = 163 + 15 * number
+        movs r1, #17            @ y = 109 + 17 * number
         mul r1, r5, r1
-        adds r1, #163
+        adds r1, #109
         movs r3, #0
         bl buf_at
         adds r5, #1
@@ -2987,12 +3000,12 @@ dp_hloop:
         blt dp_hloop
 dp_keys:
         movs r0, #PX            @ Key help at the bottom
-        movs r1, #210
+        movs r1, #206
         ldr r2, =STR_KEYS1
         movs r3, #0
         bl text_at
         movs r0, #PX
-        movs r1, #225
+        movs r1, #223
         ldr r2, =STR_KEYS2
         movs r3, #0
         bl text_at
@@ -3059,7 +3072,7 @@ dmv_draw:
         mov r1, r6
         movs r3, #0
         bl buf_at
-        adds r6, #15            @ Next line
+        adds r6, #17            @ Next line
         b dmv_loop
 dmv_done:
         pop {r4-r8, r10, pc}
@@ -3117,11 +3130,12 @@ refresh_panel:
 @ ============================================================================
 @  Layout: the word Chess, the credits, a rank of pieces as decoration,
 @  then the choices:
-@    y = 110  Play as  1 White  2 Black  3 Two players
-@    y = 125  Level n  + / -
-@    y = 140  4 Player: name   (two players: 4 White: name,
+@    y = 104  Play as  1 White  2 Black  3 Two players
+@    y = 121  Level n  + / -
+@    y = 138  4 Player: name   (two players: 4 White: name,
 @    y = 155                    5 Black: name)
-@    y = 172  ENTER, F1 (when a game is waiting), F2, EXIT
+@    y = 176  ENTER and F1 (when a game is waiting) on the left,
+@    y = 193  F2 and EXIT on the right
 @  The selected side and the level are shown white on black. ENTER
 @  continues the unfinished game if there is one (then F1 starts a new
 @  one), otherwise it starts a new game. F2 lists the past games.
@@ -3143,13 +3157,13 @@ ts_draw:
         movs r12, #1            @ in black
         str r12, [r11, #U_MODE]
         bl draw_mask_wide
-        movs r0, #200 - 101     @ Credits
-        movs r1, #48
+        movs r0, #200 - 130     @ Credits
+        movs r1, #46
         ldr r2, =STR_BY
         movs r3, #1
         bl text_at
         movs r0, #86            @ A rank of pieces
-        movs r1, #74
+        movs r1, #64
         movs r2, #8 * SQ + 4
         movs r3, #SQ + 4
         movs r12, #1
@@ -3162,7 +3176,7 @@ ts_rank:
         and r12, r4, #1         @ White and grey squares in turn
         lsl r12, r12, #1
         mov r0, r5
-        movs r1, #76
+        movs r1, #66
         movs r2, #SQ
         movs r3, #SQ
         bl rect_c
@@ -3171,55 +3185,55 @@ ts_rank:
         add r0, r1
         ldrb r2, [r0, r4]
         adds r0, r5, #2
-        movs r1, #78
+        movs r1, #68
         bl draw_piece
         adds r4, #1
         cmp r4, #8
         blt ts_rank
 
-        movs r0, #60            @ Play as: 1 White  2 Black  3 Two players
-        movs r1, #110
+        movs r0, #20            @ Play as: 1 White  2 Black  3 Two players
+        movs r1, #104
         ldr r2, =STR_PLAYAS
         movs r3, #0
         bl text_at
         ldr r4, [r11, #U_NEWSIDE]
-        movs r0, #130
-        movs r1, #110
+        movs r0, #92
+        movs r1, #104
         ldr r2, =STR_1W
         movs r3, #2             @ Flags 2 (white on black) if selected
         cmp r4, #0
         it ne
         movne r3, #0
         bl text_at
-        movs r0, #188
-        movs r1, #110
+        movs r0, #164
+        movs r1, #104
         ldr r2, =STR_2B
         movs r3, #2
         cmp r4, #8
         it ne
         movne r3, #0
         bl text_at
-        movs r0, #246
-        movs r1, #110
+        movs r0, #236
+        movs r1, #104
         ldr r2, =STR_3P
         movs r3, #2
         cmp r4, #16
         it ne
         movne r3, #0
         bl text_at
-        movs r0, #60            @ Level
-        movs r1, #125
+        movs r0, #20            @ Level
+        movs r1, #121
         ldr r2, =STR_LEVEL
         movs r3, #0
         bl text_at
-        movs r0, #130           @ The level digit, white on black
-        movs r1, #125
+        movs r0, #92            @ The level digit, white on black
+        movs r1, #121
         ldr r2, [r11, #U_LEVEL]
         adds r2, #48
         movs r3, #2
         bl draw_char
-        movs r0, #148
-        movs r1, #125
+        movs r0, #110
+        movs r1, #121
         ldr r2, =STR_PLUSMINUS
         movs r3, #0
         bl text_at
@@ -3231,11 +3245,10 @@ ts_rank:
         bl put_str
         ldr r1, [r11, #U_SEL1]
         bl put_player
-        movs r0, #60
-        movs r1, #140
+        movs r0, #20
+        movs r1, #138
         movs r3, #0
         bl buf_at
-        movs r5, #157           @ r5 = y of the next line
         cmp r4, #16
         bne ts_actions
         add r0, r11, #U_BUF
@@ -3243,43 +3256,36 @@ ts_rank:
         bl put_str
         ldr r1, [r11, #U_SEL2]
         bl put_player
-        movs r0, #60
+        movs r0, #20
         movs r1, #155
         movs r3, #0
         bl buf_at
-        movs r5, #172
-ts_actions:
-        ldr r0, [r11, #U_SAVED] @ ENTER, and F1 if a game is waiting
-        cmp r0, #0
-        beq ts_nosave
-        movs r0, #60
-        mov r1, r5
-        ldr r2, =STR_CONTINUE
+ts_actions:                     @ Two columns: ENTER and F1 on the left,
+        movs r0, #20            @ F2 and EXIT on the right
+        movs r1, #176
+        ldr r2, =STR_START
+        ldr r3, [r11, #U_SAVED] @ ENTER continues a waiting game,
+        cmp r3, #0
+        it ne
+        ldrne r2, =STR_CONTINUE
         movs r3, #0
         bl text_at
-        adds r5, #15
-        movs r0, #60
-        mov r1, r5
+        ldr r0, [r11, #U_SAVED] @ and F1 starts a new one then
+        cmp r0, #0
+        beq ts_right
+        movs r0, #20
+        movs r1, #193
         ldr r2, =STR_NEWGAME
         movs r3, #0
         bl text_at
-        b ts_histline
-ts_nosave:
-        movs r0, #60
-        mov r1, r5
-        ldr r2, =STR_START
-        movs r3, #0
-        bl text_at
-ts_histline:
-        adds r5, #15
-        movs r0, #60
-        mov r1, r5
+ts_right:
+        movs r0, #200
+        movs r1, #176
         ldr r2, =STR_HISTORY
         movs r3, #0
         bl text_at
-        adds r5, #15
-        movs r0, #60
-        mov r1, r5
+        movs r0, #200
+        movs r1, #193
         ldr r2, =STR_QUIT
         movs r3, #0
         bl text_at
@@ -4104,31 +4110,31 @@ STR_2B:         .asciz "2 Black"
 STR_3P:         .asciz "3 Two players"
 STR_LEVEL:      .asciz "Level"
 STR_PLUSMINUS:  .asciz "+ / -"
-STR_START:      .asciz "ENTER   start a game"
-STR_QUIT:       .asciz "EXIT    quit"
-STR_HISTORY:    .asciz "F2      past games"
+STR_START:      .asciz "ENTER  start"
+STR_QUIT:       .asciz "EXIT  quit"
+STR_HISTORY:    .asciz "F2  past games"
 STR_4PLAYER:    .asciz "4 Player: "
 STR_4WHITE:     .asciz "4 White: "
 STR_5BLACK:     .asciz "5 Black: "
 @ Panel: the players
-STR_WHITEC:     .asciz "White: "
-STR_BLACKC:     .asciz "Black: "
+STR_WHITEC:     .asciz "W: "
+STR_BLACKC:     .asciz "B: "
 @ Status line: messages
 STR_THINK:      .asciz "Thinking..."
-STR_EXIT:       .asciz "EXIT again to leave"
+STR_EXIT:       .asciz "EXIT again: leave"
 STR_ILLEGAL:    .asciz "Not a legal move"
-STR_LOOKING:    .asciz "Looking for moves..."
+STR_LOOKING:    .asciz "Searching..."
 @ Status line: game status
-STR_WIN:        .asciz "Checkmate, you win!"
+STR_WIN:        .asciz "Mate, you win!"
 STR_LOSE:       .asciz "Checkmate, I win"
 STR_WWINS:      .asciz "Mate, White wins!"
 STR_BWINS:      .asciz "Mate, Black wins!"
 STR_DRAW:       .asciz "Stalemate, draw"
-STR_TOOLONG:    .asciz "Draw: game too long"
+STR_TOOLONG:    .asciz "Draw: too long"
 STR_CHECK:      .asciz "Check!"
 STR_CHECKYOU:   .asciz "Check! Your move"
-STR_CHECKW:     .asciz "Check! White moves"
-STR_CHECKB:     .asciz "Check! Black moves"
+STR_CHECKW:     .asciz "White in check"
+STR_CHECKB:     .asciz "Black in check"
 STR_YOURMOVE:   .asciz "Your move"
 STR_WMOVE:      .asciz "White to move"
 STR_BMOVE:      .asciz "Black to move"
@@ -4136,7 +4142,7 @@ STR_EMPTY:      .asciz ""
 @ Panel: suggestions and keys
 STR_HINTS:      .asciz "Suggestions"
 STR_KEYS1:      .asciz "F1 hint  F2 undo"
-STR_KEYS2:      .asciz "F3 flip  EXIT menu"
+STR_KEYS2:      .asciz "F3 flip EXIT menu"
 @ Move notation
 STR_OO:         .asciz "O-O"
 STR_OOO:        .asciz "O-O-O"
@@ -4642,7 +4648,7 @@ pk_draw:
         movs r3, #5
         bl text_at
         movs r8, #0
-        movs r10, #40
+        movs r10, #38
 pk_row:
         cmp r8, r5
         bge pk_foot
@@ -4682,7 +4688,7 @@ pk_put:
         b pk_row
 pk_foot:
         movs r0, #20
-        movs r1, #226
+        movs r1, #224
         ldr r2, =STR_PICKKEYS
         movs r3, #0
         bl text_at
@@ -4767,7 +4773,7 @@ ne_draw:
         movs r3, #5
         bl text_at
         movs r0, #50            @ The field: a frame with the name in
-        movs r1, #64            @ double size and a cursor after it
+        movs r1, #60            @ double size and a cursor after it
         movw r2, #300
         movs r3, #40
         movs r12, #1
@@ -4780,21 +4786,21 @@ ne_draw:
         movs r1, #0
         strb r1, [r0]
         movs r0, #60
-        movs r1, #70
+        movs r1, #65
         movs r3, #4
         bl buf_at
         movs r0, #20
-        movs r1, #130
+        movs r1, #120
         ldr r2, =STR_NAMEHELP1
         movs r3, #0
         bl text_at
         movs r0, #20
-        movs r1, #148
+        movs r1, #140
         ldr r2, =STR_NAMEHELP2
         movs r3, #0
         bl text_at
         movs r0, #20
-        movs r1, #166
+        movs r1, #160
         ldr r2, =STR_NAMEHELP3
         movs r3, #0
         bl text_at
@@ -4901,7 +4907,7 @@ STR_PICKW:      .asciz "White player"
 STR_PICKB:      .asciz "Black player"
 STR_PICKYOU:    .asciz "Who plays?"
 STR_NEWPLAYER:  .asciz "+ New player"
-STR_PICKKEYS:   .asciz "ENTER choose  BSP delete  EXIT back"
+STR_PICKKEYS:   .asciz "ENTER choose BSP delete EXIT back"
 STR_NEWNAME:    .asciz "New player"
 STR_NAMEHELP1:  .asciz "Letters are on the keys, as in ALPHA"
 STR_NAMEHELP2:  .asciz "R/S space    SHIFT capital or small"
@@ -5084,7 +5090,8 @@ total_games:
 
 @ ----------------------------------------------------------------------------
 @  history_screen: the list of past games, newest first
-@  HROWMAX rows per page: date and time, White, Black, result. Up and
+@  HROWMAX games per page, two lines each: date, time and result, then
+@  White - Black. Up and
 @  down move the selection, 4 and 6 go a page back or forward, ENTER
 @  replays the selected game, EXIT goes back to the title screen.
 @  The rows of the page shown are kept in the row cache, read again only
@@ -5144,7 +5151,7 @@ hs_paint:
         movs r3, #0
         bl buf_at
         mov r6, r5
-        movs r7, #24
+        movs r7, #26
 hs_row:
         add r0, r5, #HROWMAX
         cmp r6, r0
@@ -5155,11 +5162,11 @@ hs_row:
         mov r1, r7
         bl draw_hrow
         adds r6, #1
-        adds r7, #15
+        adds r7, #33
         b hs_row
 hs_foot:
         movs r0, #4
-        movs r1, #226
+        movs r1, #224
         ldr r2, =STR_HISTKEYS
         movs r3, #0
         bl text_at
@@ -5222,10 +5229,9 @@ hs_done:
         pop {r4-r7, pc}
 
 @ ----------------------------------------------------------------------------
-@  draw_hrow: r0 = row, r1 = y: one row of the game list from the cache
-@  Columns, a character apart: date and time (16 characters) at x = 2,
-@  White (up to 13) at 121, Black at 219, result at 317. The selected row
-@  is white on a black bar.
+@  draw_hrow: r0 = row, r1 = y: one game of the list, from the row cache,
+@  on two lines: date and time at x = 4 with the result at x = 300, then
+@  White - Black at x = 22. The selected game is white on a black bar.
 @    r4 cache slot    r5 y    r6 flags
 @ ----------------------------------------------------------------------------
 draw_hrow:
@@ -5241,32 +5247,33 @@ draw_hrow:
         bne dh_text
         movs r6, #2             @ Selected
         movs r0, #0
-        mov r1, r5
+        subs r1, r5, #1
         movw r2, #400
-        movs r3, #FH
+        movs r3, #33
         movs r12, #1
         bl rect_c
 dh_text:
-        movs r0, #2
+        movs r0, #4             @ Date and time
         mov r1, r5
         mov r2, r4
         mov r3, r6
         bl draw_text
-        movs r0, #121
-        mov r1, r5
-        add r2, r4, #20
-        mov r3, r6
-        bl draw_text
-        movs r0, #219
-        mov r1, r5
-        add r2, r4, #36
-        mov r3, r6
-        bl draw_text
-        movw r0, #317
+        movw r0, #300           @ Result
         mov r1, r5
         add r2, r4, #52
         mov r3, r6
         bl draw_text
+        add r0, r11, #U_BUF     @ White - Black
+        add r1, r4, #20
+        bl put_cstr
+        ldr r1, =STR_VS
+        bl put_str
+        add r1, r4, #36
+        bl put_cstr
+        movs r0, #22
+        adds r1, r5, #16
+        mov r3, r6
+        bl buf_at
         pop {r4-r6, pc}
         .ltorg
 
@@ -5469,11 +5476,11 @@ wok_none:
 @ ----------------------------------------------------------------------------
 @  draw_rpanel: the side panel during a replay (draw_panel comes here)
 @    y = 2    Replay, double size
-@    y = 34   date and time of the game
-@    y = 49   White: name     y = 64   Black: name
-@    y = 79   Result: 1-0     y = 94   Ply n of N
-@    y = 112  the last five full moves up to the position shown
-@    y = 195  the keys, three lines
+@    y = 36   date and time of the game
+@    y = 53   W: name         y = 70   B: name
+@    y = 87   Result: 1-0     y = 104  Ply n of N
+@    y = 123  the last three full moves up to the position shown
+@    y = 189  the keys, three lines
 @ ----------------------------------------------------------------------------
 draw_rpanel:
         push {r4, lr}
@@ -5489,7 +5496,7 @@ draw_rpanel:
         movs r3, #5
         bl text_at
         movs r0, #PX            @ Date
-        movs r1, #34
+        movs r1, #36
         add r2, r11, #U_GDATE
         movs r3, #0
         bl draw_text
@@ -5499,7 +5506,7 @@ draw_rpanel:
         add r1, r11, #W_NAME
         bl put_cstr
         movs r0, #PX
-        movs r1, #49
+        movs r1, #53
         movs r3, #0
         bl buf_at
         add r0, r11, #U_BUF     @ Black: name
@@ -5508,7 +5515,7 @@ draw_rpanel:
         add r1, r11, #B_NAME
         bl put_cstr
         movs r0, #PX
-        movs r1, #64
+        movs r1, #70
         movs r3, #0
         bl buf_at
         add r0, r11, #U_BUF     @ Result: 1-0
@@ -5517,7 +5524,7 @@ draw_rpanel:
         add r1, r11, #U_RESULT
         bl put_cstr
         movs r0, #PX
-        movs r1, #79
+        movs r1, #87
         movs r3, #0
         bl buf_at
         add r0, r11, #U_BUF     @ Ply n of N
@@ -5530,24 +5537,24 @@ draw_rpanel:
         ldr r1, [r11, #U_RPLEN]
         bl put_num
         movs r0, #PX
-        movs r1, #94
+        movs r1, #104
         movs r3, #0
         bl buf_at
-        movs r0, #112           @ The moves
-        movs r1, #5
+        movs r0, #123           @ The moves
+        movs r1, #3
         bl draw_moves
         movs r0, #PX            @ Keys
-        movs r1, #195
+        movs r1, #189
         ldr r2, =STR_RKEYS1
         movs r3, #0
         bl text_at
         movs r0, #PX
-        movs r1, #210
+        movs r1, #206
         ldr r2, =STR_RKEYS2
         movs r3, #0
         bl text_at
         movs r0, #PX
-        movs r1, #225
+        movs r1, #223
         ldr r2, =STR_RKEYS3
         movs r3, #0
         bl text_at
@@ -5567,14 +5574,15 @@ STR_FREND:      .asciz " Get Explode DROP THEN END"
 STR_NOGAMES:    .asciz "No games yet"
 STR_PRESSKEY:   .asciz "Press a key"
 STR_PASTGAMES:  .asciz "Past games ("
-STR_HISTKEYS:   .asciz "ENTER replay   4 6 page   EXIT back"
+STR_HISTKEYS:   .asciz "ENTER replay  4 6 page  EXIT back"
+STR_VS:         .asciz " - "
 STR_REPLAY:     .asciz "Replay"
 STR_RESULTC:    .asciz "Result: "
 STR_PLY:        .asciz "Ply "
 STR_OF:         .asciz " of "
 STR_RKEYS1:     .asciz "4 6 back, next"
 STR_RKEYS2:     .asciz "8 2 start, end"
-STR_RKEYS3:     .asciz "5 play  EXIT list"
+STR_RKEYS3:     .asciz "5 play EXIT list"
         .align 2
 
 @ ============================================================================
@@ -6248,8 +6256,8 @@ SRC_PLUS:       .ascii "+"
 @ Header of the ChessGame text
 STR_SAVEHDR:    .asciz "CHESS3"
 @ Title screen lines when a game is waiting
-STR_CONTINUE:   .asciz "ENTER   continue your game"
-STR_NEWGAME:    .asciz "F1      start a new game"
+STR_CONTINUE:   .asciz "ENTER  continue"
+STR_NEWGAME:    .asciz "F1  new game"
 @ Results in the records
 STR_WWON:       .asciz "1-0"
 STR_BWON:       .asciz "0-1"
@@ -6265,55 +6273,103 @@ STR_UNFIN:      .asciz "*"
 @  is the leftmost pixel, a set bit is a pixel to draw. The drawing code
 @  (draw_mask, draw_char in ui.s) chooses the colour.
         .align 2
-@ Font: X11 misc-fixed 7x14 bold (public domain). 14 bytes per character,
+@ Font: X11 misc-fixed 9x15 bold (public domain). 15 halfwords per character,
 @ from space to tilde, bit 0 is the leftmost pixel
-@ Character c starts at FONT + 14 * (c - 32). Each byte is one row, top
-@ row first, using its low 7 bits (FW = 7, FMASK = 0x7F). The bytes are
-@ packed four to a word, lowest byte first, which is how the processor
-@ reads them back with ldrb.
+@ Character c starts at FONT + 30 * (c - 32). Each halfword is one row,
+@ top row first, using its low 9 bits (FW = 9, FMASK = 0x1FF). The rows
+@ are packed two to a word, lowest first, which is how the processor
+@ reads them back with ldrh.
 FONT:
-        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0C0C0C0C, 0x000C0C0C, 0x00000C0C, 0x36363600
-        .word 0x00000036, 0x00000000, 0x00000000, 0x3F1E1E1E, 0x1E3F1E1E, 0x00001E1E, 0x1E0C0000, 0x1C0E2D2D
-        .word 0x1E2D2D2C, 0x0000000C, 0x0E1B3B36, 0x361C0408, 0x00001B37, 0x361C0000, 0x361C3636, 0x361B1B3B
-        .word 0x0C000000, 0x000C0C0C, 0x00000000, 0x00000000, 0x0C183000, 0x0606060C, 0x0C0C0606, 0x06003018
-        .word 0x3018180C, 0x30303030, 0x060C1818, 0x2D2D0000, 0x2D1E0C1E, 0x0000002D, 0x00000000, 0x0C0C0000
-        .word 0x0C0C3F0C, 0x0000000C, 0x00000000, 0x00000000, 0x181C0000, 0x00000C18, 0x00000000, 0x00003F00
-        .word 0x00000000, 0x00000000, 0x00000000, 0x0C0C0000, 0x30000000, 0x18183030, 0x060C0C0C, 0x03030306
-        .word 0x331E0000, 0x33333333, 0x1E333333, 0x00000000, 0x0C0F0E0C, 0x0C0C0C0C, 0x00003F0C, 0x331E0000
-        .word 0x18183033, 0x3F03060C, 0x00000000, 0x3033331E, 0x3330301C, 0x00001E33, 0x18100000, 0x1B1E1C18
-        .word 0x18183F1B, 0x00000000, 0x1F03033F, 0x33303033, 0x00001E33, 0x361C0000, 0x331F0333, 0x1E333333
-        .word 0x00000000, 0x181B333F, 0x0C0C0C0C, 0x00000C0C, 0x331E0000, 0x1E1E3333, 0x1E333333, 0x00000000
-        .word 0x3333331E, 0x33303E33, 0x00000E1B, 0x00000000, 0x00000C0C, 0x000C0C00, 0x00000000, 0x18180000
-        .word 0x1C000000, 0x000C1818, 0x30000000, 0x03060C18, 0x30180C06, 0x00000000, 0x00000000, 0x3F00003F
-        .word 0x00000000, 0x03000000, 0x30180C06, 0x03060C18, 0x00000000, 0x1833331E, 0x000C0C0C, 0x00000C0C
-        .word 0x361C0000, 0x2F2F2F3B, 0x3C063B2F, 0x00000000, 0x33333F1E, 0x333F3333, 0x00003333, 0x331F0000
-        .word 0x331F1333, 0x1F333333, 0x00000000, 0x0333331E, 0x33030303, 0x00001E33, 0x1B0F0000, 0x33333333
-        .word 0x0F1B3333, 0x00000000, 0x0303033F, 0x0303031F, 0x00003F03, 0x033F0000, 0x031F0303, 0x03030303
-        .word 0x00000000, 0x0333331E, 0x33333B03, 0x00001E33, 0x33330000, 0x333F3333, 0x33333333, 0x00000000
-        .word 0x0C0C0C3F, 0x0C0C0C0C, 0x00003F0C, 0x30300000, 0x30303030, 0x0E1B3330, 0x00000000, 0x070F1B33
-        .word 0x1B0F0F07, 0x00003333, 0x03030000, 0x03030303, 0x3F030303, 0x00000000, 0x3F333321, 0x3333333F
-        .word 0x00003333, 0x33330000, 0x3B373737, 0x33333B3B, 0x00000000, 0x3333331E, 0x33333333, 0x00001E33
-        .word 0x331F0000, 0x1F333333, 0x03030303, 0x00000000, 0x3333331E, 0x3B373333, 0x20301E33, 0x331F0000
-        .word 0x1B1F3333, 0x33333333, 0x00000000, 0x0633331E, 0x33180C0C, 0x00001E33, 0x0C3F0000, 0x0C0C0C0C
-        .word 0x0C0C0C0C, 0x00000000, 0x33333333, 0x33333333, 0x00001E33, 0x33330000, 0x33333333, 0x0C1E1E33
-        .word 0x00000000, 0x33333333, 0x3F3F3F33, 0x0000123F, 0x33330000, 0x0C0C1E1E, 0x33331E1E, 0x00000000
-        .word 0x1E333333, 0x0C0C0C1E, 0x00000C0C, 0x303F0000, 0x0C0C1818, 0x3F030606, 0x3E000000, 0x06060606
-        .word 0x06060606, 0x3E060606, 0x03030300, 0x0C0C0606, 0x3018180C, 0x3E003030, 0x30303030, 0x30303030
-        .word 0x3E303030, 0x00331E0C, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x3F3F0000
-        .word 0x180C0600, 0x00000000, 0x00000000, 0x00000000, 0x1E000000, 0x33363833, 0x00003E33, 0x03030000
-        .word 0x33331F03, 0x1F333333, 0x00000000, 0x1E000000, 0x03030333, 0x00001E33, 0x30300000, 0x33333E30
-        .word 0x3E333333, 0x00000000, 0x1E000000, 0x033F3333, 0x00001E33, 0x3C180000, 0x0C3F0C0C, 0x0C0C0C0C
-        .word 0x00000000, 0x2E000000, 0x0E1B1B3B, 0x1E331F02, 0x03030000, 0x33331F03, 0x33333333, 0x00000000
-        .word 0x0C000C0C, 0x0C0C0C0C, 0x00000C0C, 0x30300000, 0x30303000, 0x30303030, 0x00001C36, 0x13030303
-        .word 0x1B0F0F1B, 0x00002333, 0x0C0C0000, 0x0C0C0C0C, 0x0C0C0C0C, 0x00000000, 0x1B000000, 0x3F3F3F3F
-        .word 0x0000333F, 0x00000000, 0x33331F00, 0x33333333, 0x00000000, 0x1E000000, 0x33333333, 0x00001E33
-        .word 0x00000000, 0x33331F00, 0x1F333333, 0x00000303, 0x3E000000, 0x33333333, 0x30303E33, 0x00000000
-        .word 0x33331F00, 0x03030303, 0x00000000, 0x1E000000, 0x180C0633, 0x00001E33, 0x0C0C0000, 0x0C0C3F0C
-        .word 0x380C0C0C, 0x00000000, 0x33000000, 0x33333333, 0x00003E33, 0x00000000, 0x33333300, 0x0C0C1E1E
-        .word 0x00000000, 0x33000000, 0x3F3F3F33, 0x0000123F, 0x00000000, 0x1E333300, 0x33331E0C, 0x00000000
-        .word 0x33000000, 0x1C363633, 0x0E1B181C, 0x00000000, 0x18303F00, 0x3F03060C, 0x38000000, 0x0C0C0C0C
-        .word 0x0C0C060C, 0x380C0C0C, 0x0C0C0C00, 0x0C0C0C0C, 0x0C0C0C0C, 0x0E000C0C, 0x18181818, 0x18183018
-        .word 0x0E181818, 0x3D2F2200, 0x00000011, 0x00000000, 0x00000000
+        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        .word 0x00180000, 0x00180018, 0x00180018, 0x00180018, 0x00000018, 0x00000018, 0x00000000, 0x00000000
+        .word 0x006C006C, 0x0000006C, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        .word 0x006C006C, 0x006C00FE, 0x00FE006C, 0x006C006C, 0x00000000, 0x00000000, 0x00000000, 0x007C0010
+        .word 0x001600D6, 0x007C001E, 0x00D000F0, 0x007C00D6, 0x00000010, 0x00000000, 0x00C20000, 0x00670067
+        .word 0x00180032, 0x004C0018, 0x00E600E6, 0x00000043, 0x00000000, 0x00000000, 0x0036001C, 0x001E0036
+        .word 0x009E000C, 0x006300F3, 0x00DE0073, 0x00000000, 0x00000000, 0x00180000, 0x00180018, 0x00000018
+        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00600000, 0x00180030, 0x000C0018, 0x000C000C
+        .word 0x0018000C, 0x00300018, 0x00000060, 0x00000000, 0x0018000C, 0x00300030, 0x00600060, 0x00600060
+        .word 0x00300030, 0x000C0018, 0x00000000, 0x00000000, 0x00000000, 0x006C0000, 0x00FE0038, 0x006C0038
+        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00180000, 0x00180018, 0x001800FF, 0x00180018
+        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00380038
+        .word 0x00300030, 0x00000018, 0x00000000, 0x00000000, 0x00000000, 0x000000FF, 0x00000000, 0x00000000
+        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x003C0018, 0x00000018
+        .word 0x00000000, 0x00C00000, 0x00600060, 0x00180030, 0x000C0018, 0x00060006, 0x00000003, 0x00000000
+        .word 0x00000000, 0x003C0018, 0x00C30066, 0x00C300C3, 0x006600C3, 0x0018003C, 0x00000000, 0x00000000
+        .word 0x00180000, 0x001E001C, 0x00180018, 0x00180018, 0x00180018, 0x0000007E, 0x00000000, 0x00000000
+        .word 0x0066003C, 0x00C000C3, 0x00300060, 0x000C0018, 0x00FF0006, 0x00000000, 0x00000000, 0x003E0000
+        .word 0x00C00063, 0x00380060, 0x00C00060, 0x006300C0, 0x0000003E, 0x00000000, 0x00000000, 0x00700060
+        .word 0x006C0078, 0x00630066, 0x006000FF, 0x00600060, 0x00000000, 0x00000000, 0x007F0000, 0x00030003
+        .word 0x0067003B, 0x00C000C0, 0x006600C3, 0x0000003C, 0x00000000, 0x00000000, 0x0066003C, 0x00030043
+        .word 0x0067003B, 0x00C300C3, 0x003C0066, 0x00000000, 0x00000000, 0x00FF0000, 0x00C000C0, 0x00300060
+        .word 0x00180030, 0x00180018, 0x00000018, 0x00000000, 0x00000000, 0x0066003C, 0x006600C3, 0x0066003C
+        .word 0x00C300C3, 0x003C0066, 0x00000000, 0x00000000, 0x003C0000, 0x00C30066, 0x00E600C3, 0x00C000DC
+        .word 0x006600C2, 0x0000003C, 0x00000000, 0x00000000, 0x00000000, 0x00180000, 0x0018003C, 0x00000000
+        .word 0x003C0018, 0x00000018, 0x00000000, 0x00000000, 0x00000000, 0x003C0018, 0x00000018, 0x00380000
+        .word 0x00300038, 0x00180030, 0x00000000, 0x00300060, 0x000C0018, 0x00060006, 0x0018000C, 0x00600030
+        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00FF0000, 0x00000000, 0x000000FF, 0x00000000
+        .word 0x00000000, 0x00000000, 0x000C0006, 0x00300018, 0x00600060, 0x00180030, 0x0006000C, 0x00000000
+        .word 0x00000000, 0x007C0000, 0x00C600C6, 0x006000C0, 0x00180030, 0x00180000, 0x00000018, 0x00000000
+        .word 0x00000000, 0x0066003C, 0x00F300C3, 0x00DB00DB, 0x00030073, 0x007C00C6, 0x00000000, 0x00000000
+        .word 0x00180000, 0x0066003C, 0x00C300C3, 0x00FF00C3, 0x00C300C3, 0x000000C3, 0x00000000, 0x00000000
+        .word 0x0063003F, 0x006300C3, 0x0063003F, 0x00C300C3, 0x003F0063, 0x00000000, 0x00000000, 0x007C0000
+        .word 0x008300C6, 0x00030003, 0x00030003, 0x00C60083, 0x0000007C, 0x00000000, 0x00000000, 0x0063003F
+        .word 0x00C300C3, 0x00C300C3, 0x00C300C3, 0x003F0063, 0x00000000, 0x00000000, 0x00FE0000, 0x00060006
+        .word 0x007E0006, 0x00060006, 0x00060006, 0x000000FE, 0x00000000, 0x00000000, 0x000300FF, 0x00030003
+        .word 0x0003003F, 0x00030003, 0x00030003, 0x00000000, 0x00000000, 0x007C0000, 0x000300C6, 0x00030003
+        .word 0x00C300E3, 0x00C600C3, 0x0000007C, 0x00000000, 0x00000000, 0x00C300C3, 0x00C300C3, 0x00C300FF
+        .word 0x00C300C3, 0x00C300C3, 0x00000000, 0x00000000, 0x007E0000, 0x00180018, 0x00180018, 0x00180018
+        .word 0x00180018, 0x0000007E, 0x00000000, 0x00000000, 0x00600078, 0x00600060, 0x00600060, 0x00620060
+        .word 0x001C0036, 0x00000000, 0x00000000, 0x00C30000, 0x00330063, 0x000F001B, 0x001B000F, 0x00630033
+        .word 0x000000C3, 0x00000000, 0x00000000, 0x00060006, 0x00060006, 0x00060006, 0x00060006, 0x00FE0006
+        .word 0x00000000, 0x00000000, 0x00C30000, 0x00FF00E7, 0x00DB00DB, 0x00C300DB, 0x00C300C3, 0x000000C3
+        .word 0x00000000, 0x00000000, 0x00C700C3, 0x00CF00CF, 0x00DB00DB, 0x00E300F3, 0x00C300E3, 0x00000000
+        .word 0x00000000, 0x003C0000, 0x00C30066, 0x00C300C3, 0x00C300C3, 0x006600C3, 0x0000003C, 0x00000000
+        .word 0x00000000, 0x00C3007F, 0x00C300C3, 0x0003007F, 0x00030003, 0x00030003, 0x00000000, 0x00000000
+        .word 0x003C0000, 0x00C30066, 0x00C300C3, 0x00DB00C3, 0x006600F3, 0x000000BC, 0x00000000, 0x00000000
+        .word 0x00C3007F, 0x00C300C3, 0x001F007F, 0x00630033, 0x00C300C3, 0x00000000, 0x00000000, 0x007E0000
+        .word 0x000300C3, 0x007E0003, 0x00C000C0, 0x00C300C0, 0x0000007E, 0x00000000, 0x00000000, 0x001800FF
+        .word 0x00180018, 0x00180018, 0x00180018, 0x00180018, 0x00000000, 0x00000000, 0x00C30000, 0x00C300C3
+        .word 0x00C300C3, 0x00C300C3, 0x006600C3, 0x0000003C, 0x00000000, 0x00000000, 0x00C300C3, 0x006600C3
+        .word 0x00660066, 0x003C003C, 0x00180018, 0x00000000, 0x00000000, 0x00C30000, 0x00C300C3, 0x00DB00C3
+        .word 0x00DB00DB, 0x00E700FF, 0x000000C3, 0x00000000, 0x00000000, 0x00C300C3, 0x003C0066, 0x00180018
+        .word 0x0066003C, 0x00C300C3, 0x00000000, 0x00000000, 0x00C30000, 0x006600C3, 0x0018003C, 0x00180018
+        .word 0x00180018, 0x00000018, 0x00000000, 0x00000000, 0x00C000FE, 0x006000C0, 0x00180030, 0x0006000C
+        .word 0x00FE0006, 0x00000000, 0x00000000, 0x000C007C, 0x000C000C, 0x000C000C, 0x000C000C, 0x000C000C
+        .word 0x007C000C, 0x00000000, 0x00000000, 0x00060003, 0x000C0006, 0x00180018, 0x00600030, 0x00C00060
+        .word 0x00000000, 0x00000000, 0x0060007C, 0x00600060, 0x00600060, 0x00600060, 0x00600060, 0x007C0060
+        .word 0x00000000, 0x00000000, 0x003C0018, 0x00420066, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00FF0000, 0x00000000
+        .word 0x000C0000, 0x00300018, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        .word 0x00000000, 0x00000000, 0x00C6007C, 0x00FE00C0, 0x00E300C3, 0x000000DE, 0x00000000, 0x00000000
+        .word 0x00030003, 0x003B0003, 0x00C30067, 0x00C300C3, 0x003B0067, 0x00000000, 0x00000000, 0x00000000
+        .word 0x00000000, 0x00C6007C, 0x00030003, 0x00C60003, 0x0000007C, 0x00000000, 0x00000000, 0x00C000C0
+        .word 0x00DC00C0, 0x00C300E6, 0x00C300C3, 0x00DC00E6, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        .word 0x0066003C, 0x00FF00C3, 0x00C60003, 0x0000007C, 0x00000000, 0x00000000, 0x00CC0078, 0x000C00CC
+        .word 0x003F000C, 0x000C000C, 0x000C000C, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00E300BE
+        .word 0x00630063, 0x0003003E, 0x00C3007E, 0x007E00C3, 0x00000000, 0x00030003, 0x003B0003, 0x00C30067
+        .word 0x00C300C3, 0x00C300C3, 0x00000000, 0x00000000, 0x00180000, 0x00000018, 0x0018001C, 0x00180018
+        .word 0x00180018, 0x0000007E, 0x00000000, 0x00000000, 0x00C000C0, 0x00F00000, 0x00C000C0, 0x00C000C0
+        .word 0x00C600C0, 0x00C600C6, 0x0000007C, 0x00060000, 0x00060006, 0x00360066, 0x001E001E, 0x00660036
+        .word 0x000000C6, 0x00000000, 0x00000000, 0x0018001C, 0x00180018, 0x00180018, 0x00180018, 0x007E0018
+        .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00DB006D, 0x00DB00DB, 0x00DB00DB, 0x000000DB
+        .word 0x00000000, 0x00000000, 0x00000000, 0x003B0000, 0x00C30067, 0x00C300C3, 0x00C300C3, 0x00000000
+        .word 0x00000000, 0x00000000, 0x00000000, 0x0066003C, 0x00C300C3, 0x006600C3, 0x0000003C, 0x00000000
+        .word 0x00000000, 0x00000000, 0x003B0000, 0x00C30067, 0x00C300C3, 0x003B0067, 0x00030003, 0x00000003
+        .word 0x00000000, 0x00000000, 0x00E600DC, 0x00C300C3, 0x00E600C3, 0x00C000DC, 0x00C000C0, 0x00000000
+        .word 0x00000000, 0x007B0000, 0x000600CE, 0x00060006, 0x00060006, 0x00000000, 0x00000000, 0x00000000
+        .word 0x00000000, 0x00C3007E, 0x007E0003, 0x00C300C0, 0x0000007E, 0x00000000, 0x00000000, 0x000C0000
+        .word 0x003F000C, 0x000C000C, 0x000C000C, 0x007800CC, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        .word 0x00C300C3, 0x00C300C3, 0x00E600C3, 0x000000DC, 0x00000000, 0x00000000, 0x00000000, 0x00C30000
+        .word 0x006600C3, 0x003C0066, 0x0018003C, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00C300C3
+        .word 0x00DB00DB, 0x00FF00DB, 0x00000066, 0x00000000, 0x00000000, 0x00000000, 0x00C30000, 0x003C0066
+        .word 0x003C0018, 0x00C30066, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00C300C3, 0x00C300C3
+        .word 0x00E600C3, 0x00C000DC, 0x003E0063, 0x00000000, 0x00000000, 0x007E0000, 0x00300060, 0x000C0018
+        .word 0x007E0006, 0x00000000, 0x00000000, 0x00180070, 0x00180018, 0x000C0018, 0x0018000C, 0x00180018
+        .word 0x00700018, 0x00000000, 0x00000000, 0x00180018, 0x00180018, 0x00180018, 0x00180018, 0x00180018
+        .word 0x00000000, 0x00000000, 0x0030001C, 0x00300030, 0x00600030, 0x00300060, 0x00300030, 0x001C0030
+        .word 0x00000000, 0x00000000, 0x00DB00CE, 0x00000073, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        .word 0x00000000
         .align 2
 @ Pieces P N B R Q K: 24 rows of 24 pixels, bit 0 leftmost
 @ One word per row, 24 rows per piece, so piece type t (1 pawn .. 6 king)

@@ -9,7 +9,7 @@ mode, player names, saved games, and a dated record of every game that you
 can browse and replay move by move. It can also be
 cross-compiled on a PC into a state file the calculator loads directly.
 
-![Title screen and games](screenshots.png)
+![Title screen, player list, a game with suggestions, past games and a replay](screenshots.png)
 
 ## Requirements
 
@@ -38,11 +38,11 @@ and purge the text file afterwards to free its memory.
 
 | File | Size | What it is |
 |---|---|---|
-| `Chess.48s` | 35 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
-| `Chess-DM42.48s` | 35 KB | The same for the original DM42 |
-| `ChessBin.txt` | 47 KB | The program as `.word` data for `ASM` |
-| `Chess.txt` | 66 KB | Compact assembler source for `ASM`: no comments, short names |
-| `Chess-source.s` | 228 KB | Full source with detailed comments, too big for the calculator; read and edit this one |
+| `Chess.48s` | 38 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
+| `Chess-DM42.48s` | 38 KB | The same for the original DM42 |
+| `ChessBin.txt` | 49 KB | The program as `.word` data for `ASM` |
+| `Chess.txt` | 69 KB | Compact assembler source for `ASM`: no comments, short names |
+| `Chess-source.s` | 233 KB | Full source with detailed comments, too big for the calculator; read and edit this one |
 
 All of them give the same program. Run the game with `Chess`.
 
@@ -156,6 +156,7 @@ display and timers off); EXIT/ON wakes it with the game as it was.
 | `tools/gendata.py`, `tools/sprites.py` | Generate `src/data.s` |
 | `tests/emu.py` | Unicorn emulator with DMCP and DB48x API stubs |
 | `tests/test_game.py`, `tests/test_v4.py` | Full games, players, records, list and replay, undo, saves, auto-off |
+| `tests/demo_screens.py` | Makes `screenshots.png` |
 
 The source is commented throughout. `src/head.s` starts with how the
 program is organised, how it runs on the calculator and the memory map.

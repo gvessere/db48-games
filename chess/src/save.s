@@ -669,8 +669,8 @@ SRC_PLUS:       .ascii "+"
 @ Header of the ChessGame text
 STR_SAVEHDR:    .asciz "CHESS3"
 @ Title screen lines when a game is waiting
-STR_CONTINUE:   .asciz "ENTER   continue your game"
-STR_NEWGAME:    .asciz "F1      start a new game"
+STR_CONTINUE:   .asciz "ENTER  continue"
+STR_NEWGAME:    .asciz "F1  new game"
 @ Results in the records
 STR_WWON:       .asciz "1-0"
 STR_BWON:       .asciz "0-1"

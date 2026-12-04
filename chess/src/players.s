@@ -492,7 +492,7 @@ pk_draw:
         movs r3, #5
         bl text_at
         movs r8, #0
-        movs r10, #40
+        movs r10, #38
 pk_row:
         cmp r8, r5
         bge pk_foot
@@ -532,7 +532,7 @@ pk_put:
         b pk_row
 pk_foot:
         movs r0, #20
-        movs r1, #226
+        movs r1, #224
         ldr r2, =STR_PICKKEYS
         movs r3, #0
         bl text_at
@@ -617,7 +617,7 @@ ne_draw:
         movs r3, #5
         bl text_at
         movs r0, #50            @ The field: a frame with the name in
-        movs r1, #64            @ double size and a cursor after it
+        movs r1, #60            @ double size and a cursor after it
         movw r2, #300
         movs r3, #40
         movs r12, #1
@@ -630,21 +630,21 @@ ne_draw:
         movs r1, #0
         strb r1, [r0]
         movs r0, #60
-        movs r1, #70
+        movs r1, #65
         movs r3, #4
         bl buf_at
         movs r0, #20
-        movs r1, #130
+        movs r1, #120
         ldr r2, =STR_NAMEHELP1
         movs r3, #0
         bl text_at
         movs r0, #20
-        movs r1, #148
+        movs r1, #140
         ldr r2, =STR_NAMEHELP2
         movs r3, #0
         bl text_at
         movs r0, #20
-        movs r1, #166
+        movs r1, #160
         ldr r2, =STR_NAMEHELP3
         movs r3, #0
         bl text_at
@@ -751,7 +751,7 @@ STR_PICKW:      .asciz "White player"
 STR_PICKB:      .asciz "Black player"
 STR_PICKYOU:    .asciz "Who plays?"
 STR_NEWPLAYER:  .asciz "+ New player"
-STR_PICKKEYS:   .asciz "ENTER choose  BSP delete  EXIT back"
+STR_PICKKEYS:   .asciz "ENTER choose BSP delete EXIT back"
 STR_NEWNAME:    .asciz "New player"
 STR_NAMEHELP1:  .asciz "Letters are on the keys, as in ALPHA"
 STR_NAMEHELP2:  .asciz "R/S space    SHIFT capital or small"

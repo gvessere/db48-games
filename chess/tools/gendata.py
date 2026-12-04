@@ -22,11 +22,11 @@ def pcf(name):
 def font_bytes(fnt):
     bs = []
     for c in range(32, 127):
-        im = Image.new('1', (7, 14), 1)
+        im = Image.new('1', (9, 15), 1)
         ImageDraw.Draw(im).text((0, 0), chr(c), font=fnt, fill=0)
-        for y in range(14):
+        for y in range(15):
             v = 0
-            for x in range(7):
+            for x in range(9):
                 if im.getpixel((x, y)) == 0:
                     v |= 1 << x
             bs.append(v)
@@ -40,15 +40,15 @@ out.append('@  All bitmaps use the same convention: a row of pixels is a number,
 out.append('@  is the leftmost pixel, a set bit is a pixel to draw. The drawing code')
 out.append('@  (draw_mask, draw_char in ui.s) chooses the colour.')
 out.append('        .align 2')
-out.append('@ Font: X11 misc-fixed 7x14 bold (public domain). 14 bytes per character,')
+out.append('@ Font: X11 misc-fixed 9x15 bold (public domain). 15 halfwords per character,')
 out.append('@ from space to tilde, bit 0 is the leftmost pixel')
-out.append('@ Character c starts at FONT + 14 * (c - 32). Each byte is one row, top')
-out.append('@ row first, using its low 7 bits (FW = 7, FMASK = 0x7F). The bytes are')
-out.append('@ packed four to a word, lowest byte first, which is how the processor')
-out.append('@ reads them back with ldrb.')
-fb = font_bytes(pcf('7x14B-ISO8859-1.pcf.gz'))
-fb += [0] * (-len(fb) % 4)
-words('FONT', [fb[i] | fb[i+1] << 8 | fb[i+2] << 16 | fb[i+3] << 24 for i in range(0, len(fb), 4)])
+out.append('@ Character c starts at FONT + 30 * (c - 32). Each halfword is one row,')
+out.append('@ top row first, using its low 9 bits (FW = 9, FMASK = 0x1FF). The rows')
+out.append('@ are packed two to a word, lowest first, which is how the processor')
+out.append('@ reads them back with ldrh.')
+fb = font_bytes(pcf('9x15B-ISO8859-1.pcf.gz'))
+fb += [0] * (len(fb) % 2)
+words('FONT', [fb[i] | fb[i+1] << 16 for i in range(0, len(fb), 2)])
 out.append('        .align 2')
 
 def grid(s):

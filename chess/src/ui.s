@@ -526,7 +526,7 @@ sl_done:
         .ltorg
 
 @ ----------------------------------------------------------------------------
-@  Text: FW x FH font (7 x 14 bold). flags: 1 extra bold (double size
+@  Text: FW x FH font (9 x 15 bold). flags: 1 extra bold (double size
 @  only), 2 white on black, 4 double size
 @ ----------------------------------------------------------------------------
 @  Texts are zero-terminated byte strings. Characters outside space..tilde
@@ -551,7 +551,7 @@ draw_char:                      @ r0 = x, r1 = y, r2 = character, r3 = flags
         bls dc_ok               @ (unsigned: below space is huge too)
         movs r2, #0             @ Unknown: draw a space
 dc_ok:
-        movs r0, #FH            @ FH bytes per character
+        movs r0, #FH * 2        @ FH halfwords per character
         mul r2, r2, r0
         and r0, r3, #1          @ Extra bold (double size only): each row
         str r0, [sp, #8]        @ OR'ed with itself moved one pixel
@@ -568,10 +568,12 @@ dc_ok:
 dc_scale:                       @ Normal size: write the pixels directly
         movs r7, #FH            @ r7 = rows left
 dc_srow:
-        ldrb r10, [r6], #1      @ Next row of the glyph
+        ldrh r10, [r6], #2      @ Next row of the glyph
         cmp r8, #0
-        it ne
-        eorne r10, r10, #FMASK  @ White on black: flip the FW pixels
+        beq dc_snorm
+        movw r0, #FMASK         @ White on black: flip the FW pixels
+        eor r10, r10, r0
+dc_snorm:
         ldr r0, [r11, #U_LCD]   @ Byte and bit of pixel (x, y), as in plot
         movs r1, #52
         mla r0, r5, r1, r0
@@ -606,12 +608,13 @@ dc_big:
         movs r0, #FH            @ Rows left
         str r0, [sp]
 dc_row:
-        ldrb r10, [r6], #1
+        ldrh r10, [r6], #2
         ldr r0, [sp, #8]
         cmp r0, #0
         beq dc_bnb
         orr r10, r10, r10, lsl #1 @ Extra bold: smear one pixel right
-        and r10, r10, #FMASK
+        movw r0, #FMASK
+        and r10, r10, r0
 dc_bnb:
         movs r0, #0             @ Column 0
         str r0, [sp, #4]
@@ -645,7 +648,9 @@ dc_nrow:
 @ ----------------------------------------------------------------------------
 @  draw_text: r0 = x, r1 = y, r2 = text address, r3 = flags
 @  -> r0 = x just after the text. Each character advances FW pixels
-@  (twice that at double size).
+@  (twice that at double size). A text that would go past the right edge
+@  of the screen stops there (draw_char writes into the screen buffer
+@  directly and must not go past the end of a line).
 @ ----------------------------------------------------------------------------
 draw_text:                      @ r0 = x, r1 = y, r2 = text address,
         push {r4-r7, lr}        @ r3 = flags -> r0 = x after the text
@@ -657,6 +662,12 @@ dt_loop:
         ldrb r2, [r6], #1
         cmp r2, #0
         beq dt_done             @ End of the text
+        adds r0, r4, #FW        @ Room for this character?
+        tst r7, #4
+        it ne
+        addne r0, #FW
+        cmp r0, #400
+        bgt dt_done
         mov r0, r4
         mov r1, r5
         mov r3, r7
@@ -1447,9 +1458,11 @@ st_t0:
 
 @ ----------------------------------------------------------------------------
 @  draw_panel: redraw the whole side panel in the screen buffer
-@    y = 2    the title          y = 34, 49   White: name, Black: name
-@    y = 66   the status line    y = 84       the last four full moves
-@    y = 148  suggestions        y = 210      the keys
+@    y = 2    the title          y = 36, 53   W: name, B: name
+@    y = 72   the status line
+@    y = 92   the last five full moves, or the suggestions when shown
+@    y = 206  the keys
+@  The panel is 156 pixels wide: 17 characters. Longer lines are cut.
 @  During a replay the panel is different: see draw_rpanel (history.s).
 @    r4 number of suggestions    r5 suggestion    r8 write pointer
 @ ----------------------------------------------------------------------------
@@ -1475,7 +1488,7 @@ draw_panel:
         add r1, r11, #W_NAME
         bl put_cstr
         movs r0, #PX
-        movs r1, #34
+        movs r1, #36
         movs r3, #0
         bl buf_at
         add r0, r11, #U_BUF     @ Black: name
@@ -1484,24 +1497,24 @@ draw_panel:
         add r1, r11, #B_NAME
         bl put_cstr
         movs r0, #PX
-        movs r1, #49
+        movs r1, #53
         movs r3, #0
         bl buf_at
         bl status_text          @ Status
         movs r0, #PX
-        movs r1, #66
+        movs r1, #72
         movs r3, #0
         bl text_at
-        movs r0, #84            @ Moves
-        movs r1, #4
-        bl draw_moves
-
-dp_hints:
         ldr r4, [r11, #U_HINTN] @ r4 = number of suggestions
         cmp r4, #0
-        beq dp_keys
-        movs r0, #PX
-        movs r1, #148
+        bne dp_hints
+        movs r0, #92            @ No suggestions: the moves
+        movs r1, #5
+        bl draw_moves
+        b dp_keys
+dp_hints:
+        movs r0, #PX            @ Suggestions instead of the moves
+        movs r1, #92
         ldr r2, =STR_HINTS
         movs r3, #0
         bl text_at
@@ -1527,9 +1540,9 @@ dp_hloop:
         ldr r1, [r1, r5, lsl #2]
         bl put_score
         movs r0, #PX
-        movs r1, #15            @ y = 163 + 15 * number
+        movs r1, #17            @ y = 109 + 17 * number
         mul r1, r5, r1
-        adds r1, #163
+        adds r1, #109
         movs r3, #0
         bl buf_at
         adds r5, #1
@@ -1537,12 +1550,12 @@ dp_hloop:
         blt dp_hloop
 dp_keys:
         movs r0, #PX            @ Key help at the bottom
-        movs r1, #210
+        movs r1, #206
         ldr r2, =STR_KEYS1
         movs r3, #0
         bl text_at
         movs r0, #PX
-        movs r1, #225
+        movs r1, #223
         ldr r2, =STR_KEYS2
         movs r3, #0
         bl text_at
@@ -1609,7 +1622,7 @@ dmv_draw:
         mov r1, r6
         movs r3, #0
         bl buf_at
-        adds r6, #15            @ Next line
+        adds r6, #17            @ Next line
         b dmv_loop
 dmv_done:
         pop {r4-r8, r10, pc}
@@ -1667,11 +1680,12 @@ refresh_panel:
 @ ============================================================================
 @  Layout: the word Chess, the credits, a rank of pieces as decoration,
 @  then the choices:
-@    y = 110  Play as  1 White  2 Black  3 Two players
-@    y = 125  Level n  + / -
-@    y = 140  4 Player: name   (two players: 4 White: name,
+@    y = 104  Play as  1 White  2 Black  3 Two players
+@    y = 121  Level n  + / -
+@    y = 138  4 Player: name   (two players: 4 White: name,
 @    y = 155                    5 Black: name)
-@    y = 172  ENTER, F1 (when a game is waiting), F2, EXIT
+@    y = 176  ENTER and F1 (when a game is waiting) on the left,
+@    y = 193  F2 and EXIT on the right
 @  The selected side and the level are shown white on black. ENTER
 @  continues the unfinished game if there is one (then F1 starts a new
 @  one), otherwise it starts a new game. F2 lists the past games.
@@ -1693,13 +1707,13 @@ ts_draw:
         movs r12, #1            @ in black
         str r12, [r11, #U_MODE]
         bl draw_mask_wide
-        movs r0, #200 - 101     @ Credits
-        movs r1, #48
+        movs r0, #200 - 130     @ Credits
+        movs r1, #46
         ldr r2, =STR_BY
         movs r3, #1
         bl text_at
         movs r0, #86            @ A rank of pieces
-        movs r1, #74
+        movs r1, #64
         movs r2, #8 * SQ + 4
         movs r3, #SQ + 4
         movs r12, #1
@@ -1712,7 +1726,7 @@ ts_rank:
         and r12, r4, #1         @ White and grey squares in turn
         lsl r12, r12, #1
         mov r0, r5
-        movs r1, #76
+        movs r1, #66
         movs r2, #SQ
         movs r3, #SQ
         bl rect_c
@@ -1721,55 +1735,55 @@ ts_rank:
         add r0, r1
         ldrb r2, [r0, r4]
         adds r0, r5, #2
-        movs r1, #78
+        movs r1, #68
         bl draw_piece
         adds r4, #1
         cmp r4, #8
         blt ts_rank
 
-        movs r0, #60            @ Play as: 1 White  2 Black  3 Two players
-        movs r1, #110
+        movs r0, #20            @ Play as: 1 White  2 Black  3 Two players
+        movs r1, #104
         ldr r2, =STR_PLAYAS
         movs r3, #0
         bl text_at
         ldr r4, [r11, #U_NEWSIDE]
-        movs r0, #130
-        movs r1, #110
+        movs r0, #92
+        movs r1, #104
         ldr r2, =STR_1W
         movs r3, #2             @ Flags 2 (white on black) if selected
         cmp r4, #0
         it ne
         movne r3, #0
         bl text_at
-        movs r0, #188
-        movs r1, #110
+        movs r0, #164
+        movs r1, #104
         ldr r2, =STR_2B
         movs r3, #2
         cmp r4, #8
         it ne
         movne r3, #0
         bl text_at
-        movs r0, #246
-        movs r1, #110
+        movs r0, #236
+        movs r1, #104
         ldr r2, =STR_3P
         movs r3, #2
         cmp r4, #16
         it ne
         movne r3, #0
         bl text_at
-        movs r0, #60            @ Level
-        movs r1, #125
+        movs r0, #20            @ Level
+        movs r1, #121
         ldr r2, =STR_LEVEL
         movs r3, #0
         bl text_at
-        movs r0, #130           @ The level digit, white on black
-        movs r1, #125
+        movs r0, #92            @ The level digit, white on black
+        movs r1, #121
         ldr r2, [r11, #U_LEVEL]
         adds r2, #48
         movs r3, #2
         bl draw_char
-        movs r0, #148
-        movs r1, #125
+        movs r0, #110
+        movs r1, #121
         ldr r2, =STR_PLUSMINUS
         movs r3, #0
         bl text_at
@@ -1781,11 +1795,10 @@ ts_rank:
         bl put_str
         ldr r1, [r11, #U_SEL1]
         bl put_player
-        movs r0, #60
-        movs r1, #140
+        movs r0, #20
+        movs r1, #138
         movs r3, #0
         bl buf_at
-        movs r5, #157           @ r5 = y of the next line
         cmp r4, #16
         bne ts_actions
         add r0, r11, #U_BUF
@@ -1793,43 +1806,36 @@ ts_rank:
         bl put_str
         ldr r1, [r11, #U_SEL2]
         bl put_player
-        movs r0, #60
+        movs r0, #20
         movs r1, #155
         movs r3, #0
         bl buf_at
-        movs r5, #172
-ts_actions:
-        ldr r0, [r11, #U_SAVED] @ ENTER, and F1 if a game is waiting
-        cmp r0, #0
-        beq ts_nosave
-        movs r0, #60
-        mov r1, r5
-        ldr r2, =STR_CONTINUE
+ts_actions:                     @ Two columns: ENTER and F1 on the left,
+        movs r0, #20            @ F2 and EXIT on the right
+        movs r1, #176
+        ldr r2, =STR_START
+        ldr r3, [r11, #U_SAVED] @ ENTER continues a waiting game,
+        cmp r3, #0
+        it ne
+        ldrne r2, =STR_CONTINUE
         movs r3, #0
         bl text_at
-        adds r5, #15
-        movs r0, #60
-        mov r1, r5
+        ldr r0, [r11, #U_SAVED] @ and F1 starts a new one then
+        cmp r0, #0
+        beq ts_right
+        movs r0, #20
+        movs r1, #193
         ldr r2, =STR_NEWGAME
         movs r3, #0
         bl text_at
-        b ts_histline
-ts_nosave:
-        movs r0, #60
-        mov r1, r5
-        ldr r2, =STR_START
-        movs r3, #0
-        bl text_at
-ts_histline:
-        adds r5, #15
-        movs r0, #60
-        mov r1, r5
+ts_right:
+        movs r0, #200
+        movs r1, #176
         ldr r2, =STR_HISTORY
         movs r3, #0
         bl text_at
-        adds r5, #15
-        movs r0, #60
-        mov r1, r5
+        movs r0, #200
+        movs r1, #193
         ldr r2, =STR_QUIT
         movs r3, #0
         bl text_at
@@ -2654,31 +2660,31 @@ STR_2B:         .asciz "2 Black"
 STR_3P:         .asciz "3 Two players"
 STR_LEVEL:      .asciz "Level"
 STR_PLUSMINUS:  .asciz "+ / -"
-STR_START:      .asciz "ENTER   start a game"
-STR_QUIT:       .asciz "EXIT    quit"
-STR_HISTORY:    .asciz "F2      past games"
+STR_START:      .asciz "ENTER  start"
+STR_QUIT:       .asciz "EXIT  quit"
+STR_HISTORY:    .asciz "F2  past games"
 STR_4PLAYER:    .asciz "4 Player: "
 STR_4WHITE:     .asciz "4 White: "
 STR_5BLACK:     .asciz "5 Black: "
 @ Panel: the players
-STR_WHITEC:     .asciz "White: "
-STR_BLACKC:     .asciz "Black: "
+STR_WHITEC:     .asciz "W: "
+STR_BLACKC:     .asciz "B: "
 @ Status line: messages
 STR_THINK:      .asciz "Thinking..."
-STR_EXIT:       .asciz "EXIT again to leave"
+STR_EXIT:       .asciz "EXIT again: leave"
 STR_ILLEGAL:    .asciz "Not a legal move"
-STR_LOOKING:    .asciz "Looking for moves..."
+STR_LOOKING:    .asciz "Searching..."
 @ Status line: game status
-STR_WIN:        .asciz "Checkmate, you win!"
+STR_WIN:        .asciz "Mate, you win!"
 STR_LOSE:       .asciz "Checkmate, I win"
 STR_WWINS:      .asciz "Mate, White wins!"
 STR_BWINS:      .asciz "Mate, Black wins!"
 STR_DRAW:       .asciz "Stalemate, draw"
-STR_TOOLONG:    .asciz "Draw: game too long"
+STR_TOOLONG:    .asciz "Draw: too long"
 STR_CHECK:      .asciz "Check!"
 STR_CHECKYOU:   .asciz "Check! Your move"
-STR_CHECKW:     .asciz "Check! White moves"
-STR_CHECKB:     .asciz "Check! Black moves"
+STR_CHECKW:     .asciz "White in check"
+STR_CHECKB:     .asciz "Black in check"
 STR_YOURMOVE:   .asciz "Your move"
 STR_WMOVE:      .asciz "White to move"
 STR_BMOVE:      .asciz "Black to move"
@@ -2686,7 +2692,7 @@ STR_EMPTY:      .asciz ""
 @ Panel: suggestions and keys
 STR_HINTS:      .asciz "Suggestions"
 STR_KEYS1:      .asciz "F1 hint  F2 undo"
-STR_KEYS2:      .asciz "F3 flip  EXIT menu"
+STR_KEYS2:      .asciz "F3 flip EXIT menu"
 @ Move notation
 STR_OO:         .asciz "O-O"
 STR_OOO:        .asciz "O-O-O"
