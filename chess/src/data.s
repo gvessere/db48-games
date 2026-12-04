@@ -1,6 +1,17 @@
+@ ============================================================================
+@  Pictures and font. This file is made by tools/gendata.py: edit that
+@  script (and tools/sprites.py for the pieces), not this file.
+@ ============================================================================
+@  All bitmaps use the same convention: a row of pixels is a number, bit 0
+@  is the leftmost pixel, a set bit is a pixel to draw. The drawing code
+@  (draw_mask, draw_char in ui.s) chooses the colour.
         .align 2
 @ Font: X11 misc-fixed 7x14 bold (public domain). 14 bytes per character,
 @ from space to tilde, bit 0 is the leftmost pixel
+@ Character c starts at FONT + 14 * (c - 32). Each byte is one row, top
+@ row first, using its low 7 bits (FW = 7, FMASK = 0x7F). The bytes are
+@ packed four to a word, lowest byte first, which is how the processor
+@ reads them back with ldrb.
 FONT:
         .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0C0C0C0C, 0x000C0C0C, 0x00000C0C, 0x36363600
         .word 0x00000036, 0x00000000, 0x00000000, 0x3F1E1E1E, 0x1E3F1E1E, 0x00001E1E, 0x1E0C0000, 0x1C0E2D2D
@@ -46,6 +57,9 @@ FONT:
         .word 0x0E181818, 0x3D2F2200, 0x00000011, 0x00000000, 0x00000000
         .align 2
 @ Pieces P N B R Q K: 24 rows of 24 pixels, bit 0 leftmost
+@ One word per row, 24 rows per piece, so piece type t (1 pawn .. 6 king)
+@ starts at SPRITES + 96 * (t - 1). These are the solid shapes: draw_piece
+@ paints them white for White and black for Black.
 SPRITES:
         .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00003C00, 0x00007E00, 0x0000FF00, 0x0000FF00
         .word 0x0000FF00, 0x00007E00, 0x00003C00, 0x0000FF00, 0x0000FF00, 0x00003C00, 0x00007E00, 0x00007E00
@@ -66,6 +80,11 @@ SPRITES:
         .word 0x001FDBF8, 0x001FE7F8, 0x001FFFF8, 0x001FFFF8, 0x000FFFF0, 0x0007FFE0, 0x0003FFC0, 0x0001FF80
         .word 0x0001FF80, 0x0003FFC0, 0x0007FFE0, 0x0007FFE0, 0x000FFFF0, 0x000FFFF0, 0x00000000, 0x00000000
 @ Outlines: the pieces grown by one pixel, 26 rows from (-1, -1)
+@ draw_piece first paints this halo in the opposite colour, one pixel up
+@ and left of the piece, then the piece on top: so a white piece gets a
+@ black border and stays visible on the light squares, and a black piece
+@ a white border on the grey squares. 26 words per piece: HALOS +
+@ 104 * (t - 1).
 HALOS:
         .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0000FC00, 0x0001FE00, 0x0003FF00, 0x0003FF00
         .word 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0001FE00
@@ -88,6 +107,8 @@ HALOS:
         .word 0x003FFFF0, 0x001FFFE0, 0x000FFFC0, 0x000FFFC0, 0x001FFFE0, 0x001FFFE0, 0x003FFFF0, 0x003FFFF0
         .word 0x003FFFF0, 0x003FFFF0, 0x00000000, 0x00000000
 @ Title lettering, 153 x 37 pixels, 5 words per row
+@ The word Chess on the title screen, drawn by draw_mask_wide: each row
+@ is TITLE_WPR words side by side, 32 pixels per word, left to right.
         .equ TITLE_W, 153
         .equ TITLE_H, 37
         .equ TITLE_WPR, 5

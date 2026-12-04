@@ -9,7 +9,11 @@ from unicorn import *
 from unicorn.arm_const import *
 from PIL import Image
 
-DMCP = 0x08000301
+# CHESS_MODEL=dm42 emulates the original DM42 (other DMCP and SDB addresses),
+# to test code built with tools/cross.py --model dm42
+MODEL = os.environ.get('CHESS_MODEL', 'dm32')
+DMCP = 0x08000201 if MODEL == 'dm42' else 0x08000301
+SDB = 0x10002000 if MODEL == 'dm42' else 0x20000000
 FUNCS = {24: 'LCD_POWER_ON', 28: 'LCD_POWER_OFF', 228: 'RTC_WAKEUP_DELAY', 500: 'SYS_TIMER_DISABLE',
          528: 'SYS_CRITICAL_START', 532: 'SYS_CRITICAL_END', 536: 'SYS_SLEEP', 648: 'LCD_REFRESH_WAIT',
          32: 'LCD_WRITE_LINE', 40: 'LINE_ADDR', 44: 'CLEAR_BUF', 52: 'FORCED_REFRESH',
@@ -34,6 +38,8 @@ class Game:
         self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         mu.mem_map(0x08000000, 0x10000)
         mu.mem_map(0x20000000, 0x200000)
+        if SDB < 0x20000000:
+            mu.mem_map(SDB & ~0xFFFF, 0x10000)
         mu.mem_write(CODE, self.code)
         for off in FUNCS:
             mu.mem_write(STUB0 + off, b'\x70\x47')
@@ -208,9 +214,9 @@ class Game:
         return self
 
     def calc_state(self, set_bits=0, clear_bits=0):
-        v = struct.unpack('<I', self.mu.mem_read(0x20000000, 4))[0]
+        v = struct.unpack('<I', self.mu.mem_read(SDB, 4))[0]
         v = (v | set_bits) & ~clear_bits
-        self.mu.mem_write(0x20000000, struct.pack('<I', v))
+        self.mu.mem_write(SDB, struct.pack('<I', v))
         return v
 
     def save(self, path, scale=2):

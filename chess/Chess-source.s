@@ -2,8 +2,21 @@
 @  Chess for DB48x / DB50x - by Gery Vessere & Claude Code
 @  The whole game in native ARM code: engine, screen, keys, animation.
 @ ============================================================================
-@  Load: "Chess.txt" RCL ASM 'Chess' STO       Run: Chess
-@  Needs the firmware that runs native code from RPL memory (v3).
+@
+@  HOW TO LOAD IT
+@  --------------
+@  On the calculator:   "Chess.txt" RCL ASM 'Chess' STO    then run Chess
+@  (Chess.txt is the compact copy of this source made by tools/minify.py.)
+@  From a PC:           tools/cross.py makes Chess.48s, a state file that
+@                       defines Chess directly: use Merge state on the
+@                       calculator, no ASM step needed.
+@
+@  Needs the DB48x firmware that runs native code from RPL memory (the v3
+@  assembler patch). Older builds copy native code into the small C heap
+@  and stop with Out of memory.
+@
+@  HOW TO PLAY
+@  -----------
 @  Title screen: 1 White, 2 Black, 3 two players, + and - set the level,
 @  ENTER starts (or continues an unfinished game), F1 new game, EXIT quits.
 @  In game: 8 2 4 6 (or the arrows) move the cursor, 5 or ENTER picks a
@@ -11,46 +24,94 @@
 @  backspace takes back moves (back to the start), F3 turns the board,
 @  EXIT twice goes back to the title. EXIT while I think makes me move now.
 @  Pawns always promote to queens.
+@
 @  Variables: ChessGame keeps an unfinished game, ChessLog the moves of
 @  every game played. Both are written when you quit.
 @  While waiting for a key the calculator sleeps, and when the auto-off
 @  time is up it switches off like DB48x does (screen inverted): press
 @  EXIT to resume.
-@  Screen and keys go through DMCP, the same way as HPTRISV.
+@
+@  HOW THE PROGRAM IS ORGANISED
+@  ----------------------------
+@  The source is five files joined in this order by tools/build.sh:
+@    head.s    this file: constants, the memory map, start and quit
+@    engine.s  the chess engine: board, move generation, search
+@    ui.s      keys, power, drawing, the board, the panel, the game loop
+@    save.s    the ChessGame and ChessLog variables
+@    data.s    font, piece pictures and title lettering (generated)
+@
+@  HOW IT RUNS ON THE CALCULATOR
+@  -----------------------------
+@  DB48x calls the code like a C function (ARM AAPCS calling convention):
+@  r0 and r9 hold the address of a table of DB48x services (the native
+@  API: PushText, PopText, Evaluate and so on, used through the rpl
+@  pseudo-instruction). The code runs from wherever the Code object sits
+@  in RPL memory, so it must be position independent: every address of
+@  our own data is computed at run time from U_BASE (see start below).
+@
+@  The screen, the keyboard, timers and power are driven by calling DMCP,
+@  the SwissMicros system library, at fixed addresses in flash: DMCP
+@  keeps a table of entry points at its base address, and each function
+@  is at a fixed offset from it (the same offsets as in HPTRISV).
+@
+@  All the program's variables live in one block on the processor stack
+@  (WORK bytes), and register r11 points to its start for the whole run.
+@  So [r11, #U_LEVEL] is the level, [r11, #HIST] the move history, etc.
+@  The first 128 bytes are the chess board itself (0x88 layout, see
+@  engine.s), which is why squares can be read with ldrb rX, [r11, sq].
+@
+@  Register use, everywhere in the program:
+@    r11  the work area (never changed after start)
+@    r9   the DB48x API table (kept as DB48x gave it, used by rpl)
+@    r0-r3, r12, lr  scratch, as in any C function
+@    r4-r8, r10  saved by each routine that uses them (push/pop)
+@
 @  For DM32/DM42n. For an original DM42 use DMCP = 0x08000201
-@  and SDB = 0x10002000
+@  and SDB = 0x10002000 (tools/cross.py --dm42 does this for you).
 @ ============================================================================
 
-        .syntax unified
-        .thumb
+        .syntax unified         @ Modern ARM syntax: one form for 16-bit and
+        .thumb                  @ 32-bit instructions, Thumb-2 code (Cortex-M4)
 
+@ ----------------------------------------------------------------------------
+@  DMCP entry points. DMCP is the base of the system library's function
+@  table; the +1 makes the address odd, which tells blx to stay in Thumb
+@  mode. Each function is called with   ldr r3, =NAME   blx r3
+@ ----------------------------------------------------------------------------
         .equ DMCP, 0x08000301
-        .equ LCD_WRITE_LINE, DMCP + 32
-        .equ LINE_ADDR, DMCP + 40
-        .equ FORCED_REFRESH, DMCP + 52
-        .equ KEY_EMPTY, DMCP + 380
-        .equ KEY_POP, DMCP + 392
-        .equ SYS_DELAY, DMCP + 516
-        .equ CURRENT_MS, DMCP + 524
-        .equ LCD_POWER_ON, DMCP + 24
-        .equ LCD_POWER_OFF, DMCP + 28
-        .equ RTC_WAKEUP_DELAY, DMCP + 228
-        .equ SYS_TIMER_DISABLE, DMCP + 500
-        .equ SYS_CRITICAL_START, DMCP + 528
+        .equ LCD_WRITE_LINE, DMCP + 32  @ Send one prepared line to the LCD
+        .equ LINE_ADDR, DMCP + 40       @ Address of a line of the screen buffer
+        .equ FORCED_REFRESH, DMCP + 52  @ Send the whole screen buffer
+        .equ KEY_EMPTY, DMCP + 380      @ 1 if no key is waiting
+        .equ KEY_POP, DMCP + 392        @ Take the next key code (0 if none)
+        .equ SYS_DELAY, DMCP + 516      @ Wait some milliseconds
+        .equ CURRENT_MS, DMCP + 524     @ Milliseconds since power-up
+        .equ LCD_POWER_ON, DMCP + 24    @ Display power on
+        .equ LCD_POWER_OFF, DMCP + 28   @ Display power off
+        .equ RTC_WAKEUP_DELAY, DMCP + 228 @ Settle the clock after waking up
+        .equ SYS_TIMER_DISABLE, DMCP + 500 @ Stop one of the system timers
+        .equ SYS_CRITICAL_START, DMCP + 528 @ No interrupts until _END
         .equ SYS_CRITICAL_END, DMCP + 532
-        .equ SYS_SLEEP, DMCP + 536
-        .equ LCD_REFRESH_WAIT, DMCP + 648
+        .equ SYS_SLEEP, DMCP + 536      @ Low-power sleep until an event
+        .equ LCD_REFRESH_WAIT, DMCP + 648 @ Wait until the LCD is updated
+
+@ DMCP's system data block starts with calc_state, a word of flags that
+@ DMCP and the program use to agree on power states (see power_wait).
         .equ SDB, 0x20000000    @ DMCP system data: calc_state is first
         .equ ST_RUNNING, 0x2    @ calc_state bits, as in dmcp.h
-        .equ ST_SUSPENDED, 0x4
-        .equ ST_OFF, 0x10
-        .equ ST_PGM_END, 0x200
-        .equ ST_CLK_WKUP_ENABLE, 0x400
-        .equ ST_CLK_WKUP_FLAG, 0x1000
-        .equ ST_POWER_CHANGE, 0x8000
+        .equ ST_SUSPENDED, 0x4  @ We have switched off (LCD off)
+        .equ ST_OFF, 0x10       @ The calculator is off
+        .equ ST_PGM_END, 0x200  @ Set by DMCP when auto-off time is up
+        .equ ST_CLK_WKUP_ENABLE, 0x400 @ Wake up every second for the clock
+        .equ ST_CLK_WKUP_FLAG, 0x1000  @ The clock woke us up
+        .equ ST_POWER_CHANGE, 0x8000   @ USB power came or went
 
+@ ----------------------------------------------------------------------------
+@  Key codes, as returned by DMCP's key_pop. A key press gives its code,
+@  releasing it gives 0, which the program ignores.
+@ ----------------------------------------------------------------------------
         .equ K_ENTER, 13
-        .equ K_BSP, 17
+        .equ K_BSP, 17          @ Backspace
         .equ K_UP, 18
         .equ K_8, 20
         .equ K_DOWN, 23
@@ -60,24 +121,28 @@
         .equ K_1, 29
         .equ K_2, 30
         .equ K_3, 31
-        .equ K_SUB, 32
-        .equ K_EXIT, 33
-        .equ K_ADD, 37
+        .equ K_SUB, 32          @ The - key
+        .equ K_EXIT, 33         @ EXIT, which is also ON
+        .equ K_ADD, 37          @ The + key
         .equ K_F1, 38
         .equ K_F2, 39
         .equ K_F3, 40
 
-@ Work area on the stack, addressed through r11
+@ ----------------------------------------------------------------------------
+@  MEMORY MAP of the work area on the stack, addressed through r11.
+@  Offsets are in bytes from r11.
+@ ----------------------------------------------------------------------------
+@  0..127    the board: 128 bytes in 0x88 layout (see engine.s)
 @ Engine part (same layout as chess.s)
-        .equ SIDE, 128
-        .equ CASTLE, 129
-        .equ EPSQ, 130
-        .equ KINGS, 132
-        .equ NODES, 136
-        .equ BEST, 140
-        .equ MSP, 144
-        .equ ABORT, 156
-        .equ TEXT, 168
+        .equ SIDE, 128          @ Side to move: 0 White, 8 Black
+        .equ CASTLE, 129        @ Castling rights: 1 K, 2 Q, 4 k, 8 q
+        .equ EPSQ, 130          @ En passant target square, 0xFF if none
+        .equ KINGS, 132         @ 2 bytes: square of the white, black king
+        .equ NODES, 136         @ Positions searched (to poll the keys)
+        .equ BEST, 140          @ Best move found at the root of the search
+        .equ MSP, 144           @ Move stack pointer: free space in MOVES
+        .equ ABORT, 156         @ 1 when the search must stop now
+        .equ TEXT, 168          @ 70-byte position text for parse
 @ Game and screen
         .equ U_BASE, 256        @ Address of the code (labels are offsets)
         .equ U_LCD, 260         @ Screen line 0
@@ -108,22 +173,25 @@
         .equ U_CWPOS, 436       @ Text being built: bytes in SAVEBUF,
         .equ U_CWN, 440         @ and texts already pushed
         .equ U_CLKWK, 444       @ Clock wakeup bit when we started
-        .equ MOVES, 512
-        .equ MLIMIT, 1472
+@ Big areas
+        .equ MOVES, 512         @ Move lists of the search, 2 bytes a move,
+        .equ MLIMIT, 1472       @ up to here (gen stops before it)
         .equ HIST, 1536         @ Every move of the game, 2 bytes each
-        .equ HISTMAX, 600
-        .equ WORK, 2752
-        .equ SAVEBUF, MOVES + 512 @ Text buffer, 512 bytes
+        .equ HISTMAX, 600       @ Longest game kept (plies)
+        .equ WORK, 2752         @ Size of the whole work area
+        .equ SAVEBUF, MOVES + 512 @ Text buffer, 512 bytes (shares MOVES:
+                                @ only used when no search is running)
         .equ CWMAX, 440         @ Push the text when it gets this long
 
-        .equ INF, 32000
-        .equ MATE, 30000
-        .equ MAXPLY, 24
+@ Search constants. Scores are in centipawns (a pawn is 100).
+        .equ INF, 32000         @ Bigger than any score
+        .equ MATE, 30000        @ Mate score, minus the plies to reach it
+        .equ MAXPLY, 24         @ Deepest ply of the capture search
 
-@ Screen layout
+@ Screen layout. The screen is 400 x 240 pixels, 1 bit per pixel.
         .equ FW, 7              @ Font: 7x14 bold
         .equ FH, 14
-        .equ FMASK, 0x7F
+        .equ FMASK, 0x7F        @ The FW bits of a font row
         .equ BX, 8              @ Board left
         .equ BY, 8              @ Board top
         .equ SQ, 28             @ Square size
@@ -133,61 +201,75 @@
 
 @ ----------------------------------------------------------------------------
 @  Entry point
+@  DB48x calls this with r0 = r9 = native API table and lr = where to
+@  return. It returns nothing on the stack (the game is run for its
+@  effects), but it may leave a command to DB48x by tail-calling
+@  Evaluate (see main_quit).
 @ ----------------------------------------------------------------------------
 start:
-        push {r3-r11, lr}
-        sub sp, sp, #WORK
-        mov r11, sp
+        push {r3-r11, lr}       @ Save what C code expects kept (r3 keeps
+                                @ the stack 8-byte aligned: 10 registers)
+        sub sp, sp, #WORK       @ Make room for the work area...
+        mov r11, sp             @ ...and point r11 at it for the whole run
         adr r0, here            @ Labels are offsets from the start,
         ldr r1, =here           @ so find where the code starts
-        subs r0, r0, r1
-        str r0, [r11, #U_BASE]
+        subs r0, r0, r1         @ (real address of here) minus (offset of
+                                @ here) = real address of offset 0
+        str r0, [r11, #U_BASE]  @ Add U_BASE to a label to get its address
         b here
-        .align 2
+        .align 2                @ adr needs a word-aligned target
 here:
-        movs r0, #0
+        movs r0, #0             @ Where is line 0 of the screen buffer?
         ldr r3, =LINE_ADDR
         blx r3
         str r0, [r11, #U_LCD]
-        movs r0, #2
+        movs r0, #2             @ Defaults: level 2,
         str r0, [r11, #U_LEVEL]
         movs r0, #0
-        str r0, [r11, #U_HUMAN]
+        str r0, [r11, #U_HUMAN] @ you play White,
         str r0, [r11, #U_NEWSIDE]
-        str r0, [r11, #U_LOGN]
-        add r0, r11, #MOVES
+        str r0, [r11, #U_LOGN]  @ nothing for ChessLog yet
+        add r0, r11, #MOVES     @ The move stack starts empty
         str r0, [r11, #MSP]
         ldr r1, =SDB            @ No clock wakeups while we run: the
         ldr r0, [r1]            @ calculator only wakes up for keys
         and r2, r0, #ST_CLK_WKUP_ENABLE
-        str r2, [r11, #U_CLKWK]
+        str r2, [r11, #U_CLKWK] @ (remember the bit to restore it at quit)
         bic r0, r0, #ST_CLK_WKUP_ENABLE
         str r0, [r1]
         bl new_game             @ A board for the replays below
         bl load_game            @ An unfinished game from last time?
-        bl flush_keys
+        bl flush_keys           @ Forget keys pressed while loading
+
+@ Main loop: title screen, then a game, then back to the title
 main_title:
         bl title_screen         @ 0 quit, 1 new game, 2 continue
         cmp r0, #0
         beq main_quit
         cmp r0, #2
-        beq main_play
+        beq main_play           @ Continue: the game is still in memory
         ldr r0, [r11, #U_SAVED] @ Starting over: the unfinished game
         cmp r0, #0              @ goes to ChessLog
         beq main_new
         bl log_game
 main_new:
-        bl new_game
+        bl new_game             @ Start position, new side and settings
 main_play:
-        bl game
-        bl unfinished
+        bl game                 @ Play until the player leaves (EXIT EXIT)
+        bl unfinished           @ Set U_SAVED: is the game still going?
         ldr r0, [r11, #U_SAVED] @ A finished game goes to ChessLog
         cmp r0, #0
-        bne main_title
+        bne main_title          @ Unfinished: kept, offered next time
         bl log_game
         b main_title
+
+@ Quitting. Storing a variable (STO) moves objects in RPL memory, and our
+@ own Code object can move with them while it runs. So nothing is stored
+@ while we run: the texts to store are pushed on the RPL stack, and the
+@ very last thing we do is jump to Evaluate with a small RPL command that
+@ stores them. Evaluate then returns straight to DB48x, not to us.
 main_quit:
-        bl clear_screen
+        bl clear_screen         @ Leave a blank screen, DB48x redraws it
         bl refresh
         ldr r1, =SDB            @ Clock wakeups back as they were
         ldr r0, [r1]
@@ -198,141 +280,213 @@ main_quit:
         ldr r0, [r11, #U_SAVED] @ Save the game, or forget the old one.
         cmp r0, #0              @ Storing moves our code in RPL memory,
         beq mq_purge            @ so it is a jump to Evaluate, last
-        bl build_save
+        bl build_save           @ Push the ChessGame text
         cmp r0, #0
-        bne mq_error
-        ldr r0, =SRC_SAVE
-        movs r1, #SRC_SAVE_END - SRC_SAVE
+        bne mq_error            @ Could not push it (memory): just leave
+        ldr r0, =SRC_SAVE       @ r0, r1 = command text and its length:
+        movs r1, #SRC_SAVE_END - SRC_SAVE @ store ChessGame,
         cmp r4, #0
         beq mq_tail
-        ldr r0, =SRC_SAVELOG
+        ldr r0, =SRC_SAVELOG    @ or store ChessGame and add to ChessLog
         movs r1, #SRC_SAVELOG_END - SRC_SAVELOG
         b mq_tail
 mq_purge:
-        ldr r0, =SRC_PURGE
+        ldr r0, =SRC_PURGE      @ No game to keep: purge ChessGame,
         movs r1, #SRC_PURGE_END - SRC_PURGE
         cmp r4, #0
         beq mq_tail
-        ldr r0, =SRC_PURGELOG
+        ldr r0, =SRC_PURGELOG   @ or purge it and add to ChessLog
         movs r1, #SRC_PURGELOG_END - SRC_PURGELOG
 mq_tail:
-        ldr r2, [r11, #U_BASE]
+        ldr r2, [r11, #U_BASE]  @ Label offset -> real address
         add r0, r2
-        ldr r12, [r9, #Evaluate]
-        add sp, sp, #WORK
-        pop {r3-r11, lr}
+        ldr r12, [r9, #Evaluate] @ Address of DB48x's Evaluate service
+        add sp, sp, #WORK       @ Free the work area and restore the
+        pop {r3-r11, lr}        @ registers, with lr = DB48x's return
         bx r12                  @ Evaluate returns to DB48x directly
 mq_error:
         add sp, sp, #WORK
-        pop {r3-r11, pc}
-        .ltorg
+        pop {r3-r11, pc}        @ Plain return to DB48x
+        .ltorg                  @ Constants loaded by ldr rX, =value
 
 @ ============================================================================
 @  Engine (from chess.s)
 @ ============================================================================
+@
+@  THE BOARD
+@  ---------
+@  The board is the first 128 bytes of the work area, in the classic 0x88
+@  layout: square = row * 16 + column, with row 0 = rank 8 (Black's back
+@  rank) and row 7 = rank 1, column 0 = file a. Only columns 0..7 are real
+@  squares: the right half of each 16-byte row is unused padding.
+@
+@      a8 = 0x00  b8 = 0x01 ... h8 = 0x07   (0x08..0x0F unused)
+@      a7 = 0x10  ...                        ...
+@      a1 = 0x70  ...           h1 = 0x77
+@
+@  Why 0x88: adding a direction to a square can never wrap silently
+@  from one side of the board to the other. Any square off the board
+@  has bit 3 (column 8..15) or bit 7 (row 8+ or negative) set, so the
+@  single test   tst sq, #0x88   tells if a square is on the board.
+@  Directions: -16 one rank up (towards rank 8), +16 down, -1 left, +1
+@  right, and sums of these for diagonals and knight jumps.
+@
+@  THE PIECES
+@  ----------
+@  Each board byte is 0 for empty, or a piece code: type in bits 0..2
+@  (1 pawn, 2 knight, 3 bishop, 4 rook, 5 queen, 6 king) plus 8 for a
+@  black piece. So 1..6 are White's pieces, 9..14 Black's, and
+@  (piece and 8) is the piece's colour, compared with SIDE (0 or 8).
+@
+@  THE MOVES
+@  ---------
+@  A move is 14 bits in a halfword: from | to << 7, both 0x88 squares
+@  (which fit in 7 bits). Promotion is always to a queen, so a move needs
+@  nothing more. Move lists are built on the move stack MOVES: MSP points
+@  to the free space, each level of the search takes the space after its
+@  parent's list and gives it back when it returns.
+@
+@  The generator gen makes pseudo-legal moves: moves that follow the
+@  piece rules but may leave one's own king in check. The search makes
+@  each move, calls illegal_check, and skips the move if the king is
+@  attacked. This is simpler and faster than testing pins beforehand.
+@
+@  THE SEARCH
+@  ----------
+@  Negamax alpha-beta: the score is always from the point of view of the
+@  side to move, so the score of a move is minus the score of the reply
+@  position, and the window (alpha, beta) becomes (-beta, -alpha) one ply
+@  down. At depth 0 the search goes on with captures and promotions only
+@  (quiescence search) so it does not stop in the middle of an exchange.
+@  The evaluation is material plus piece-square tables.
+@ ============================================================================
+
 @ ----------------------------------------------------------------------------
 @  search: r0 depth, r1 alpha, r2 beta, r3 ply -> r0 score (side to move)
 @  depth <= 0 is the quiescence search (captures and promotions only)
 @  Locals: [sp] list start, [sp+4] legal count, [sp+8] move, [sp+12] undo,
 @          [sp+16] score, [sp+20] no more captures to pick
+@
+@  Registers kept during the whole search:
+@    r4 depth    r5 alpha (best score so far)    r6 beta    r7 ply
+@    r8 next move to try in the list    r10 end of the list
+@
+@  Move ordering, which makes alpha-beta cut much more:
+@    - at the root (ply 0), the best move of the previous iteration
+@      (BEST) is tried first,
+@    - then captures, best first by MVV-LVA (most valuable victim,
+@      least valuable attacker): a selection sort that picks, each
+@      time, the move with the highest 16 * victim - attacker, and
+@      stops sorting once no capture is left ([sp+20] = 1).
+@  Returns the score, or 0 if ABORT was set (the caller throws it away).
 @ ----------------------------------------------------------------------------
 search:
         push {r4-r8, r10, lr}
-        sub sp, sp, #24
-        mov r4, r0
-        mov r5, r1
-        mov r6, r2
-        mov r7, r3
-        ldr r0, [r11, #NODES]
+        sub sp, sp, #24         @ Room for the six locals listed above
+        mov r4, r0              @ r4 = depth
+        mov r5, r1              @ r5 = alpha
+        mov r6, r2              @ r6 = beta
+        mov r7, r3              @ r7 = ply from the root
+        ldr r0, [r11, #NODES]   @ Count this position
         adds r0, #1
         str r0, [r11, #NODES]
-        lsls r1, r0, #22
+        lsls r1, r0, #22        @ Low 10 bits zero: every 1024 positions,
         bne s_noint
-        bl poll
+        bl poll                 @ look at the keys and the clock
 s_noint:
-        ldr r0, [r11, #ABORT]
+        ldr r0, [r11, #ABORT]   @ Stopped (EXIT or out of time)?
         cmp r0, #0
-        bne s_ret0
+        bne s_ret0              @ Then return at once
         cmp r4, #0
-        bgt s_full
-        bl eval
-        cmp r0, r6
+        bgt s_full              @ depth > 0: normal search
+
+@ Quiescence: the side to move can stand pat (keep the static score)
+@ or try a capture, so the static score is a lower bound.
+        bl eval                 @ r0 = static score
+        cmp r0, r6              @ Already as good as beta: cut
         blt s_q1
-        mov r5, r6
+        mov r5, r6              @ (fail hard: return beta)
         b s_ret
 s_q1:
-        cmp r0, r5
+        cmp r0, r5              @ Better than alpha: it is the new alpha
         ble s_q2
         mov r5, r0
 s_q2:
-        cmp r7, #MAXPLY
+        cmp r7, #MAXPLY         @ Too deep: stop with what we have
         bge s_ret
-        movs r1, #1
+        movs r1, #1             @ Generate captures and promotions only
         b s_gen
 s_full:
-        movs r1, #0
+        movs r1, #0             @ Generate all moves
 s_gen:
-        ldr r0, [r11, #MSP]
-        str r0, [sp]
-        mov r8, r0
-        bl gen
-        mov r10, r0
-        str r10, [r11, #MSP]
+        ldr r0, [r11, #MSP]     @ Our list starts at the free space
+        str r0, [sp]            @ (remember it, to free it at the end)
+        mov r8, r0              @ r8 = next move to try
+        bl gen                  @ r0 = end of the list
+        mov r10, r0             @ r10 = end of the list
+        str r10, [r11, #MSP]    @ Children build their lists after ours
         movs r0, #0
-        str r0, [sp, #4]
-        str r0, [sp, #12]
-        str r0, [sp, #20]
+        str r0, [sp, #4]        @ No legal move found yet
+        str r0, [sp, #12]       @ (here: 1 if BEST was moved to the front)
+        str r0, [sp, #20]       @ Captures still to sort
         cmp r7, #0
-        bne s_loop
+        bne s_loop              @ Not the root: no BEST to look for
+
+@ At the root, find BEST in the list and swap it to the front
         ldr r1, [r11, #BEST]
         mov r0, r8
 s_rf:
         cmp r0, r10
-        bhs s_loop
+        bhs s_loop              @ Not found (first iteration): skip
         ldrh r2, [r0]
         cmp r2, r1
         beq s_rfswap
         adds r0, #2
         b s_rf
 s_rfswap:
-        ldrh r3, [r8]
+        ldrh r3, [r8]           @ Swap the first move and BEST
         strh r2, [r8]
         strh r3, [r0]
-        movs r0, #1
+        movs r0, #1             @ Remember that the first move is BEST
         str r0, [sp, #12]
+
+@ The move loop: pick the next move, make it, search it, unmake it
 s_loop:
         cmp r8, r10
-        bhs s_end
+        bhs s_end               @ All moves tried
         ldr r0, [sp, #20]
         cmp r0, #0
-        bne s_take
+        bne s_take              @ No captures left: take moves in order
         cmp r7, #0
         bne s_pick
-        ldr r0, [sp]
-        cmp r0, r8
+        ldr r0, [sp]            @ At the root, the first move is BEST:
+        cmp r0, r8              @ take it without sorting
         bne s_pick
         ldr r0, [sp, #12]
         cmp r0, #1
         beq s_take
+
+@ Selection sort step: find the remaining move with the best capture
+@ score 16 * victim - attacker (piece types 1..6), move it to r8.
 s_pick:
-        mov r0, r8
-        movs r1, #0
-        mov r2, r8
+        mov r0, r8              @ r0 = scan pointer
+        movs r1, #0             @ r1 = best score found (0 = no capture)
+        mov r2, r8              @ r2 = where the best move is
 s_pk:
         cmp r0, r10
         bhs s_pkd
-        ldrh r3, [r0]
-        lsr r12, r3, #7
-        ldrb r12, [r11, r12]
-        and r12, r12, #7
-        lsl r12, r12, #4
-        and lr, r3, #0x7F
-        ldrb lr, [r11, lr]
+        ldrh r3, [r0]           @ r3 = move
+        lsr r12, r3, #7         @ Target square
+        ldrb r12, [r11, r12]    @ Piece on it (the victim, 0 if empty)
+        and r12, r12, #7        @ Its type
+        lsl r12, r12, #4        @ 16 * victim
+        and lr, r3, #0x7F       @ From square
+        ldrb lr, [r11, lr]      @ The moving piece (the attacker)
         and lr, lr, #7
-        sub r12, r12, lr
-        cmp r12, r1
+        sub r12, r12, lr        @ 16 * victim - attacker
+        cmp r12, r1             @ (negative for quiet moves: never picked)
         ble s_pkn
-        mov r1, r12
+        mov r1, r12             @ Best so far
         mov r2, r0
 s_pkn:
         adds r0, #2
@@ -340,136 +494,141 @@ s_pkn:
 s_pkd:
         cmp r1, #0
         bne s_pks
-        movs r0, #1
+        movs r0, #1             @ No capture left: stop sorting from now on
         str r0, [sp, #20]
         b s_take
 s_pks:
-        ldrh r0, [r2]
+        ldrh r0, [r2]           @ Swap the best capture to the front
         ldrh r1, [r8]
         strh r0, [r8]
         strh r1, [r2]
 s_take:
-        ldrh r0, [r8]
+        ldrh r0, [r8]           @ r0 = move to try
         add r8, r8, #2
         str r0, [sp, #8]
-        bl make
+        bl make                 @ Play it, r0 = undo information
         str r0, [sp, #12]
-        bl illegal_check
+        bl illegal_check        @ Did it leave our king in check?
         cmp r0, #0
         bne s_illegal
-        ldr r0, [sp, #4]
+        ldr r0, [sp, #4]        @ One more legal move
         adds r0, #1
         str r0, [sp, #4]
-        sub r0, r4, #1
-        rsbs r1, r6, #0
+        sub r0, r4, #1          @ Search the reply: depth - 1,
+        rsbs r1, r6, #0         @ window (-beta, -alpha),
         rsbs r2, r5, #0
-        add r3, r7, #1
+        add r3, r7, #1          @ one ply deeper
         bl search
-        rsbs r0, r0, #0
+        rsbs r0, r0, #0         @ Our score is minus the opponent's
         str r0, [sp, #16]
-        ldr r0, [sp, #8]
+        ldr r0, [sp, #8]        @ Take the move back
         ldr r1, [sp, #12]
         bl unmake
-        ldr r0, [r11, #ABORT]
-        cmp r0, #0
+        ldr r0, [r11, #ABORT]   @ Stopped meanwhile: the score is
+        cmp r0, #0              @ meaningless, leave
         bne s_end
         ldr r0, [sp, #16]
-        cmp r0, r5
+        cmp r0, r5              @ Better than alpha?
         ble s_loop
-        mov r5, r0
+        mov r5, r0              @ New best score
         cmp r7, #0
         bne s_nb
-        ldr r1, [sp, #8]
+        ldr r1, [sp, #8]        @ At the root, it is the new best move
         str r1, [r11, #BEST]
 s_nb:
-        cmp r5, r6
-        blt s_loop
-        b s_end
+        cmp r5, r6              @ Score >= beta: the opponent will avoid
+        blt s_loop              @ this position, no need to try more
+        b s_end                 @ (beta cutoff)
 s_illegal:
-        ldr r0, [sp, #8]
+        ldr r0, [sp, #8]        @ Illegal: take it back and go on
         ldr r1, [sp, #12]
         bl unmake
         b s_loop
 s_end:
-        ldr r0, [sp]
+        ldr r0, [sp]            @ Give our move list back
         str r0, [r11, #MSP]
         cmp r4, #0
-        ble s_ret
+        ble s_ret               @ Quiescence: no legal capture is fine
         ldr r0, [sp, #4]
         cmp r0, #0
-        bne s_ret
-        bl in_check
+        bne s_ret               @ Some legal move was found
+        bl in_check             @ No legal move: mate or stalemate
         cmp r0, #0
-        beq s_ret0
-        ldr r5, =-MATE
-        add r5, r5, r7
+        beq s_ret0              @ Stalemate scores 0
+        ldr r5, =-MATE          @ Mated: -MATE plus the ply, so that a
+        add r5, r5, r7          @ quicker mate scores better for the winner
         b s_ret
 s_ret0:
         movs r5, #0
 s_ret:
-        mov r0, r5
+        mov r0, r5              @ Return the score
         add sp, sp, #24
         pop {r4-r8, r10, pc}
 
 @ ----------------------------------------------------------------------------
 @  status: -> r0 status of the side to move (0 ok, 1 check, 2 mate, 3 stale)
+@  Looks for one legal move (stops at the first one found). With a legal
+@  move the result is in_check (0 or 1). Without one it is 2 if in check
+@  (checkmate), 3 if not (stalemate).
 @ ----------------------------------------------------------------------------
 status:
         push {r4-r8, lr}
-        ldr r4, [r11, #MSP]
+        ldr r4, [r11, #MSP]     @ r4 = scan pointer in a fresh list
         mov r0, r4
-        movs r1, #0
+        movs r1, #0             @ All moves
         bl gen
-        mov r5, r0
-        movs r6, #0
+        mov r5, r0              @ r5 = end of the list
+        movs r6, #0             @ r6 = legal moves found
 st_loop:
         cmp r4, r5
         bhs st_done
-        ldrh r7, [r4]
+        ldrh r7, [r4]           @ r7 = move
         adds r4, #2
         mov r0, r7
         bl make
-        mov r8, r0
+        mov r8, r0              @ r8 = undo
         bl illegal_check
         cmp r0, #0
         bne st_un
-        adds r6, #1
+        adds r6, #1             @ Legal
 st_un:
         mov r0, r7
         mov r1, r8
         bl unmake
         cmp r6, #0
-        beq st_loop
+        beq st_loop             @ Keep looking until one legal move
 st_done:
-        bl in_check
+        bl in_check             @ r0 = 1 if in check
         cmp r6, #0
-        bne st_ret
+        bne st_ret              @ Can move: 0 ok or 1 check
         cmp r0, #0
         beq st_stale
-        movs r0, #2
+        movs r0, #2             @ In check and no move: mate
         b st_ret
 st_stale:
-        movs r0, #3
+        movs r0, #3             @ Not in check and no move: stalemate
 st_ret:
         pop {r4-r8, pc}
 
 @ ----------------------------------------------------------------------------
 @  illegal_check: r0 = 1 if the side that just moved left its king attacked
 @  in_check:      r0 = 1 if the side to move is in check
+@  KINGS holds the white king's square at +0 and the black one's at +1,
+@  so colour / 8 (0 or 1) picks the right byte.
 @ ----------------------------------------------------------------------------
 illegal_check:
         push {r4, lr}
-        ldrb r1, [r11, #SIDE]
-        eor r2, r1, #8
-        add r2, r11, r2, lsr #3
+        ldrb r1, [r11, #SIDE]   @ r1 = side to move = the attacker
+        eor r2, r1, #8          @ r2 = the side that just moved
+        add r2, r11, r2, lsr #3 @ Its king's byte in KINGS
         ldrb r0, [r2, #KINGS]
         bl attacked
         pop {r4, pc}
 
 in_check:
         push {r4, lr}
-        ldrb r2, [r11, #SIDE]
-        eor r1, r2, #8
+        ldrb r2, [r11, #SIDE]   @ r2 = side to move (its king)
+        eor r1, r2, #8          @ r1 = the other side = the attacker
         add r2, r11, r2, lsr #3
         ldrb r0, [r2, #KINGS]
         bl attacked
@@ -477,6 +636,10 @@ in_check:
 
 @ ----------------------------------------------------------------------------
 @  attacked: r0 square, r1 attacking colour (0 or 8) -> r0 = 1 if attacked
+@  Looks outwards from the square, as if it were each kind of piece:
+@  a pawn of ours there would capture where an enemy pawn attacks from,
+@  a knight there sees the enemy knights that attack it, and so on.
+@    r4 square    r5 attacker colour    r6, r7 piece codes looked for
 @ ----------------------------------------------------------------------------
 attacked:
         push {r4-r7, lr}
@@ -484,16 +647,16 @@ attacked:
         mov r5, r1
         cmp r5, #0
         bne at_pb
-        add r2, r4, #15
-        add r3, r4, #17
-        movs r6, #1
+        add r2, r4, #15         @ White pawns attack upwards, so they sit
+        add r3, r4, #17         @ one row below: square + 15 and + 17
+        movs r6, #1             @ (white pawn)
         b at_p
 at_pb:
-        sub r2, r4, #15
+        sub r2, r4, #15         @ Black pawns sit one row above
         sub r3, r4, #17
-        movs r6, #9
+        movs r6, #9             @ (black pawn)
 at_p:
-        tst r2, #0x88
+        tst r2, #0x88           @ On the board?
         bne at_p2
         ldrb r0, [r11, r2]
         cmp r0, r6
@@ -505,11 +668,11 @@ at_p2:
         cmp r0, r6
         beq at_yes
 at_n:
-        adr r1, ndirs
+        adr r1, ndirs           @ Knights: the eight jumps
         movs r2, #8
-        orr r6, r5, #2
+        orr r6, r5, #2          @ Enemy knight code
 at_nl:
-        ldrsb r3, [r1], #1
+        ldrsb r3, [r1], #1      @ Next jump (signed byte)
         add r3, r3, r4
         tst r3, #0x88
         bne at_nn
@@ -519,9 +682,9 @@ at_nl:
 at_nn:
         subs r2, #1
         bne at_nl
-        adr r1, dirs
+        adr r1, dirs            @ King: the eight neighbours
         movs r2, #8
-        orr r6, r5, #6
+        orr r6, r5, #6          @ Enemy king code
 at_kl:
         ldrsb r3, [r1], #1
         add r3, r3, r4
@@ -533,32 +696,35 @@ at_kl:
 at_kn:
         subs r2, #1
         bne at_kl
+@ Sliders: walk each of the eight rays until a piece or the edge. The
+@ first four directions in dirs are diagonals (bishop or queen), the
+@ last four straight lines (rook or queen).
         adr r1, dirs
-        movs r2, #8
-        orr r7, r5, #5
+        movs r2, #8             @ r2 counts down 8..1: > 4 is a diagonal
+        orr r7, r5, #5          @ r7 = enemy queen (both kinds of ray)
 at_sl:
-        ldrsb lr, [r1], #1
-        orr r6, r5, #3
+        ldrsb lr, [r1], #1      @ lr = direction
+        orr r6, r5, #3          @ r6 = enemy bishop on diagonals,
         cmp r2, #4
         bgt at_s0
-        orr r6, r5, #4
+        orr r6, r5, #4          @ enemy rook on straight lines
 at_s0:
         mov r3, r4
 at_sr:
-        add r3, r3, lr
+        add r3, r3, lr          @ Next square along the ray
         tst r3, #0x88
-        bne at_sn
+        bne at_sn               @ Edge: next ray
         ldrb r0, [r11, r3]
         cmp r0, #0
-        beq at_sr
-        cmp r0, r6
+        beq at_sr               @ Empty: keep going
+        cmp r0, r6              @ First piece met: is it an attacker?
         beq at_yes
         cmp r0, r7
         beq at_yes
 at_sn:
         subs r2, #1
         bne at_sl
-        movs r0, #0
+        movs r0, #0             @ Nothing attacks the square
         pop {r4-r7, pc}
 at_yes:
         movs r0, #1
@@ -567,132 +733,144 @@ at_yes:
 @ ----------------------------------------------------------------------------
 @  gen: r0 output pointer, r1 = 1 for captures and promotions only
 @       -> r0 end of the list. Moves are pseudo-legal.
+@  Scans the 64 squares for pieces of the side to move and writes their
+@  moves. Stops early if the list would pass MLIMIT (never happens in
+@  practice, but protects the history that follows MOVES).
+@    r4 output pointer    r5 square    r6 side to move    r7 piece
+@    r8 piece type        r10 captures-only flag
+@  While generating a piece's moves:
+@    r1 direction table pointer   r2 directions left   r3 1 if sliding
+@    lr direction    r12 target square
 @ ----------------------------------------------------------------------------
 gen:
         push {r4-r8, r10, lr}
         mov r4, r0
         mov r10, r1
         ldrb r6, [r11, #SIDE]
-        movs r5, #0
+        movs r5, #0             @ From a8
 g_sq:
-        tst r5, #0x88
+        tst r5, #0x88           @ Past h-file: jump to the next row
         beq g_on
         adds r5, #8
         cmp r5, #128
-        bhs g_done
+        bhs g_done              @ Past h1: all done
 g_on:
-        add r0, r11, #MLIMIT
+        add r0, r11, #MLIMIT    @ List full?
         cmp r4, r0
         bhs g_done
-        ldrb r7, [r11, r5]
+        ldrb r7, [r11, r5]      @ r7 = piece on the square
         cmp r7, #0
-        beq g_next
+        beq g_next              @ Empty
         and r0, r7, #8
         cmp r0, r6
-        bne g_next
-        and r8, r7, #7
+        bne g_next              @ Not ours
+        and r8, r7, #7          @ r8 = type, dispatch on it
         cmp r8, #1
         beq g_pawn
         cmp r8, #2
         beq g_knight
         cmp r8, #6
         beq g_king
-        adr r1, dirs
-        movs r3, #1
+        adr r1, dirs            @ Sliders: bishop takes the 4 diagonals,
+        movs r3, #1             @ rook the 4 lines, queen all 8
         movs r2, #4
         cmp r8, #3
-        beq g_dir
+        beq g_dir               @ Bishop: dirs[0..3]
         cmp r8, #5
         bne g_rook
-        movs r2, #8
+        movs r2, #8             @ Queen: dirs[0..7]
         b g_dir
 g_rook:
-        adds r1, #4
+        adds r1, #4             @ Rook: dirs[4..7]
         b g_dir
 g_knight:
-        adr r1, ndirs
+        adr r1, ndirs           @ Knight: 8 jumps, one step each
         movs r2, #8
         movs r3, #0
         b g_dir
 g_king:
-        adr r1, dirs
+        adr r1, dirs            @ King: 8 directions, one step each
         movs r2, #8
         movs r3, #0
 g_dir:
-        ldrsb lr, [r1], #1
+        ldrsb lr, [r1], #1      @ lr = next direction
         mov r12, r5
 g_ray:
-        add r12, r12, lr
+        add r12, r12, lr        @ Step
         tst r12, #0x88
-        bne g_dnext
+        bne g_dnext             @ Off the board
         ldrb r0, [r11, r12]
         cmp r0, #0
         beq g_empty
-        and r0, r0, #8
+        and r0, r0, #8          @ A piece: ours blocks, theirs is a capture
         cmp r0, r6
         beq g_dnext
-        orr r0, r5, r12, lsl #7
+        orr r0, r5, r12, lsl #7 @ Write the capture from | to << 7
         strh r0, [r4], #2
-        b g_dnext
+        b g_dnext               @ A ray stops at the first piece
 g_empty:
-        cmp r10, #0
+        cmp r10, #0             @ Quiet move: only in a full generation
         bne g_e2
         orr r0, r5, r12, lsl #7
         strh r0, [r4], #2
 g_e2:
-        cmp r3, #0
+        cmp r3, #0              @ Sliders go on along the ray
         bne g_ray
 g_dnext:
         subs r2, #1
         bne g_dir
-        cmp r8, #6
+        cmp r8, #6              @ After the king's steps, try castling
         beq g_castle
 g_next:
         adds r5, #1
         cmp r5, #128
         blo g_sq
 g_done:
-        mov r0, r4
+        mov r0, r4              @ Return the end of the list
         pop {r4-r8, r10, pc}
 
 @ Castling: r8 = home row base (0x70 white, 0x00 black), r7 = rights
+@ Conditions: the right is still there, the king is on e1/e8 and not in
+@ check, the squares between king and rook are empty, and the square the
+@ king crosses is not attacked (the landing square is checked later by
+@ illegal_check, like any king move).
 g_castle:
         cmp r10, #0
-        bne g_next
+        bne g_next              @ Not in a captures-only list
         ldrb r7, [r11, #CASTLE]
-        mov r8, #0x70
+        mov r8, #0x70           @ White: rank 1, rights in bits 0-1
         cmp r6, #0
         beq g_cw
-        mov r8, #0
+        mov r8, #0              @ Black: rank 8, rights in bits 2-3
         lsr r7, r7, #2
 g_cw:
-        ands r7, r7, #3
+        ands r7, r7, #3         @ r7 bit 0 king side, bit 1 queen side
         beq g_next
-        add r0, r8, #4
+        add r0, r8, #4          @ King on its e-file square?
         cmp r5, r0
         bne g_next
-        mov r0, r5
+        mov r0, r5              @ Not while in check
         eor r1, r6, #8
         bl attacked
         cmp r0, #0
         bne g_next
-        tst r7, #1
+        tst r7, #1              @ King side: f and g empty,
         beq g_cq
         add r0, r11, r8
         ldrb r1, [r0, #5]
         ldrb r2, [r0, #6]
         orrs r1, r1, r2
         bne g_cq
-        add r0, r8, #5
+        add r0, r8, #5          @ and f not attacked
         eor r1, r6, #8
         bl attacked
         cmp r0, #0
         bne g_cq
-        add r0, r8, #6
+        add r0, r8, #6          @ King e -> g
         orr r0, r5, r0, lsl #7
         strh r0, [r4], #2
 g_cq:
-        tst r7, #2
+        tst r7, #2              @ Queen side: b, c and d empty,
         beq g_next
         add r0, r11, r8
         ldrb r1, [r0, #3]
@@ -701,45 +879,49 @@ g_cq:
         ldrb r2, [r0, #1]
         orrs r1, r1, r2
         bne g_next
-        add r0, r8, #3
+        add r0, r8, #3          @ and d not attacked
         eor r1, r6, #8
         bl attacked
         cmp r0, #0
         bne g_next
-        add r0, r8, #2
+        add r0, r8, #2          @ King e -> c
         orr r0, r5, r0, lsl #7
         strh r0, [r4], #2
         b g_next
 
 @ Pawns: r1 = forward step, r2 = start row
+@ A pawn moves forward to an empty square (two from its start row if
+@ both are empty), captures diagonally forward, or en passant onto
+@ EPSQ. A move to the last row is a promotion: it is generated even in
+@ a captures-only list, because promoting changes the material a lot.
 g_pawn:
         cmp r6, #0
         bne g_pb
-        movs r1, #0
+        movs r1, #0             @ White moves up: -16
         subs r1, #16
-        movs r2, #6
+        movs r2, #6             @ and starts on row 6 (rank 2)
         b g_p0
 g_pb:
-        movs r1, #16
-        movs r2, #1
+        movs r1, #16            @ Black moves down: +16
+        movs r2, #1             @ and starts on row 1 (rank 7)
 g_p0:
-        add r12, r5, r1
+        add r12, r5, r1         @ One step forward
         ldrb r0, [r11, r12]
         cmp r0, #0
-        bne g_pcap
-        lsr r3, r12, #4
+        bne g_pcap              @ Blocked
+        lsr r3, r12, #4         @ Row of the target
         cmp r3, #0
-        beq g_ppro
+        beq g_ppro              @ Last row: promotion
         cmp r3, #7
         beq g_ppro
         cmp r10, #0
-        bne g_pcap
+        bne g_pcap              @ Captures only: skip quiet pushes
         orr r0, r5, r12, lsl #7
         strh r0, [r4], #2
-        lsr r3, r5, #4
+        lsr r3, r5, #4          @ On the start row?
         cmp r3, r2
         bne g_pcap
-        add r12, r12, r1
+        add r12, r12, r1        @ Two steps, if empty too
         ldrb r0, [r11, r12]
         cmp r0, #0
         bne g_pcap
@@ -750,23 +932,23 @@ g_ppro:
         orr r0, r5, r12, lsl #7
         strh r0, [r4], #2
 g_pcap:
-        add r12, r5, r1
+        add r12, r5, r1         @ Captures: forward-left first,
         sub r12, r12, #1
-        movs r3, #2
+        movs r3, #2             @ then forward-right (+2)
 g_pc1:
         tst r12, #0x88
         bne g_pc2
         ldrb r0, [r11, r12]
         cmp r0, #0
-        beq g_pep
+        beq g_pep               @ Empty: maybe en passant
         and r0, r0, #8
         cmp r0, r6
-        beq g_pc2
+        beq g_pc2               @ Our own piece
         orr r0, r5, r12, lsl #7
         strh r0, [r4], #2
         b g_pc2
 g_pep:
-        ldrb r0, [r11, #EPSQ]
+        ldrb r0, [r11, #EPSQ]   @ The square a pawn just skipped?
         cmp r0, r12
         bne g_pc2
         orr r0, r5, r12, lsl #7
@@ -780,145 +962,156 @@ g_pc2:
 @ ----------------------------------------------------------------------------
 @  make: r0 move -> r0 undo = captured | castle<<8 | ep<<16 | kind<<24
 @  kind: 0 normal, 1 en passant, 2 castling, 3 promotion
+@  Plays the move on the board and returns everything unmake needs to put
+@  it back: the captured piece, the old castling rights, the old en
+@  passant square and what kind of move it was. Also switches SIDE and
+@  keeps KINGS up to date.
+@    r1 from    r2 to    r3 moving piece    r4 piece on the target
+@    r5 castling rights    r6 old en passant square    r7 undo word
 @ ----------------------------------------------------------------------------
 make:
         push {r4-r8, lr}
-        and r1, r0, #0x7F
-        lsr r2, r0, #7
-        ldrb r3, [r11, r1]
-        ldrb r4, [r11, r2]
+        and r1, r0, #0x7F       @ r1 = from
+        lsr r2, r0, #7          @ r2 = to
+        ldrb r3, [r11, r1]      @ r3 = piece moving
+        ldrb r4, [r11, r2]      @ r4 = piece captured (0 if none)
         ldrb r5, [r11, #CASTLE]
         ldrb r6, [r11, #EPSQ]
-        orr r7, r4, r5, lsl #8
-        orr r7, r7, r6, lsl #16
-        strb r3, [r11, r2]
+        orr r7, r4, r5, lsl #8  @ Undo word: captured, castling,
+        orr r7, r7, r6, lsl #16 @ en passant square (kind 0 for now)
+        strb r3, [r11, r2]      @ Move the piece
         movs r0, #0
         strb r0, [r11, r1]
-        movs r0, #0xFF
-        strb r0, [r11, #EPSQ]
+        movs r0, #0xFF          @ No en passant square unless a pawn
+        strb r0, [r11, #EPSQ]   @ moves two squares below
         and r0, r3, #7
         cmp r0, #1
-        bne mk_np
-        sub r0, r2, r1
+        bne mk_np               @ Not a pawn
+        sub r0, r2, r1          @ Pawn: two squares forward?
         cmp r0, #32
         beq mk_dbl
         cmn r0, #32
         beq mk_dbl
-        cmp r2, r6
-        bne mk_promo
+        cmp r2, r6              @ To the en passant square, and the target
+        bne mk_promo            @ was empty: an en passant capture
         cmp r4, #0
         bne mk_promo
-        and r0, r1, #0x70
-        and r12, r2, #0x0F
+        and r0, r1, #0x70       @ The captured pawn is beside us: our row,
+        and r12, r2, #0x0F      @ the target's column
         orr r0, r0, r12
         ldrb r12, [r11, r0]
-        orr r7, r7, r12
+        orr r7, r7, r12         @ It goes in the undo word as the capture
         movs r12, #0
-        strb r12, [r11, r0]
-        orr r7, r7, #0x01000000
+        strb r12, [r11, r0]     @ and leaves the board
+        orr r7, r7, #0x01000000 @ kind 1
         b mk_rights
 mk_dbl:
-        add r0, r1, r2
-        lsr r0, r0, #1
+        add r0, r1, r2          @ The skipped square is halfway:
+        lsr r0, r0, #1          @ (from + to) / 2
         strb r0, [r11, #EPSQ]
         b mk_rights
 mk_promo:
-        lsr r0, r2, #4
+        lsr r0, r2, #4          @ Reached row 0 or 7?
         cmp r0, #0
         beq mk_pq
         cmp r0, #7
         bne mk_rights
 mk_pq:
-        and r0, r3, #8
+        and r0, r3, #8          @ Becomes a queen of the same colour
         orr r0, r0, #5
         strb r0, [r11, r2]
-        orr r7, r7, #0x03000000
+        orr r7, r7, #0x03000000 @ kind 3
         b mk_rights
 mk_np:
         cmp r0, #6
-        bne mk_rights
-        and r0, r3, #8
+        bne mk_rights           @ Not a king either
+        and r0, r3, #8          @ King: update its square in KINGS
         add r0, r11, r0, lsr #3
         strb r2, [r0, #KINGS]
-        sub r0, r2, r1
+        sub r0, r2, r1          @ Two squares sideways is castling
         cmp r0, #2
         beq mk_ck
         cmn r0, #2
         bne mk_rights
-        sub r0, r1, #4
+        sub r0, r1, #4          @ Queen side: rook a -> d
         sub r12, r1, #1
         b mk_cr
 mk_ck:
-        add r0, r1, #3
+        add r0, r1, #3          @ King side: rook h -> f
         add r12, r1, #1
 mk_cr:
-        ldrb lr, [r11, r0]
+        ldrb lr, [r11, r0]      @ Move the rook too
         strb lr, [r11, r12]
         mov lr, #0
         strb lr, [r11, r0]
-        orr r7, r7, #0x02000000
+        orr r7, r7, #0x02000000 @ kind 2
+@ Castling rights: any move from or to e1, a1, h1, e8, a8 or h8 removes
+@ the rights that square stands for (ctab lists square, rights to clear).
 mk_rights:
         cmp r5, #0
-        beq mk_side
+        beq mk_side             @ No rights left: nothing to do
         adr r0, ctab
-        movs r3, #6
+        movs r3, #6             @ Six entries
 mk_rl:
-        ldrb r12, [r0], #1
-        ldrb lr, [r0], #1
+        ldrb r12, [r0], #1      @ r12 = square
+        ldrb lr, [r0], #1       @ lr = rights it controls
         cmp r12, r1
         beq mk_rc
         cmp r12, r2
         bne mk_rn
 mk_rc:
-        bic r5, r5, lr
+        bic r5, r5, lr          @ Moved from or to it: rights gone
 mk_rn:
         subs r3, #1
         bne mk_rl
         strb r5, [r11, #CASTLE]
 mk_side:
-        ldrb r0, [r11, #SIDE]
+        ldrb r0, [r11, #SIDE]   @ The other side's turn
         eor r0, r0, #8
         strb r0, [r11, #SIDE]
-        mov r0, r7
+        mov r0, r7              @ Return the undo word
         pop {r4-r8, pc}
 
 @ ----------------------------------------------------------------------------
 @  unmake: r0 move, r1 undo
+@  The exact reverse of make, using the undo word it returned.
+@    r2 from    r3 to    r4 piece to put back    r5 kind
+@    r6 captured piece
 @ ----------------------------------------------------------------------------
 unmake:
         push {r4-r6, lr}
-        and r2, r0, #0x7F
-        lsr r3, r0, #7
-        ldrb r4, [r11, r3]
-        lsr r5, r1, #24
+        and r2, r0, #0x7F       @ r2 = from
+        lsr r3, r0, #7          @ r3 = to
+        ldrb r4, [r11, r3]      @ r4 = piece now on the target
+        lsr r5, r1, #24         @ r5 = kind
         cmp r5, #3
         bne um_1
-        and r4, r4, #8
+        and r4, r4, #8          @ Promotion: it was a pawn
         orr r4, r4, #1
 um_1:
-        strb r4, [r11, r2]
-        and r6, r1, #0xFF
+        strb r4, [r11, r2]      @ Back to its square
+        and r6, r1, #0xFF       @ r6 = captured piece
         cmp r5, #1
         bne um_2
-        movs r0, #0
+        movs r0, #0             @ En passant: target square empty again,
         strb r0, [r11, r3]
-        and r0, r2, #0x70
+        and r0, r2, #0x70       @ and the pawn goes back beside us
         and r12, r3, #0x0F
         orr r0, r0, r12
         strb r6, [r11, r0]
         b um_3
 um_2:
-        strb r6, [r11, r3]
+        strb r6, [r11, r3]      @ Otherwise the capture (or 0) returns
         cmp r5, #2
         bne um_3
-        sub r0, r3, r2
+        sub r0, r3, r2          @ Castling: put the rook back
         cmp r0, #2
         bne um_cq
-        add r0, r2, #1
+        add r0, r2, #1          @ King side: f -> h
         add r12, r2, #3
         b um_cr
 um_cq:
-        sub r0, r2, #1
+        sub r0, r2, #1          @ Queen side: d -> a
         sub r12, r2, #4
 um_cr:
         ldrb lr, [r11, r0]
@@ -926,24 +1119,30 @@ um_cr:
         mov lr, #0
         strb lr, [r11, r0]
 um_3:
-        and r0, r4, #7
+        and r0, r4, #7          @ A king moved back: update KINGS
         cmp r0, #6
         bne um_4
         and r0, r4, #8
         add r0, r11, r0, lsr #3
         strb r2, [r0, #KINGS]
 um_4:
-        lsr r0, r1, #8
+        lsr r0, r1, #8          @ Old castling rights (strb keeps 8 bits)
         strb r0, [r11, #CASTLE]
-        lsr r0, r1, #16
+        lsr r0, r1, #16         @ Old en passant square
         strb r0, [r11, #EPSQ]
-        ldrb r0, [r11, #SIDE]
+        ldrb r0, [r11, #SIDE]   @ Same side to move as before
         eor r0, r0, #8
         strb r0, [r11, #SIDE]
         pop {r4-r6, pc}
 
 @ ----------------------------------------------------------------------------
 @  eval: -> r0 material + piece-square score for the side to move
+@  For each piece: its value (pval) plus a bonus for its square (pst),
+@  added for White and subtracted for Black, then negated if Black is
+@  to move. The tables are written from White's side, rank 8 first, so
+@  a white piece on 0x88 square s uses entry row * 8 + column, and a
+@  black piece the mirrored row (index xor 0x38).
+@    r4 total    r5 pst    r6 pval    r1 square    r7 table index
 @ ----------------------------------------------------------------------------
 eval:
         push {r4-r7, lr}
@@ -952,41 +1151,41 @@ eval:
         adr r6, pval
         movs r1, #0
 ev_l:
-        tst r1, #0x88
+        tst r1, #0x88           @ Skip the padding half of each row
         beq ev_on
         adds r1, #8
         cmp r1, #128
         bhs ev_done
 ev_on:
-        ldrb r2, [r11, r1]
+        ldrb r2, [r11, r1]      @ r2 = piece
         cmp r2, #0
         beq ev_n
-        and r3, r2, #7
-        lsr r7, r1, #1
-        and r7, r7, #0x38
-        and r0, r1, #7
+        and r3, r2, #7          @ r3 = type
+        lsr r7, r1, #1          @ 0x88 square -> 0..63:
+        and r7, r7, #0x38       @ row * 8
+        and r0, r1, #7          @ + column
         orr r7, r7, r0
         tst r2, #8
         beq ev_w
-        eor r7, r7, #0x38
+        eor r7, r7, #0x38       @ Black: mirror the rows
 ev_w:
-        sub r0, r3, #1
+        sub r0, r3, #1          @ Table of this type: 64 bytes each
         add r12, r5, r0, lsl #6
-        ldrsb r12, [r12, r7]
+        ldrsb r12, [r12, r7]    @ Square bonus (signed)
         lsl r0, r0, #1
-        ldrh r0, [r6, r0]
+        ldrh r0, [r6, r0]       @ Piece value
         add r0, r0, r12
         tst r2, #8
         beq ev_add
-        subs r4, r4, r0
+        subs r4, r4, r0         @ Black piece: minus
         b ev_n
 ev_add:
-        adds r4, r4, r0
+        adds r4, r4, r0         @ White piece: plus
 ev_n:
         adds r1, #1
         b ev_l
 ev_done:
-        ldrb r0, [r11, #SIDE]
+        ldrb r0, [r11, #SIDE]   @ From the side to move's point of view
         cmp r0, #0
         beq ev_r
         rsbs r4, r4, #0
@@ -996,22 +1195,29 @@ ev_r:
 
 @ ----------------------------------------------------------------------------
 @  parse: position text -> board. r0 = 0 if OK
+@  The text at TEXT is 70 characters:
+@    64 squares, a8 to h8 then down to h1: PNBRQK for White, pnbrqk for
+@       Black, anything else (we use .) for empty
+@    1 side to move: w or b
+@    4 castling rights: K, Q, k, q, or - for each
+@    1 en passant file: a..h, or -
+@  Fails (r0 = 1) if a king is missing.
 @ ----------------------------------------------------------------------------
 parse:
         push {r4-r7, lr}
-        add r4, r11, #TEXT
-        movs r0, #0xFF
+        add r4, r11, #TEXT      @ r4 = the text
+        movs r0, #0xFF          @ No kings seen yet
         strb r0, [r11, #KINGS]
         strb r0, [r11, #KINGS+1]
-        movs r5, #0
+        movs r5, #0             @ r5 = square 0..63
 pa_l:
-        ldrb r0, [r4, r5]
+        ldrb r0, [r4, r5]       @ Look the letter up in pchars
         adr r1, pchars
         movs r2, #0
 pa_f:
         ldrb r3, [r1, r2]
         cmp r3, #0
-        beq pa_none
+        beq pa_none             @ End of the table: empty square
         cmp r3, r0
         beq pa_hit
         adds r2, #1
@@ -1020,15 +1226,15 @@ pa_none:
         movs r6, #0
         b pa_put
 pa_hit:
-        adr r1, pcodes
+        adr r1, pcodes          @ Same position in pcodes: the piece code
         ldrb r6, [r1, r2]
 pa_put:
-        lsl r7, r5, #1
+        lsl r7, r5, #1          @ 0..63 -> 0x88: row * 16 + column
         and r7, r7, #0x70
         and r0, r5, #7
         orr r7, r7, r0
         strb r6, [r11, r7]
-        and r0, r6, #7
+        and r0, r6, #7          @ Remember where the kings are
         cmp r0, #6
         bne pa_nk
         and r0, r6, #8
@@ -1038,30 +1244,30 @@ pa_nk:
         adds r5, #1
         cmp r5, #64
         blo pa_l
-        ldrb r0, [r4, #64]
+        ldrb r0, [r4, #64]      @ Side: b (98) is Black
         movs r1, #0
         cmp r0, #98
         bne pa_s
         movs r1, #8
 pa_s:
         strb r1, [r11, #SIDE]
-        movs r6, #0
+        movs r6, #0             @ Castling letters at 65..68
         movs r5, #65
 pa_c:
         ldrb r0, [r4, r5]
-        cmp r0, #75
+        cmp r0, #75             @ K
         bne pa_c1
         orr r6, r6, #1
 pa_c1:
-        cmp r0, #81
+        cmp r0, #81             @ Q
         bne pa_c2
         orr r6, r6, #2
 pa_c2:
-        cmp r0, #107
+        cmp r0, #107            @ k
         bne pa_c3
         orr r6, r6, #4
 pa_c3:
-        cmp r0, #113
+        cmp r0, #113            @ q
         bne pa_c4
         orr r6, r6, #8
 pa_c4:
@@ -1069,17 +1275,17 @@ pa_c4:
         cmp r5, #69
         blo pa_c
         strb r6, [r11, #CASTLE]
-        ldrb r0, [r4, #69]
+        ldrb r0, [r4, #69]      @ En passant file a..h -> 0..7
         subs r0, #97
         cmp r0, #7
-        bhi pa_noep
+        bhi pa_noep             @ (unsigned: also catches the -)
         ldrb r1, [r11, #SIDE]
         cmp r1, #0
         bne pa_epb
-        adds r0, #0x20
+        adds r0, #0x20          @ White to move: the square is on rank 6
         b pa_ep
 pa_epb:
-        adds r0, #0x50
+        adds r0, #0x50          @ Black to move: on rank 3
 pa_ep:
         strb r0, [r11, #EPSQ]
         b pa_k
@@ -1087,7 +1293,7 @@ pa_noep:
         movs r0, #0xFF
         strb r0, [r11, #EPSQ]
 pa_k:
-        movs r0, #1
+        movs r0, #1             @ Both kings found?
         ldrb r1, [r11, #KINGS]
         cmp r1, #0xFF
         beq pa_ret
@@ -1102,15 +1308,28 @@ pa_ret:
 @  Tables
 @ ----------------------------------------------------------------------------
         .align 2
+@ dirs: the 4 diagonals, then the 4 straight directions (bishops use the
+@ first four, rooks the last four, queens and kings all eight)
 dirs:   .byte -17, -15, 15, 17, -16, -1, 1, 16
+@ ndirs: the 8 knight jumps
 ndirs:  .byte -33, -31, -18, -14, 14, 18, 31, 33
+@ ctab: square, castling rights lost when a move starts or ends there
+@ e8 -> k and q, a8 -> q, h8 -> k, a1 -> Q, h1 -> K, e1 -> K and Q
 ctab:   .byte 0x74, 3, 0x04, 12, 0x77, 1, 0x70, 2, 0x07, 4, 0x00, 8
+@ pval: piece values in centipawns, P N B R Q K (the king is never taken)
 pval:   .hword 100, 320, 330, 500, 900, 0
+@ pchars / pcodes: the letters P N B R Q K p n b r q k and their codes
 pchars: .byte 80, 78, 66, 82, 81, 75, 112, 110, 98, 114, 113, 107, 0
 pcodes: .byte 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14
         .align 2
 @ Piece-square tables, rank 8 first, from White's side
+@ One 8 x 8 table per piece type, in the order P N B R Q K, bonuses in
+@ centipawns. They push pawns forward and to the centre, bring knights
+@ and bishops off the edges, put rooks on the 7th rank, and keep the
+@ king tucked away behind its pawns (good for the opening and middle
+@ game, where a calculator engine at this depth plays most of its moves).
 pst:
+@ Pawns
         .byte   0,  0,  0,  0,  0,  0,  0,  0
         .byte  50, 50, 50, 50, 50, 50, 50, 50
         .byte  10, 10, 20, 30, 30, 20, 10, 10
@@ -1120,6 +1339,7 @@ pst:
         .byte   5, 10, 10,-20,-20, 10, 10,  5
         .byte   0,  0,  0,  0,  0,  0,  0,  0
 
+@ Knights
         .byte -50,-40,-30,-30,-30,-30,-40,-50
         .byte -40,-20,  0,  0,  0,  0,-20,-40
         .byte -30,  0, 10, 15, 15, 10,  0,-30
@@ -1129,6 +1349,7 @@ pst:
         .byte -40,-20,  0,  5,  5,  0,-20,-40
         .byte -50,-40,-30,-30,-30,-30,-40,-50
 
+@ Bishops
         .byte -20,-10,-10,-10,-10,-10,-10,-20
         .byte -10,  0,  0,  0,  0,  0,  0,-10
         .byte -10,  0,  5, 10, 10,  5,  0,-10
@@ -1138,6 +1359,7 @@ pst:
         .byte -10,  5,  0,  0,  0,  0,  5,-10
         .byte -20,-10,-10,-10,-10,-10,-10,-20
 
+@ Rooks
         .byte   0,  0,  0,  0,  0,  0,  0,  0
         .byte   5, 10, 10, 10, 10, 10, 10,  5
         .byte  -5,  0,  0,  0,  0,  0,  0, -5
@@ -1147,6 +1369,7 @@ pst:
         .byte  -5,  0,  0,  0,  0,  0,  0, -5
         .byte   0,  0,  0,  5,  5,  0,  0,  0
 
+@ Queens
         .byte -20,-10,-10, -5, -5,-10,-10,-20
         .byte -10,  0,  0,  0,  0,  0,  0,-10
         .byte -10,  0,  5,  5,  5,  5,  0,-10
@@ -1156,6 +1379,7 @@ pst:
         .byte -10,  0,  5,  0,  0,  0,  0,-10
         .byte -20,-10,-10, -5, -5,-10,-10,-20
 
+@ King
         .byte -30,-40,-40,-50,-50,-40,-40,-30
         .byte -30,-40,-40,-50,-50,-40,-40,-30
         .byte -30,-40,-40,-50,-50,-40,-40,-30
@@ -1169,14 +1393,23 @@ pst:
 @ ============================================================================
 @  Keys and time
 @ ============================================================================
+@  Keys come from DMCP's key buffer: key_empty says whether a key is
+@  waiting, key_pop takes the oldest one. A key press gives a code from
+@  1 to 44 (see the K_ constants in head.s), a release gives 0.
+
+@ ----------------------------------------------------------------------------
+@  wait_key: -> r0 = next key pressed (1..44)
+@  Sleeps in power_wait until something happens, then takes the key.
+@  Releases (0) and anything above 44 are skipped.
+@ ----------------------------------------------------------------------------
 wait_key:                       @ -> r0 = next key pressed
-        push {r4, lr}
+        push {r4, lr}           @ (r4 only keeps the stack 8-byte aligned)
 wk_loop:
         bl power_wait           @ Sleep until there is a key
         ldr r3, =KEY_POP
         blx r3
         cmp r0, #0
-        ble wk_loop
+        ble wk_loop             @ A release, or nothing after all
         cmp r0, #44             @ Ignore releases and odd codes
         bgt wk_loop
         pop {r4, pc}
@@ -1184,75 +1417,90 @@ wk_loop:
 @ Wait for a key in the lowest power state, and handle the auto-off
 @ timer, like DB48x's power_check(): when DMCP asks us to stop
 @ (STAT_PGM_END), invert the screen so that it shows we are off, switch
-@ the LCD off and sleep. Only EXIT (ON) wakes the calculator up then;
+@ the LCD off and sleep. Only EXIT (ON) wakes the calculator up then,
 @ that key is dropped and the screen comes back as it was.
+@
+@ How the power states work: DMCP and the program share the calc_state
+@ word (SDB). The program clears ST_RUNNING and calls sys_sleep, which
+@ stops the processor until an interrupt: a key, a timer, the clock or
+@ USB power. When the auto-off delay expires DMCP sets ST_PGM_END. The
+@ program then follows the same steps as DB48x: inside a critical
+@ section it sets ST_SUSPENDED, switches the LCD off, stops the timers
+@ and sets ST_OFF. Asleep with ST_OFF, DMCP only wakes up for the ON key
+@ and clears ST_PGM_END and ST_SUSPENDED when it does. On the way back
+@ the program powers the LCD on, lets the clock settle, clears ST_OFF,
+@ throws the ON key away and redraws the screen (inverting it back).
+@
+@ Registers: r4 = address of calc_state, r5 = its value when last read
+@ ----------------------------------------------------------------------------
 power_wait:
         push {r4, r5, lr}
         ldr r4, =SDB
 pw_loop:
         ldr r5, [r4]
-        tst r5, #ST_PGM_END
+        tst r5, #ST_PGM_END     @ Auto-off requested?
         beq pw_keys
         tst r5, #ST_SUSPENDED   @ Off already: sleep on
         bne pw_sleep
-        b pw_state
+        b pw_state              @ Not yet off: go and switch off
 pw_keys:
-        ldr r3, =KEY_EMPTY
+        ldr r3, =KEY_EMPTY      @ A key already waiting? Then no sleep
         blx r3
         cmp r0, #0
         beq pw_state            @ A key is waiting
 pw_sleep:
-        ldr r0, [r4]
+        ldr r0, [r4]            @ Tell DMCP we are idle,
         bic r0, r0, #ST_RUNNING
         str r0, [r4]
         ldr r3, =SYS_SLEEP      @ Until a key, a timer or the clock
         blx r3
+@ Something woke us up (or a key was already there): see what it was
 pw_state:
         ldr r5, [r4]
         movw r0, #ST_PGM_END | ST_SUSPENDED
         tst r5, r0
-        beq pw_other
+        beq pw_other            @ Neither: a normal wake-up
         tst r5, #ST_SUSPENDED
-        bne pw_loop
+        bne pw_loop             @ Off, and still off: back to sleep
         bl invert_screen        @ Switch off
-        ldr r3, =LCD_REFRESH_WAIT
+        ldr r3, =LCD_REFRESH_WAIT @ Let the inverted screen reach the LCD
         blx r3
-        ldr r3, =SYS_CRITICAL_START
+        ldr r3, =SYS_CRITICAL_START @ No interrupts while we change state
         blx r3
         ldr r0, [r4]
         orr r0, r0, #ST_SUSPENDED
         str r0, [r4]
-        movs r0, #0
+        movs r0, #0             @ LCD off (the picture stays on screen)
         ldr r3, =LCD_POWER_OFF
         blx r3
-        bl timers_off
+        bl timers_off           @ No timer may wake us up
         ldr r0, [r4]
         orr r0, r0, #ST_OFF
         str r0, [r4]
         ldr r3, =SYS_CRITICAL_END
         blx r3
-        b pw_loop
+        b pw_loop               @ And sleep, now as if switched off
 pw_other:
-        tst r5, #ST_CLK_WKUP_FLAG
-        beq pw_power
+        tst r5, #ST_CLK_WKUP_FLAG @ The clock woke us: clear the flag
+        beq pw_power            @ and sleep again
         ldr r0, [r4]
         bic r0, r0, #ST_CLK_WKUP_FLAG
         str r0, [r4]
         b pw_loop
 pw_power:
-        tst r5, #ST_POWER_CHANGE
-        beq pw_awake
+        tst r5, #ST_POWER_CHANGE @ USB power changed: clear the flag,
+        beq pw_awake            @ stop the timers, sleep again
         ldr r0, [r4]
         bic r0, r0, #ST_POWER_CHANGE
         str r0, [r4]
         bl timers_off
         b pw_loop
 pw_awake:
-        ldr r0, [r4]
+        ldr r0, [r4]            @ Awake: running again
         orr r0, r0, #ST_RUNNING
         str r0, [r4]
         tst r0, #ST_OFF
-        beq pw_done
+        beq pw_done             @ We were not off: just return
         ldr r3, =LCD_POWER_ON   @ Back on: restore the screen
         blx r3
         ldr r3, =RTC_WAKEUP_DELAY
@@ -1261,13 +1509,17 @@ pw_awake:
         bic r0, r0, #ST_OFF
         str r0, [r4]
         bl flush_keys           @ The key that woke us up
-        bl invert_screen
+        bl invert_screen        @ Un-invert: the screen is as it was
 pw_done:
         ldr r0, [r4]
         bic r0, r0, #ST_SUSPENDED
         str r0, [r4]
         pop {r4, r5, pc}
 
+@ ----------------------------------------------------------------------------
+@  timers_off: stop DMCP's two system timers (0 and 1), as DB48x does
+@  before sleeping, so that only a key can wake the calculator up
+@ ----------------------------------------------------------------------------
 timers_off:
         push {r4, lr}
         movs r0, #0
@@ -1278,14 +1530,20 @@ timers_off:
         blx r3
         pop {r4, pc}
 
+@ ----------------------------------------------------------------------------
+@  invert_screen: flip every pixel of the screen buffer and send it
+@  Each screen line is 52 bytes in the buffer: 50 bytes of pixels
+@  (400 bits) and 2 bytes DMCP uses as the line header, which must not
+@  be touched. Called twice, it gives back the original picture.
+@ ----------------------------------------------------------------------------
 invert_screen:                  @ Invert every pixel and show it
-        ldr r0, [r11, #U_LCD]
-        movs r1, #240
+        ldr r0, [r11, #U_LCD]   @ r0 = line address
+        movs r1, #240           @ r1 = lines left
 is_line:
-        movs r2, #0
+        movs r2, #0             @ r2 = byte in the line
 is_byte:
         ldrb r3, [r0, r2]
-        mvn r3, r3
+        mvn r3, r3              @ Not: every bit flipped
         strb r3, [r0, r2]
         adds r2, #1
         cmp r2, #50
@@ -1293,41 +1551,47 @@ is_byte:
         adds r0, #52
         subs r1, #1
         bne is_line
-        ldr r3, =FORCED_REFRESH
+        ldr r3, =FORCED_REFRESH @ Send it (tail call)
         bx r3
 
+@ ----------------------------------------------------------------------------
+@  flush_keys: throw away every key waiting in the buffer
+@ ----------------------------------------------------------------------------
 flush_keys:                     @ Drop keys typed in a hurry
         push {r4, lr}
 fk_loop:
         ldr r3, =KEY_EMPTY
         blx r3
         cmp r0, #0
-        bne fk_done
+        bne fk_done             @ Empty: done
         ldr r3, =KEY_POP
         blx r3
         b fk_loop
 fk_done:
         pop {r4, pc}
 
+@ now_ms: -> r0 = milliseconds since power-up (tail call to DMCP)
 now_ms:
         ldr r3, =CURRENT_MS
         bx r3
 
 @ Called by the search every 1024 positions: EXIT stops it, and so does
 @ thinking for more than 30 seconds
+@ Any other key pressed while thinking is taken out of the buffer and
+@ ignored. Sets ABORT = 1 to stop; search then unwinds without scores.
 poll:
         push {r4, lr}
         ldr r3, =KEY_EMPTY
         blx r3
         cmp r0, #0
-        bne pl_time
+        bne pl_time             @ No key: just check the time
         ldr r3, =KEY_POP
         blx r3
         cmp r0, #K_EXIT
-        beq pl_stop
+        beq pl_stop             @ EXIT: play the best move found so far
 pl_time:
         bl now_ms
-        ldr r1, [r11, #U_T0]
+        ldr r1, [r11, #U_T0]    @ Time since the search started
         subs r0, r0, r1
         movw r1, #30000
         cmp r0, r1
@@ -1342,40 +1606,67 @@ pl_done:
 @ ============================================================================
 @  Screen: pixel (x, y) is bit (399 - x) of line y, and black is a clear bit
 @ ============================================================================
+@  The screen buffer belongs to DMCP. Line y starts at U_LCD + 52 * y.
+@  Its 50 bytes of pixels are stored right to left: the leftmost pixel
+@  (x = 0) is bit 399, which is bit 7 of byte 49, and x = 399 is bit 0
+@  of byte 0. So for pixel x: bit number b = 399 - x, byte b / 8, bit
+@  b mod 8. A set bit is white, a clear bit is black.
+@  Drawing only changes the buffer. Nothing shows until it is sent:
+@  refresh sends everything, send_lines only the lines that changed
+@  (much faster, used by the animations).
+
+@ ----------------------------------------------------------------------------
+@  plot: r0 = x, r1 = y, r2 = colour (1 black, 0 white): set one pixel
+@  Points outside the screen are ignored. Uses only r0, r1, r3, r12, so
+@  callers can keep r2 for the colour across many calls.
+@ ----------------------------------------------------------------------------
 plot:                           @ r0 = x, r1 = y, r2 = 1 black / 0 white
         cmp r0, #400            @ Uses r0, r1, r3, r12
-        it hs
-        bxhs lr
+        it hs                   @ (unsigned compare: negative x is huge,
+        bxhs lr                 @ so it is rejected too)
         cmp r1, #240
         it hs
         bxhs lr
         ldr r3, [r11, #U_LCD]
         movs r12, #52
-        mla r3, r1, r12, r3
+        mla r3, r1, r12, r3     @ r3 = line address = U_LCD + 52 * y
         movw r1, #399
-        sub r0, r1, r0
-        add r3, r3, r0, lsr #3
+        sub r0, r1, r0          @ r0 = bit number 399 - x
+        add r3, r3, r0, lsr #3  @ r3 = byte
         and r0, r0, #7
         movs r1, #1
-        lsls r1, r0
+        lsls r1, r0             @ r1 = bit mask in the byte
         ldrb r0, [r3]
         cmp r2, #0
         ite ne
-        bicne r0, r0, r1
-        orreq r0, r0, r1
+        bicne r0, r0, r1        @ Black: clear the bit
+        orreq r0, r0, r1        @ White: set it
         strb r0, [r3]
         bx lr
 
+@ ----------------------------------------------------------------------------
+@  fill_rect: r0 = x, r1 = y, r2 = width, r3 = height
+@  Fills a rectangle with the colour or pattern in U_MODE:
+@    0 white, 1 black,
+@    2 grey: black where (x + y) mod 4 = 0, white elsewhere (the dark
+@      squares of the board),
+@    3 dots: black where x + y is even, other pixels left alone (used
+@      to draw dotted frames on top of what is there).
+@  Walks each row from left to right, moving the bit mask down one bit
+@  per pixel and to the previous byte when it runs out.
+@    r4 x    r5 current y    r6 width    r7 last y + 1    r8 mode
+@    r10 byte address    r12 bit mask    r3 pixels left    r2 x + y
+@ ----------------------------------------------------------------------------
 fill_rect:                      @ r0 = x, r1 = y, r2 = w, r3 = h,
         push {r4-r8, r10, lr}   @ colour in U_MODE: 0 white, 1 black,
         cmp r2, #0              @ 2 grey (1 pixel in 4), 3 dots (black
         ble fr_done             @ on every other pixel, rest untouched)
         cmp r3, #0
-        ble fr_done
+        ble fr_done             @ Nothing to fill
         mov r4, r0
         mov r5, r1
         mov r6, r2
-        add r7, r1, r3
+        add r7, r1, r3          @ r7 = y past the bottom
         ldr r8, [r11, #U_MODE]
 fr_y:
         cmp r5, r7
@@ -1394,17 +1685,17 @@ fr_y:
 fr_x:
         ldrb r0, [r10]
         cmp r8, #1
-        beq fr_black
-        blo fr_white
+        beq fr_black            @ 1: black
+        blo fr_white            @ 0: white
         cmp r8, #2
-        bne fr_dots
-        tst r2, #3
+        bne fr_dots             @ 3: dots
+        tst r2, #3              @ 2: grey, black one pixel in four
         beq fr_black
 fr_white:
         orr r0, r0, r12         @ White is a set bit
         b fr_store
 fr_dots:
-        tst r2, #1
+        tst r2, #1              @ Odd x + y: leave the pixel as it is
         bne fr_next
 fr_black:
         bic r0, r0, r12
@@ -1414,45 +1705,51 @@ fr_next:
         adds r2, #1
         lsrs r12, r12, #1       @ Next pixel to the right is the
         bne fr_same             @ next lower bit
-        mov r12, #0x80
+        mov r12, #0x80          @ (past bit 0: bit 7 of the byte before)
         sub r10, r10, #1
 fr_same:
         subs r3, #1
         bne fr_x
-        adds r5, #1
+        adds r5, #1             @ Next row
         b fr_y
 fr_done:
         pop {r4-r8, r10, pc}
 
+@ set_mode: r0 = colour or pattern for the next drawing (see fill_rect)
 set_mode:                       @ r0 = colour
         str r0, [r11, #U_MODE]
         bx lr
 
+@ rect_c: fill_rect with the colour in r12 (saves a set_mode call)
 rect_c:                         @ fill_rect with colour r12
         str r12, [r11, #U_MODE]
         b fill_rect
 
+@ ----------------------------------------------------------------------------
+@  outline: r0 = x, r1 = y, r2 = width, r3 = height, r12 = colour
+@  A one-pixel frame: four thin rectangles (top, bottom, left, right)
+@ ----------------------------------------------------------------------------
 outline:                        @ r0 = x, r1 = y, r2 = w, r3 = h, colour r12
         push {r4-r7, lr}        @ One-pixel frame
-        mov r4, r0
+        mov r4, r0              @ Keep x, y, w, h across the calls
         mov r5, r1
         mov r6, r2
         mov r7, r3
         str r12, [r11, #U_MODE]
-        movs r3, #1
+        movs r3, #1             @ Top edge
         bl fill_rect
-        mov r0, r4
+        mov r0, r4              @ Bottom edge
         add r1, r5, r7
         subs r1, #1
         mov r2, r6
         movs r3, #1
         bl fill_rect
-        mov r0, r4
+        mov r0, r4              @ Left edge
         mov r1, r5
         movs r2, #1
         mov r3, r7
         bl fill_rect
-        add r0, r4, r6
+        add r0, r4, r6          @ Right edge
         subs r0, #1
         mov r1, r5
         movs r2, #1
@@ -1460,6 +1757,15 @@ outline:                        @ r0 = x, r1 = y, r2 = w, r3 = h, colour r12
         bl fill_rect
         pop {r4-r7, pc}
 
+@ ----------------------------------------------------------------------------
+@  draw_mask: r0 = x, r1 = y, r2 = bitmap address, r3 = rows
+@  Each row of the bitmap is one word, bit 0 = leftmost pixel. Pixels
+@  whose bit is set are painted in the colour U_MODE (0 or 1), the
+@  others are left alone, so shapes can be drawn over the board.
+@  Stops a row as soon as no set bit is left in it.
+@    r4 x    r5 y    r6 bitmap    r7 rows left    r8 pixel x
+@    r10 bits of the row still to draw
+@ ----------------------------------------------------------------------------
 draw_mask:                      @ r0 = x, r1 = y, r2 = rows of 32 bits,
         push {r4-r8, r10, lr}   @ r3 = row count. Draws the set bits
         mov r4, r0              @ in the colour U_MODE (bit 0 leftmost)
@@ -1469,19 +1775,19 @@ draw_mask:                      @ r0 = x, r1 = y, r2 = rows of 32 bits,
 dm_row:
         cmp r7, #0
         beq dm_done
-        ldr r10, [r6], #4
+        ldr r10, [r6], #4       @ Next row of bits
         mov r8, r4
 dm_bit:
         cmp r10, #0
-        beq dm_next
+        beq dm_next             @ No more pixels in this row
         tst r10, #1
         beq dm_skip
-        mov r0, r8
+        mov r0, r8              @ Bit set: plot it
         mov r1, r5
         ldr r2, [r11, #U_MODE]
         bl plot
 dm_skip:
-        lsr r10, r10, #1
+        lsr r10, r10, #1        @ Next bit is the next pixel to the right
         add r8, r8, #1
         b dm_bit
 dm_next:
@@ -1491,36 +1797,43 @@ dm_next:
 dm_done:
         pop {r4-r8, r10, pc}
 
+@ ----------------------------------------------------------------------------
+@  draw_piece: r0 = x, r1 = y (top left of the 24 x 24 picture),
+@  r2 = piece code (type 1..6, plus 8 for Black)
+@  First the halo (the shape grown by one pixel) in the opposite colour,
+@  one pixel up and left, then the piece itself in its own colour. See
+@  SPRITES and HALOS in data.s.
+@ ----------------------------------------------------------------------------
 draw_piece:                     @ r0 = x, r1 = y, r2 = piece code
         push {r4-r6, lr}        @ Outline in the other colour, then the body
         mov r4, r0
         mov r5, r1
         mov r6, r2
-        and r0, r6, #8
-        movs r1, #1
+        and r0, r6, #8          @ Halo colour: black for a white piece,
+        movs r1, #1             @ white for a black one
         cmp r0, #0
         it ne
         movne r1, #0
         str r1, [r11, #U_MODE]
-        and r0, r6, #7
+        and r0, r6, #7          @ Halo address: HALOS + 104 * (type - 1)
         subs r0, #1
         movs r1, #104
         mul r0, r0, r1
         ldr r2, =HALOS
         add r2, r0
-        ldr r0, [r11, #U_BASE]
+        ldr r0, [r11, #U_BASE]  @ (label offset -> real address)
         add r2, r0
         subs r0, r4, #1
         subs r1, r5, #1
-        movs r3, #26
+        movs r3, #26            @ 26 rows
         bl draw_mask
-        and r0, r6, #8
-        movs r1, #0
+        and r0, r6, #8          @ Body colour: white for White, black
+        movs r1, #0             @ for Black
         cmp r0, #0
         it ne
         movne r1, #1
         str r1, [r11, #U_MODE]
-        and r0, r6, #7
+        and r0, r6, #7          @ Body address: SPRITES + 96 * (type - 1)
         subs r0, #1
         movs r1, #96
         mul r0, r0, r1
@@ -1530,14 +1843,16 @@ draw_piece:                     @ r0 = x, r1 = y, r2 = piece code
         add r2, r0
         mov r0, r4
         mov r1, r5
-        movs r3, #24
+        movs r3, #24            @ 24 rows
         bl draw_mask
         pop {r4-r6, pc}
 
+@ clear_screen: the whole screen buffer white (not sent yet)
+@ Sets the 50 pixel bytes of each of the 240 lines to 0xFF.
 clear_screen:                   @ Whole screen white
         ldr r0, [r11, #U_LCD]
         movs r1, #240
-        mvn r2, #0
+        mvn r2, #0              @ r2 = 0xFFFFFFFF, strb writes 0xFF
 cs_line:
         movs r3, #0
 cs_byte:
@@ -1545,15 +1860,23 @@ cs_byte:
         adds r3, #1
         cmp r3, #50
         blt cs_byte
-        adds r0, #52
+        adds r0, #52            @ Next line (skips the 2 header bytes)
         subs r1, #1
         bne cs_line
         bx lr
 
+@ refresh: send the whole screen buffer to the LCD (tail call)
 refresh:
         ldr r3, =FORCED_REFRESH
         bx r3
 
+@ ----------------------------------------------------------------------------
+@  write_line: r0 = screen line: send that one line to the LCD
+@  DMCP's LCD_write_line takes the line's 2-byte header, just before the
+@  pixels: byte 0 is a command (1 = write), byte 1 the line number
+@  counted from the bottom of the screen (240 - y). The command byte is
+@  set back to 0 afterwards, as DB48x does.
+@ ----------------------------------------------------------------------------
 write_line:                     @ r0 = screen line to send, done
         push {r4, lr}           @ the same way as DB48x itself
         ldr r1, [r11, #U_LCD]
@@ -1571,6 +1894,8 @@ write_line:                     @ r0 = screen line to send, done
         strb r1, [r4]
         pop {r4, pc}
 
+@ send_lines: r0 = first line, r1 = last line (clipped to 0..239)
+@ Sends just that band of the screen: used after redrawing a few squares.
 send_lines:                     @ r0 = first line, r1 = last line
         push {r4, r5, lr}
         cmp r0, #0
@@ -1579,7 +1904,7 @@ send_lines:                     @ r0 = first line, r1 = last line
         cmp r1, #239
         it gt
         movgt r1, #239
-        mov r4, r0
+        mov r4, r0              @ r4 = line, r5 = last line
         mov r5, r1
 sl_loop:
         cmp r4, r5
@@ -1593,19 +1918,32 @@ sl_done:
         .ltorg
 
 @ ----------------------------------------------------------------------------
-@  Text: 6x13 font. flags: 1 bold, 2 white on black, 4 double size
+@  Text: FW x FH font (7 x 14 bold). flags: 1 extra bold (double size
+@  only), 2 white on black, 4 double size
+@ ----------------------------------------------------------------------------
+@  Texts are zero-terminated byte strings. Characters outside space..tilde
+@  are drawn as a space.
+
+@ ----------------------------------------------------------------------------
+@  draw_char: r0 = x, r1 = y, r2 = character, r3 = flags
+@  Normal size writes the FW pixels of each of the FH rows straight into
+@  the screen buffer (both colours, so the background is painted too).
+@  Double size paints each font pixel as a 2 x 2 rectangle with fill_rect.
+@  Locals: [sp] rows left (double size), [sp+4] column, [sp+8] bold flag
+@    r4 x    r5 y    r6 glyph address    r7 pixel size or rows left
+@    r8 1 for white on black    r10 bits of the current row
 @ ----------------------------------------------------------------------------
 draw_char:                      @ r0 = x, r1 = y, r2 = character, r3 = flags
         push {r4-r8, r10, lr}
         sub sp, sp, #12
         mov r4, r0
         mov r5, r1
-        subs r2, #32
+        subs r2, #32            @ Index in the font: character - space
         cmp r2, #94
-        bls dc_ok
-        movs r2, #0
+        bls dc_ok               @ (unsigned: below space is huge too)
+        movs r2, #0             @ Unknown: draw a space
 dc_ok:
-        movs r0, #FH
+        movs r0, #FH            @ FH bytes per character
         mul r2, r2, r0
         and r0, r3, #1          @ Extra bold (double size only): each row
         str r0, [sp, #8]        @ OR'ed with itself moved one pixel
@@ -1620,30 +1958,30 @@ dc_ok:
         movs r7, #2             @ r7 = pixel size
         b dc_big
 dc_scale:                       @ Normal size: write the pixels directly
-        movs r7, #FH
+        movs r7, #FH            @ r7 = rows left
 dc_srow:
-        ldrb r10, [r6], #1
+        ldrb r10, [r6], #1      @ Next row of the glyph
         cmp r8, #0
         it ne
-        eorne r10, r10, #FMASK
-        ldr r0, [r11, #U_LCD]
+        eorne r10, r10, #FMASK  @ White on black: flip the FW pixels
+        ldr r0, [r11, #U_LCD]   @ Byte and bit of pixel (x, y), as in plot
         movs r1, #52
         mla r0, r5, r1, r0
         movw r1, #399
         sub r1, r1, r4
-        add r2, r0, r1, lsr #3
+        add r2, r0, r1, lsr #3  @ r2 = byte
         and r1, r1, #7
         movs r3, #1
-        lsl r12, r3, r1
-        movs r3, #FW
+        lsl r12, r3, r1         @ r12 = bit
+        movs r3, #FW            @ r3 = pixels left in the row
 dc_spix:
         ldrb r0, [r2]
-        tst r10, #1
+        tst r10, #1             @ Font bit set: black, else white
         ite ne
         bicne r0, r0, r12
         orreq r0, r0, r12
         strb r0, [r2]
-        lsr r10, r10, #1
+        lsr r10, r10, #1        @ Next font bit, next pixel to the right
         lsrs r12, r12, #1
         bne dc_ssame
         mov r12, #0x80
@@ -1651,34 +1989,34 @@ dc_spix:
 dc_ssame:
         subs r3, #1
         bne dc_spix
-        adds r5, #1
+        adds r5, #1             @ Next row
         subs r7, #1
         bne dc_srow
         add sp, sp, #12
         pop {r4-r8, r10, pc}
 dc_big:
-        movs r0, #FH
+        movs r0, #FH            @ Rows left
         str r0, [sp]
 dc_row:
         ldrb r10, [r6], #1
         ldr r0, [sp, #8]
         cmp r0, #0
         beq dc_bnb
-        orr r10, r10, r10, lsl #1
+        orr r10, r10, r10, lsl #1 @ Extra bold: smear one pixel right
         and r10, r10, #FMASK
 dc_bnb:
-        movs r0, #0
+        movs r0, #0             @ Column 0
         str r0, [sp, #4]
 dc_col:
         ldr r0, [sp, #4]
         cmp r0, #FW
         bge dc_nrow
-        lsr r1, r10, r0
+        lsr r1, r10, r0         @ Font bit of this column,
         and r1, r1, #1
-        eor r1, r1, r8
-        str r1, [r11, #U_MODE]
+        eor r1, r1, r8          @ flipped for white on black,
+        str r1, [r11, #U_MODE]  @ is the colour of a 2 x 2 block
         mul r0, r0, r7
-        add r0, r4, r0
+        add r0, r4, r0          @ x + column * 2
         mov r1, r5
         mov r2, r7
         mov r3, r7
@@ -1688,7 +2026,7 @@ dc_col:
         str r0, [sp, #4]
         b dc_col
 dc_nrow:
-        add r5, r5, r7
+        add r5, r5, r7          @ Down 2 pixels
         ldr r0, [sp]
         subs r0, #1
         str r0, [sp]
@@ -1696,6 +2034,11 @@ dc_nrow:
         add sp, sp, #12
         pop {r4-r8, r10, pc}
 
+@ ----------------------------------------------------------------------------
+@  draw_text: r0 = x, r1 = y, r2 = text address, r3 = flags
+@  -> r0 = x just after the text. Each character advances FW pixels
+@  (twice that at double size).
+@ ----------------------------------------------------------------------------
 draw_text:                      @ r0 = x, r1 = y, r2 = text address,
         push {r4-r7, lr}        @ r3 = flags -> r0 = x after the text
         mov r4, r0
@@ -1705,7 +2048,7 @@ draw_text:                      @ r0 = x, r1 = y, r2 = text address,
 dt_loop:
         ldrb r2, [r6], #1
         cmp r2, #0
-        beq dt_done
+        beq dt_done             @ End of the text
         mov r0, r4
         mov r1, r5
         mov r3, r7
@@ -1719,16 +2062,23 @@ dt_done:
         mov r0, r4
         pop {r4-r7, pc}
 
+@ text_at: like draw_text, but r2 is the label of a text in the program
 text_at:                        @ Same with r2 = label of the text
         ldr r12, [r11, #U_BASE]
         add r2, r12
         b draw_text
 
+@ buf_at: like draw_text, for the text built in U_BUF
 buf_at:                         @ Same with the text in U_BUF
         add r2, r11, #U_BUF
         b draw_text
 
 @ Building text in a buffer: r0 = where to write, returns the new end
+@ All the put_ routines take r0 = where to write and return r0 = the
+@ end of what they wrote, with a zero byte stored there (not counted),
+@ so they can be chained: put_str, then put_num, then put_str...
+
+@ put_str: r1 = label of a zero-terminated text to copy
 put_str:                        @ r1 = label of a text
         ldr r2, [r11, #U_BASE]
         add r1, r2
@@ -1739,17 +2089,20 @@ ps_loop:
         strb r2, [r0], #1
         b ps_loop
 ps_done:
-        strb r2, [r0]
+        strb r2, [r0]           @ The terminating zero
         bx lr
 
+@ put_num: r1 = number >= 0, written in decimal
+@ The digits come out last first, so they are pushed on the stack and
+@ popped back in the right order.
 put_num:                        @ r1 = number >= 0
         push {r4, lr}
         movs r2, #0             @ Count of digits pushed
 pn_div:
         movs r3, #10
-        udiv r12, r1, r3
-        mls r3, r12, r3, r1
-        adds r3, #48
+        udiv r12, r1, r3        @ r12 = n / 10
+        mls r3, r12, r3, r1     @ r3 = n - 10 * (n / 10) = last digit
+        adds r3, #48            @ As a character
         push {r3}
         adds r2, #1
         mov r1, r12
@@ -1764,17 +2117,25 @@ pn_out:
         strb r3, [r0]
         pop {r4, pc}
 
+@ put_sq: r1 = 0x88 square, written like e4 (file letter, rank digit)
 put_sq:                         @ r1 = 0x88 square, like e4
-        and r2, r1, #7
+        and r2, r1, #7          @ Column 0..7 -> a..h
         adds r2, #97
         strb r2, [r0], #1
-        lsr r2, r1, #4
+        lsr r2, r1, #4          @ Row 0..7 -> 8..1
         rsb r2, r2, #56
         strb r2, [r0], #1
         movs r2, #0
         strb r2, [r0]
         bx lr
 
+@ ----------------------------------------------------------------------------
+@  put_move: r1 = move entry: move | piece type << 16 | capture << 19 |
+@  check << 20 (see entry_step and move_entry)
+@  Writes the move in long algebraic notation: piece letter (none for a
+@  pawn), from square, - or x, to square, =Q for a promotion, + for check.
+@  Castling is written O-O or O-O-O.
+@ ----------------------------------------------------------------------------
 put_move:                       @ r1 = history entry: move | type << 16
         push {r4, r5, lr}       @ | capture << 19 | check << 20
         mov r4, r1
@@ -1784,7 +2145,7 @@ put_move:                       @ r1 = history entry: move | type << 16
         ubfx r2, r4, #7, #7     @ to
         cmp r0, #6
         bne pm_normal
-        subs r3, r2, r1
+        subs r3, r2, r1         @ A king moving two squares: castling
         cmp r3, #2
         beq pm_short
         cmn r3, #2
@@ -1799,9 +2160,9 @@ pm_castle:
         b pm_check
 pm_normal:
         cmp r0, #1
-        beq pm_from
+        beq pm_from             @ Pawns have no letter
         ldr r3, [r11, #U_BASE]
-        ldr r12, =PLETTERS
+        ldr r12, =PLETTERS      @ Letter of the piece type
         add r3, r12
         ldrb r3, [r3, r0]
         strb r3, [r5], #1
@@ -1818,7 +2179,7 @@ pm_from:
         bl put_sq
         ubfx r1, r4, #16, #3
         cmp r1, #1
-        bne pm_check
+        bne pm_check            @ Only pawns promote
         ubfx r1, r4, #11, #3    @ Row of the target
         cmp r1, #0
         it ne
@@ -1838,13 +2199,18 @@ pm_done:
         strb r1, [r0]
         pop {r4, r5, pc}
 
+@ ----------------------------------------------------------------------------
+@  put_score: r1 = score in centipawns, from the side to move's view
+@  Written as +1.2 or -0.5 (pawns, one decimal), or #n for a forced mate
+@  in n moves (scores near MATE: MATE - score is the plies to mate).
+@ ----------------------------------------------------------------------------
 put_score:                      @ r1 = score in centipawns
         push {r4, lr}
         movs r2, #43            @ +
         cmp r1, #0
         bge psc_pos
         movs r2, #45            @ -
-        rsbs r1, r1, #0
+        rsbs r1, r1, #0         @ Work with the absolute value
 psc_pos:
         strb r2, [r0], #1
         movw r2, #29000
@@ -1853,19 +2219,19 @@ psc_pos:
         movs r2, #35            @ #n: mate in n moves
         strb r2, [r0], #1
         movw r2, #MATE
-        sub r1, r2, r1
-        adds r1, #1
+        sub r1, r2, r1          @ Plies to mate,
+        adds r1, #1             @ rounded up to full moves
         lsrs r1, r1, #1
         bl put_num
         pop {r4, pc}
 psc_cp:
         mov r4, r1
-        movs r2, #100
+        movs r2, #100           @ Whole pawns
         udiv r1, r4, r2
         bl put_num
         movs r2, #46            @ .
         strb r2, [r0], #1
-        movs r2, #100
+        movs r2, #100           @ Tenths: (score mod 100) / 10
         udiv r1, r4, r2
         mls r1, r1, r2, r4
         movs r2, #10
@@ -1880,33 +2246,42 @@ psc_cp:
 @ ============================================================================
 @  Board drawing
 @ ============================================================================
+@  Three ways to number squares are used, take care which one:
+@    0x88 square: the engine's (row * 16 + column), see engine.s
+@    board square 0..63: row * 8 + column, a8 = 0, h1 = 63
+@    screen square 0..63: the same on the screen, top left = 0. It equals
+@      the board square, or 63 minus it when the board is turned (U_FLIP)
+@  The cursor U_CUR is a screen square, so that the arrow keys move it
+@  in the direction they show whichever way the board is turned.
+
+@ sq_xy: r0 = board square 0..63 -> r0 = x, r1 = y of its top left pixel
 sq_xy:                          @ r0 = board square 0..63 -> r0 = x, r1 = y
         ldr r1, [r11, #U_FLIP]
         cmp r1, #0
         it ne
-        rsbne r0, r0, #63
-        and r1, r0, #7
+        rsbne r0, r0, #63       @ Turned board: screen square = 63 - square
+        and r1, r0, #7          @ x = BX + column * SQ
         movs r2, #SQ
         mul r1, r1, r2
         adds r1, #BX
-        lsrs r0, r0, #3
+        lsrs r0, r0, #3         @ y = BY + row * SQ
         mul r0, r0, r2
         adds r0, #BY
-        mov r2, r0
+        mov r2, r0              @ Swap into r0 = x, r1 = y
         mov r0, r1
         mov r1, r2
         bx lr
 
 to88:                           @ r0 = 0..63 -> 0x88 square
-        lsr r1, r0, #3
-        and r0, r0, #7
-        orr r0, r0, r1, lsl #4
+        lsr r1, r0, #3          @ row
+        and r0, r0, #7          @ column
+        orr r0, r0, r1, lsl #4  @ row * 16 + column
         bx lr
 
 from88:                         @ r0 = 0x88 square -> 0..63
-        lsr r1, r0, #4
-        and r0, r0, #7
-        orr r0, r0, r1, lsl #3
+        lsr r1, r0, #4          @ row
+        and r0, r0, #7          @ column
+        orr r0, r0, r1, lsl #3  @ row * 8 + column
         bx lr
 
 cursor_sq:                      @ -> r0 = board square under the cursor
@@ -1917,6 +2292,19 @@ cursor_sq:                      @ -> r0 = board square under the cursor
         rsbne r0, r0, #63
         bx lr
 
+@ ----------------------------------------------------------------------------
+@  render_square: r0 = board square 0..63: redraw it in the screen buffer
+@  (not sent). Layers, bottom to top:
+@    1. the square, white or grey
+@    2. its piece, unless it is U_HIDE (the piece is sliding away)
+@    3. corner marks if it is the from or to square of the last move
+@    4. a dotted double frame if it is part of the best suggestion
+@    5. a dot (empty) or corner triangles (capture) if the picked piece
+@       can go there
+@    6. a double frame if it is the picked piece
+@    7. a thick frame if the cursor is on it
+@    r4 square    r5 x    r6 y    r7 piece    r8 move being tested
+@ ----------------------------------------------------------------------------
 render_square:                  @ r0 = board square 0..63
         push {r4-r8, lr}
         mov r4, r0
@@ -1937,10 +2325,10 @@ render_square:                  @ r0 = board square 0..63
         ldrb r7, [r11, r0]      @ r7 = piece
         ldr r0, [r11, #U_HIDE]
         cmp r0, r4
-        beq rs_marks
+        beq rs_marks            @ Hidden while it slides
         cmp r7, #0
-        beq rs_marks
-        adds r0, r5, #2
+        beq rs_marks            @ Empty square
+        adds r0, r5, #2         @ Piece 2 pixels in from the corner
         adds r1, r6, #2
         mov r2, r7
         bl draw_piece
@@ -1948,11 +2336,11 @@ rs_marks:
         ldr r8, [r11, #U_LAST]  @ Last move: corners
         cmp r8, #0
         beq rs_hint
-        and r0, r8, #0x7F
+        and r0, r8, #0x7F       @ Is this square its from...
         bl from88
         cmp r0, r4
         beq rs_corner
-        ubfx r0, r8, #7, #7
+        ubfx r0, r8, #7, #7     @ ...or its to square?
         bl from88
         cmp r0, r4
         bne rs_hint
@@ -1964,7 +2352,7 @@ rs_hint:
         ldr r0, [r11, #U_HINTN] @ Best suggestion: dotted frame
         cmp r0, #0
         beq rs_target
-        ldr r8, [r11, #U_HINTM]
+        ldr r8, [r11, #U_HINTM] @ The first (best) suggestion
         and r0, r8, #0x7F
         bl from88
         cmp r0, r4
@@ -1974,7 +2362,7 @@ rs_hint:
         cmp r0, r4
         bne rs_target
 rs_dots:
-        adds r0, r5, #1
+        adds r0, r5, #1         @ Two dotted frames, 1 and 2 pixels in
         adds r1, r6, #1
         movs r2, #SQ - 2
         movs r3, #SQ - 2
@@ -1988,18 +2376,18 @@ rs_dots:
         bl outline
 rs_target:
         ldr r0, [r11, #U_TGT0]  @ Legal target of the picked piece
-        cmp r4, #32
-        blt rs_tbit
+        cmp r4, #32             @ (64 bits: squares 0..31 in TGT0,
+        blt rs_tbit             @ 32..63 in TGT1)
         ldr r0, [r11, #U_TGT1]
 rs_tbit:
         and r1, r4, #31
         lsr r0, r0, r1
         tst r0, #1
-        beq rs_sel
+        beq rs_sel              @ Not a target
         cmp r7, #0
         bne rs_tcap
         adds r0, r5, #11        @ Empty: a dot
-        adds r1, r6, #12
+        adds r1, r6, #12        @ (two crossed rectangles, a rounded dot)
         movs r2, #6
         movs r3, #4
         movs r12, #1
@@ -2035,11 +2423,11 @@ rs_cursor:
         bl cursor_sq            @ Cursor: thick frame
         cmp r0, r4
         bne rs_done
-        movs r7, #0
+        movs r7, #0             @ Three nested frames, 0, 1 and 2 in
 rs_cloop:
         add r0, r5, r7
         add r1, r6, r7
-        rsb r2, r7, #SQ / 2
+        rsb r2, r7, #SQ / 2     @ Size SQ - 2 * r7
         lsl r2, r2, #1
         mov r3, r2
         movs r12, #1
@@ -2050,53 +2438,55 @@ rs_cloop:
 rs_done:
         pop {r4-r8, pc}
 
+@ draw_corners: r0 = x, r1 = y of a square: four black L-shaped corner
+@ marks (each two 7 x 3 rectangles), showing the last move
 draw_corners:                   @ r0 = x, r1 = y of a square
         push {r4, r5, lr}
         mov r4, r0
         mov r5, r1
-        adds r0, r4, #1
+        adds r0, r4, #1         @ Top left: across
         adds r1, r5, #1
         movs r2, #7
         movs r3, #3
         movs r12, #1
         bl rect_c
-        adds r0, r4, #1
+        adds r0, r4, #1         @ Top left: down
         adds r1, r5, #1
         movs r2, #3
         movs r3, #7
         movs r12, #1
         bl rect_c
-        add r0, r4, #SQ - 8
+        add r0, r4, #SQ - 8     @ Top right: across
         adds r1, r5, #1
         movs r2, #7
         movs r3, #3
         movs r12, #1
         bl rect_c
-        add r0, r4, #SQ - 4
+        add r0, r4, #SQ - 4     @ Top right: down
         adds r1, r5, #1
         movs r2, #3
         movs r3, #7
         movs r12, #1
         bl rect_c
-        adds r0, r4, #1
+        adds r0, r4, #1         @ Bottom left: across
         add r1, r5, #SQ - 4
         movs r2, #7
         movs r3, #3
         movs r12, #1
         bl rect_c
-        adds r0, r4, #1
+        adds r0, r4, #1         @ Bottom left: up
         add r1, r5, #SQ - 8
         movs r2, #3
         movs r3, #7
         movs r12, #1
         bl rect_c
-        add r0, r4, #SQ - 8
+        add r0, r4, #SQ - 8     @ Bottom right: across
         add r1, r5, #SQ - 4
         movs r2, #7
         movs r3, #3
         movs r12, #1
         bl rect_c
-        add r0, r4, #SQ - 4
+        add r0, r4, #SQ - 4     @ Bottom right: up
         add r1, r5, #SQ - 8
         movs r2, #3
         movs r3, #7
@@ -2104,6 +2494,8 @@ draw_corners:                   @ r0 = x, r1 = y of a square
         bl rect_c
         pop {r4, r5, pc}
 
+@ draw_triangles: r0 = x, r1 = y of a square: four black triangles in the
+@ corners, marking a capture. Row r of each triangle is 7 - r pixels wide.
 draw_triangles:                 @ r0 = x, r1 = y: corner triangles
         push {r4-r6, lr}
         mov r4, r0
@@ -2111,26 +2503,26 @@ draw_triangles:                 @ r0 = x, r1 = y: corner triangles
         movs r6, #0             @ r6 = row in the triangle
 dtr_loop:
         rsb r2, r6, #7          @ Width of this row
-        mov r0, r4
+        mov r0, r4              @ Top left
         add r1, r5, r6
         movs r3, #1
         movs r12, #1
         bl rect_c
-        rsb r2, r6, #7
+        rsb r2, r6, #7          @ Top right
         add r0, r4, #SQ
         subs r0, r0, r2
         add r1, r5, r6
         movs r3, #1
         movs r12, #1
         bl rect_c
-        rsb r2, r6, #7
+        rsb r2, r6, #7          @ Bottom left
         mov r0, r4
         add r1, r5, #SQ - 1
         subs r1, r1, r6
         movs r3, #1
         movs r12, #1
         bl rect_c
-        rsb r2, r6, #7
+        rsb r2, r6, #7          @ Bottom right
         add r0, r4, #SQ
         subs r0, r0, r2
         add r1, r5, #SQ - 1
@@ -2143,26 +2535,28 @@ dtr_loop:
         blt dtr_loop
         pop {r4-r6, pc}
 
+@ refresh_square: r0 = board square: redraw it and send its lines only
 refresh_square:                 @ r0 = board square: draw and send it
         push {r4, lr}
         mov r4, r0
         bl render_square
         mov r0, r4
-        bl sq_xy
+        bl sq_xy                @ r1 = top line of the square
         mov r0, r1
-        add r1, r1, #SQ - 1
+        add r1, r1, #SQ - 1     @ to its bottom line
         bl send_lines
         pop {r4, pc}
 
+@ draw_board: the frame and all 64 squares (in the buffer, not sent)
 draw_board:
         push {r4, lr}
-        movs r0, #BX - 2
+        movs r0, #BX - 2        @ White margin 2 pixels around the board
         movs r1, #BY - 2
         movs r2, #8 * SQ + 4
         movs r3, #8 * SQ + 4
         movs r12, #0
         bl rect_c
-        movs r0, #BX - 2
+        movs r0, #BX - 2        @ with a black frame on its edge
         movs r1, #BY - 2
         movs r2, #8 * SQ + 4
         movs r3, #8 * SQ + 4
@@ -2182,32 +2576,46 @@ db_loop:
 @  Sliding a piece: r0 = piece, r1 = from, r2 = to, r3 = square to show
 @  empty while it moves (all board squares 0..63)
 @ ----------------------------------------------------------------------------
-        .equ A_PIECE, 0
-        .equ A_X0, 4
+@  An animation of ANIM_MS milliseconds. Each frame:
+@    1. computes how far along we are, f = elapsed / ANIM_MS (0..256),
+@       eased with the smoothstep curve 3f^2 - 2f^3 so the piece starts
+@       and stops gently,
+@    2. repaints the squares under the piece's previous and new positions
+@       (which wipes the old picture),
+@    3. draws the piece at the new position,
+@    4. sends only the screen lines between the old and new positions.
+@  The board itself is not changed: the caller makes or unmakes the move
+@  before or after. U_HIDE keeps the piece from also being drawn on its
+@  square while it slides.
+@  Locals on the stack (offsets A_...): the piece, start and end pixel
+@  positions, start time, previous and current positions, elapsed time.
+@ ----------------------------------------------------------------------------
+        .equ A_PIECE, 0         @ Piece code
+        .equ A_X0, 4            @ Start position (pixels)
         .equ A_Y0, 8
-        .equ A_X1, 12
+        .equ A_X1, 12           @ End position
         .equ A_Y1, 16
-        .equ A_T0, 20
-        .equ A_PX, 24
+        .equ A_T0, 20           @ Time the slide started
+        .equ A_PX, 24           @ Position in the previous frame
         .equ A_PY, 28
-        .equ A_X, 32
+        .equ A_X, 32            @ Position in this frame
         .equ A_Y, 36
-        .equ A_T, 40
+        .equ A_T, 40            @ Elapsed time, at most ANIM_MS
 slide:
         push {r4-r8, lr}
         sub sp, sp, #48
         str r0, [sp, #A_PIECE]
         str r3, [r11, #U_HIDE]
-        mov r4, r2
+        mov r4, r2              @ r4 = to square
         mov r0, r1
-        bl sq_xy
-        adds r0, #2
+        bl sq_xy                @ Start: the from square,
+        adds r0, #2             @ 2 pixels in, where pieces are drawn
         adds r1, #2
         str r0, [sp, #A_X0]
         str r1, [sp, #A_Y0]
         str r0, [sp, #A_PX]
         str r1, [sp, #A_PY]
-        mov r0, r4
+        mov r0, r4              @ End: the to square
         bl sq_xy
         adds r0, #2
         adds r1, #2
@@ -2222,22 +2630,22 @@ sd_frame:
         movw r1, #ANIM_MS
         cmp r0, r1
         it hi
-        movhi r0, r1
+        movhi r0, r1            @ No further than the end
         str r0, [sp, #A_T]
         lsl r0, r0, #8          @ f = t / duration, 0..256
         udiv r0, r0, r1
         mul r1, r0, r0          @ Ease in and out: 3f^2 - 2f^3
-        movw r2, #768
+        movw r2, #768           @ = f^2 * (768 - 2f), in units of 256^3,
         sub r2, r2, r0, lsl #1
         mul r1, r1, r2
         lsr r6, r1, #16         @ r6 = eased f, 0..256
-        ldr r0, [sp, #A_X0]
+        ldr r0, [sp, #A_X0]     @ x = x0 + (x1 - x0) * f / 256
         ldr r1, [sp, #A_X1]
         subs r1, r1, r0
         mul r1, r1, r6
         add r0, r0, r1, asr #8
         str r0, [sp, #A_X]
-        ldr r0, [sp, #A_Y0]
+        ldr r0, [sp, #A_Y0]     @ y = y0 + (y1 - y0) * f / 256
         ldr r1, [sp, #A_Y1]
         subs r1, r1, r0
         mul r1, r1, r6
@@ -2249,47 +2657,53 @@ sd_frame:
         ldr r0, [sp, #A_X]
         ldr r1, [sp, #A_Y]
         bl repaint_under
-        ldr r0, [sp, #A_X]
+        ldr r0, [sp, #A_X]      @ The piece on top, at its new spot
         ldr r1, [sp, #A_Y]
         ldr r2, [sp, #A_PIECE]
         bl draw_piece
         ldr r0, [sp, #A_PY]     @ Send the lines that changed
         ldr r1, [sp, #A_Y]
-        cmp r0, r1
+        cmp r0, r1              @ r4 = higher of the two y, r5 = lower
         ite lt
         movlt r4, r0
         movge r4, r1
         ite lt
         movlt r5, r1
         movge r5, r0
-        subs r0, r4, #1
-        adds r1, r5, #24
+        subs r0, r4, #1         @ From one line above (the halo)
+        adds r1, r5, #24        @ to the bottom of the lower picture
         bl send_lines
-        ldr r0, [sp, #A_X]
-        str r0, [sp, #A_PX]
+        ldr r0, [sp, #A_X]      @ This frame's position is the next
+        str r0, [sp, #A_PX]     @ frame's previous one
         ldr r0, [sp, #A_Y]
         str r0, [sp, #A_PY]
         ldr r0, [sp, #A_T]
         movw r1, #ANIM_MS
         cmp r0, r1
-        blo sd_frame
-        mvn r0, #0
+        blo sd_frame            @ Until the full time has passed
+        mvn r0, #0              @ Nothing hidden any more
         str r0, [r11, #U_HIDE]
         add sp, sp, #48
         pop {r4-r8, pc}
 
+@ ----------------------------------------------------------------------------
+@  repaint_under: r0 = x, r1 = y of a piece picture (24 x 24, plus its
+@  one-pixel halo): redraw every board square it overlaps (1 to 4)
+@  Pixel position -> range of screen columns and rows, then each screen
+@  square is turned back into a board square for render_square.
+@ ----------------------------------------------------------------------------
 repaint_under:                  @ r0 = x, r1 = y of a piece: redraw the
         push {r4-r8, lr}        @ squares it covers (with its outline)
-        subs r0, #1 + BX
+        subs r0, #1 + BX        @ Halo's left edge, relative to the board
         subs r1, #1 + BY
         movs r2, #SQ
         udiv r4, r0, r2         @ r4 = first column
-        adds r0, #25
+        adds r0, #25            @ Right edge (26 pixels wide)
         udiv r5, r0, r2         @ r5 = last column
         udiv r6, r1, r2         @ r6 = first row
         adds r1, #25
         udiv r7, r1, r2         @ r7 = last row
-        cmp r5, #7
+        cmp r5, #7              @ Not past the board's edge
         it gt
         movgt r5, #7
         cmp r7, #7
@@ -2298,7 +2712,7 @@ repaint_under:                  @ r0 = x, r1 = y of a piece: redraw the
 ru_row:
         cmp r6, r7
         bgt ru_done
-        mov r8, r4
+        mov r8, r4              @ r8 = column
 ru_col:
         cmp r8, r5
         bgt ru_nrow
@@ -2320,6 +2734,25 @@ ru_done:
 @ ============================================================================
 @  Side panel
 @ ============================================================================
+@  The panel is the right part of the screen, from x = PX0:
+@    y = 2    the title, double size
+@    y = 34   You: White  Level 2, or Two players
+@    y = 51   the status line (whose move, check, mate, messages)
+@    y = 69   the last five full moves, one per line, 15 pixels apart
+@    y = 146  Suggestions and the three suggested moves with scores
+@    y = 210  the key help, two lines
+@  It is always redrawn whole (it is small) and sent with refresh.
+
+@ ----------------------------------------------------------------------------
+@  status_text: -> r2 = label of the text for the status line
+@  A message (U_MSG) wins over the game status:
+@    U_MSG 1 thinking, 2 EXIT again to leave, 3 not a legal move,
+@          4 looking for suggestions
+@  Then U_STATUS: 3 stalemate, 4 game too long, 2 mate, 1 check, 0 normal.
+@  Against the machine the texts speak to you (Your move, I win...),
+@  in two-player mode they name the side (White to move, Black wins...).
+@    r0 message or status    r1 side to move    r3 your side (16 = two)
+@ ----------------------------------------------------------------------------
 status_text:                    @ -> r2 = label of the status line
         ldr r0, [r11, #U_MSG]
         cmp r0, #1
@@ -2357,12 +2790,12 @@ st4b:
 st4c:
         cmp r3, #16
         beq st_two
-        cmp r0, #2
+        cmp r0, #2              @ Mate: whoever must move has lost
         bne st6
         ldr r2, =STR_WIN
         cmp r1, r3
         it eq
-        ldreq r2, =STR_LOSE
+        ldreq r2, =STR_LOSE     @ (your turn and mated: I win)
         bx lr
 st6:
         cmp r0, #1
@@ -2373,7 +2806,7 @@ st6:
         ldreq r2, =STR_CHECKYOU
         bx lr
 st7:
-        ldr r2, =STR_EMPTY
+        ldr r2, =STR_EMPTY      @ My turn: nothing to say
         cmp r1, r3
         it eq
         ldreq r2, =STR_YOURMOVE
@@ -2402,9 +2835,20 @@ st_t0:
         bx lr
         .ltorg
 
+@ ----------------------------------------------------------------------------
+@  draw_panel: redraw the whole side panel in the screen buffer
+@  The move list is made by replaying the game: goto_ply puts the board
+@  at the first ply shown, then entry_step makes each move while it
+@  describes it (piece, capture, check), because those details depend on
+@  the position before and after the move. The history only keeps the
+@  moves themselves. When the list is done the board is back on the
+@  current position.
+@    r4 plies played    r5 first full move shown    r6 y    r7 ply
+@    r8 write pointer in U_BUF
+@ ----------------------------------------------------------------------------
 draw_panel:
         push {r4-r8, lr}
-        movs r0, #PX0
+        movs r0, #PX0           @ Clear the panel area
         movs r1, #0
         movs r2, #400 - PX0
         movs r3, #240
@@ -2413,7 +2857,7 @@ draw_panel:
         movs r0, #PX            @ Title
         movs r1, #2
         ldr r2, =STR_CHESS
-        movs r3, #5
+        movs r3, #5             @ Double size, extra bold
         bl text_at
         add r0, r11, #U_BUF     @ You: White  Level 2, or Two players
         ldr r2, [r11, #U_HUMAN]
@@ -2457,21 +2901,21 @@ dp_line2:
         movlt r5, #0            @ r5 = first full move shown
         lsl r7, r5, #1          @ r7 = ply
         mov r0, r7
-        bl goto_ply
+        bl goto_ply             @ Board as it was before that ply
         movs r6, #69            @ r6 = y
 dp_mloop:
         cmp r7, r4
-        bge dp_hints
-        add r0, r11, #U_BUF     @ "12. Ng1-f3 Nb8-c6"
-        lsr r1, r7, #1
+        bge dp_hints            @ All shown
+        add r0, r11, #U_BUF     @ 12. Ng1-f3 Nb8-c6
+        lsr r1, r7, #1          @ Move number = ply / 2 + 1
         adds r1, #1
         bl put_num
-        movs r1, #46
+        movs r1, #46            @ .
         strb r1, [r0], #1
-        movs r1, #32
+        movs r1, #32            @ space
         strb r1, [r0], #1
         mov r8, r0
-        mov r0, r7
+        mov r0, r7              @ White's move: describe it and play it
         bl entry_step
         mov r1, r0
         mov r0, r8
@@ -2479,10 +2923,10 @@ dp_mloop:
         mov r8, r0
         adds r7, #1
         cmp r7, r4
-        bge dp_mdraw
+        bge dp_mdraw            @ Black has not replied yet
         movs r1, #32
         strb r1, [r8], #1
-        mov r0, r7
+        mov r0, r7              @ Black's move
         bl entry_step
         mov r1, r0
         mov r0, r8
@@ -2493,11 +2937,11 @@ dp_mdraw:
         mov r1, r6
         movs r3, #0
         bl buf_at
-        adds r6, #15
+        adds r6, #15            @ Next line
         b dp_mloop
 
 dp_hints:
-        ldr r4, [r11, #U_HINTN]
+        ldr r4, [r11, #U_HINTN] @ r4 = number of suggestions
         cmp r4, #0
         beq dp_keys
         movs r0, #PX
@@ -2505,9 +2949,9 @@ dp_hints:
         ldr r2, =STR_HINTS
         movs r3, #0
         bl text_at
-        movs r5, #0
+        movs r5, #0             @ r5 = suggestion number
 dp_hloop:
-        add r0, r11, #U_BUF
+        add r0, r11, #U_BUF     @ 1. Ng1-f3  +0.3
         adds r1, r5, #1
         bl put_num
         movs r1, #46
@@ -2515,19 +2959,19 @@ dp_hloop:
         movs r1, #32
         strb r1, [r0], #1
         mov r8, r0
-        add r0, r11, #U_HINTM
+        add r0, r11, #U_HINTM   @ The move,
         ldr r0, [r0, r5, lsl #2]
-        bl move_entry
+        bl move_entry           @ described in the current position
         mov r1, r0
         mov r0, r8
         bl put_move
         movs r1, #32
         strb r1, [r0], #1
-        add r1, r11, #U_HINTS
+        add r1, r11, #U_HINTS   @ and its score
         ldr r1, [r1, r5, lsl #2]
         bl put_score
         movs r0, #PX
-        movs r1, #15
+        movs r1, #15            @ y = 161 + 15 * number
         mul r1, r5, r1
         adds r1, #161
         movs r3, #0
@@ -2536,7 +2980,7 @@ dp_hloop:
         cmp r5, r4
         blt dp_hloop
 dp_keys:
-        movs r0, #PX
+        movs r0, #PX            @ Key help at the bottom
         movs r1, #210
         ldr r2, =STR_KEYS1
         movs r3, #0
@@ -2549,15 +2993,22 @@ dp_keys:
         pop {r4-r8, pc}
         .ltorg
 
+@ ----------------------------------------------------------------------------
+@  move_entry: r0 = move -> r0 = the move with its description bits,
+@  for a move about to be played in the current position:
+@    bits 16-18 the moving piece's type, bit 19 set for a capture
+@  (en passant counts: a pawn changing file is always a capture).
+@  The check bit 20 is added by whoever plays the move.
+@ ----------------------------------------------------------------------------
 move_entry:                     @ r0 = move -> r0 = entry as in the
         push {r4, lr}           @ history, for the current position
         mov r4, r0
         and r1, r4, #0x7F
         ldrb r2, [r11, r1]      @ Moving piece
         and r2, r2, #7
-        orr r4, r4, r2, lsl #16
+        orr r4, r4, r2, lsl #16 @ Its type in bits 16-18
         ubfx r1, r0, #7, #7
-        ldrb r3, [r11, r1]
+        ldrb r3, [r11, r1]      @ Piece on the target
         cmp r3, #0
         bne me_cap
         cmp r2, #1              @ A pawn changing file captures
@@ -2573,6 +3024,7 @@ me_done:
         pop {r4, pc}
         .ltorg
 
+@ draw_all: redraw the whole screen (board and panel) and send it
 draw_all:                       @ Board and panel, whole screen
         push {r4, lr}
         bl clear_screen
@@ -2581,6 +3033,7 @@ draw_all:                       @ Board and panel, whole screen
         bl refresh
         pop {r4, pc}
 
+@ refresh_panel: redraw the panel and send the screen
 refresh_panel:
         push {r4, lr}
         bl draw_panel
@@ -2588,19 +3041,27 @@ refresh_panel:
         pop {r4, pc}
 
 @ ============================================================================
-@  Title screen -> r0 = 1 to play, 0 to quit
+@  Title screen -> r0 = 0 to quit, 1 for a new game, 2 to continue
 @ ============================================================================
+@  Layout: the word Chess, the credits, a rank of pieces as decoration,
+@  then the choices. The selected side and the level are shown white on
+@  black. ENTER continues the unfinished game if there is one (then F1
+@  starts a new one), otherwise it starts a new game.
+@  Keys: 1 2 3 choose the side (U_NEWSIDE 0, 8, 16), + - or the arrows
+@  change the level (1..5), each change redraws the screen.
+@    r4 side or counter    r5 x of a piece, or y of a line
+@ ----------------------------------------------------------------------------
 title_screen:
         push {r4-r6, lr}
 ts_draw:
         bl clear_screen
-        movs r0, #200 - TITLE_W / 2
+        movs r0, #200 - TITLE_W / 2 @ The title, centred
         movs r1, #6
         ldr r2, =TITLE
         ldr r3, [r11, #U_BASE]
         add r2, r3
         movs r3, #TITLE_H
-        movs r12, #1
+        movs r12, #1            @ in black
         str r12, [r11, #U_MODE]
         bl draw_mask_wide
         movs r0, #200 - 101     @ Credits
@@ -2613,21 +3074,21 @@ ts_draw:
         movs r2, #8 * SQ + 4
         movs r3, #SQ + 4
         movs r12, #1
-        bl outline
-        movs r4, #0
+        bl outline              @ Frame around eight squares
+        movs r4, #0             @ r4 = square 0..7
 ts_rank:
         movs r0, #SQ
         mul r5, r4, r0
         adds r5, #88            @ r5 = x
-        and r12, r4, #1
+        and r12, r4, #1         @ White and grey squares in turn
         lsl r12, r12, #1
         mov r0, r5
         movs r1, #76
         movs r2, #SQ
         movs r3, #SQ
         bl rect_c
-        ldr r0, [r11, #U_BASE]
-        ldr r1, =TRANK
+        ldr r0, [r11, #U_BASE]  @ The piece for this square (TRANK:
+        ldr r1, =TRANK          @ rook knight bishop queen king ...)
         add r0, r1
         ldrb r2, [r0, r4]
         adds r0, r5, #2
@@ -2646,7 +3107,7 @@ ts_rank:
         movs r0, #130
         movs r1, #116
         ldr r2, =STR_1W
-        movs r3, #2
+        movs r3, #2             @ Flags 2 (white on black) if selected
         cmp r4, #0
         it ne
         movne r3, #0
@@ -2672,7 +3133,7 @@ ts_rank:
         ldr r2, =STR_LEVEL
         movs r3, #0
         bl text_at
-        movs r0, #130
+        movs r0, #130           @ The level digit, white on black
         movs r1, #136
         ldr r2, [r11, #U_LEVEL]
         adds r2, #48
@@ -2712,7 +3173,7 @@ ts_quitline:
         ldr r2, =STR_QUIT
         movs r3, #0
         bl text_at
-        movs r0, #200 - 122
+        movs r0, #200 - 122     @ Key help at the bottom, centred
         movs r1, #218
         ldr r2, =STR_HELP
         movs r3, #0
@@ -2727,26 +3188,26 @@ ts_key:
         beq ts_enter
         cmp r0, #K_F1
         beq ts_f1
-        cmp r0, #K_1
+        cmp r0, #K_1            @ 1: play White
         bne ts_k2
         movs r1, #0
         str r1, [r11, #U_NEWSIDE]
         b ts_draw
 ts_k2:
-        cmp r0, #K_2
+        cmp r0, #K_2            @ 2: play Black
         bne ts_k3
         movs r1, #8
         str r1, [r11, #U_NEWSIDE]
         b ts_draw
 ts_k3:
-        cmp r0, #K_3
+        cmp r0, #K_3            @ 3: two players
         bne ts_kup
         movs r1, #16
         str r1, [r11, #U_NEWSIDE]
         b ts_draw
 ts_kup:
         ldr r1, [r11, #U_LEVEL]
-        cmp r0, #K_ADD
+        cmp r0, #K_ADD          @ + or up: level up, at most 5
         it ne
         cmpne r0, #K_UP
         bne ts_kdn
@@ -2756,10 +3217,10 @@ ts_kup:
         str r1, [r11, #U_LEVEL]
         b ts_draw
 ts_kdn:
-        cmp r0, #K_SUB
+        cmp r0, #K_SUB          @ - or down: level down, at least 1
         it ne
         cmpne r0, #K_DOWN
-        bne ts_key
+        bne ts_key              @ Any other key: ignored
         cmp r1, #1
         it gt
         subgt r1, #1
@@ -2782,6 +3243,12 @@ ts_quit:
         movs r0, #0
         pop {r4-r6, pc}
 
+@ ----------------------------------------------------------------------------
+@  draw_mask_wide: r0 = x, r1 = y, r2 = bitmap, r3 = rows
+@  For bitmaps wider than 32 pixels (the title): each row is TITLE_WPR
+@  words, drawn as TITLE_WPR one-row draw_mask calls 32 pixels apart.
+@    r4 x    r5 y    r6 row address    r7 rows left    r8 word in row
+@ ----------------------------------------------------------------------------
 draw_mask_wide:                 @ r0 = x, r1 = y, r2 = bitmap with
         push {r4-r8, lr}        @ TITLE_WPR words per row, r3 = rows
         mov r4, r0
@@ -2791,16 +3258,16 @@ draw_mask_wide:                 @ r0 = x, r1 = y, r2 = bitmap with
 dmw_row:
         movs r8, #0
 dmw_word:
-        add r0, r4, r8, lsl #5
+        add r0, r4, r8, lsl #5  @ x + 32 * word
         mov r1, r5
-        add r2, r6, r8, lsl #2
-        movs r3, #1
+        add r2, r6, r8, lsl #2  @ address of the word
+        movs r3, #1             @ one row
         bl draw_mask
         add r8, r8, #1
         cmp r8, #TITLE_WPR
         blt dmw_word
         adds r5, #1
-        add r6, r6, #TITLE_WPR * 4
+        add r6, r6, #TITLE_WPR * 4 @ Next row of the bitmap
         subs r7, #1
         bne dmw_row
         pop {r4-r8, pc}
@@ -2809,6 +3276,14 @@ dmw_word:
 @ ============================================================================
 @  The game
 @ ============================================================================
+@  The history HIST keeps every move of the game as a halfword, U_NHIST
+@  of them. The current position is always the start position with those
+@  moves played. There is no stored undo information: to go back, the
+@  game is replayed from the start (goto_ply), which takes far less than
+@  a millisecond even for a long game. This keeps the history at 2 bytes
+@  a move, so a whole game (HISTMAX plies) fits.
+
+@ new_game: a fresh game for the side chosen on the title screen
 new_game:
         push {r4, lr}
         ldr r0, [r11, #U_NEWSIDE]
@@ -2817,6 +3292,8 @@ new_game:
         bl reset_state
         pop {r4, pc}
 
+@ start_position: set up the board at the start of a game
+@ Copies the 70-character start position text to TEXT and parses it.
 start_position:                 @ Board at the start of a game
         push {r4, lr}
         ldr r1, =STR_STARTPOS
@@ -2832,41 +3309,55 @@ sp_copy:
         bl parse
         pop {r4, pc}
 
+@ goto_ply: r0 = n: put the board in the position after the first n moves
+@ of the history (start position, then n calls to make)
 goto_ply:                       @ r0 = n: position after the first n
         push {r4, r5, lr}       @ moves of the history
-        mov r4, r0
+        mov r4, r0              @ r4 = n
         bl start_position
-        movs r5, #0
+        movs r5, #0             @ r5 = moves played so far
 gp_loop:
         cmp r5, r4
         bge gp_done
         add r0, r11, #HIST
-        ldrh r0, [r0, r5, lsl #1]
+        ldrh r0, [r0, r5, lsl #1] @ HIST + 2 * r5
         bl make
         adds r5, #1
         b gp_loop
 gp_done:
         pop {r4, r5, pc}
 
+@ entry_step: r0 = ply: play move number ply of the history on the board
+@ (which must be in the position just before it) -> r0 = the move with
+@ its description bits: piece and capture from move_entry before the
+@ move, check (bit 20) from the position after it. Used to list moves.
 entry_step:                     @ r0 = ply: play that move of the history
         push {r4, lr}           @ -> r0 = its entry (piece, capture, check)
         add r1, r11, #HIST
         ldrh r0, [r1, r0, lsl #1]
-        mov r4, r0
-        bl move_entry
+        mov r4, r0              @ r4 = move
+        bl move_entry           @ Describe it first
         mov r1, r4
-        mov r4, r0
+        mov r4, r0              @ r4 = entry
         mov r0, r1
-        bl make
-        bl in_check
+        bl make                 @ Then play it
+        bl in_check             @ Does it give check?
         cmp r0, #0
         it ne
         orrne r4, r4, #0x100000
         mov r0, r4
         pop {r4, pc}
 
+@ ----------------------------------------------------------------------------
+@  reset_state: a fresh game state for the position on the board
+@  Empty history and marks, nothing picked or hidden, and the board
+@  turned so that the player's pieces are at the bottom (only when
+@  playing Black against the machine), with the cursor on the king's
+@  pawn (e2 for White, e7 for Black, which is screen square 51 when
+@  the board is turned).
+@ ----------------------------------------------------------------------------
 reset_state:                    @ Fresh game state for the position
-        add r0, r11, #MOVES
+        add r0, r11, #MOVES     @ Empty move stack
         str r0, [r11, #MSP]
         movs r0, #0
         str r0, [r11, #U_NHIST]
@@ -2876,7 +3367,7 @@ reset_state:                    @ Fresh game state for the position
         str r0, [r11, #U_TGT1]
         str r0, [r11, #U_EXITARM]
         str r0, [r11, #U_MSG]
-        mvn r0, #0
+        mvn r0, #0              @ -1: none
         str r0, [r11, #U_SEL]
         str r0, [r11, #U_HIDE]
         ldr r1, [r11, #U_HUMAN] @ Face your own pieces: turned for
@@ -2890,6 +3381,9 @@ reset_state:                    @ Fresh game state for the position
         str r2, [r11, #U_CUR]
         bx lr
 
+@ game_status: work out U_STATUS for the position (see status in engine.s)
+@ and declare a draw (4) when the history is full, so a game can never
+@ outgrow HIST.
 game_status:                    @ Status of the position: also a draw
         push {r4, lr}           @ (4) when the history is full
         bl status
@@ -2897,25 +3391,41 @@ game_status:                    @ Status of the position: also a draw
         movw r2, #HISTMAX
         cmp r1, r2
         blt gs_done
-        cmp r0, #2
+        cmp r0, #2              @ (a mate on the last move stays a mate)
         it lt
         movlt r0, #4
 gs_done:
         str r0, [r11, #U_STATUS]
         pop {r4, pc}
 
+@ my_turn: -> r0 = 1 if a person moves now, 0 if the machine does
 my_turn:                        @ -> r0 = 1 if a player moves now
         ldr r1, [r11, #U_HUMAN]
         movs r0, #1
         cmp r1, #16             @ Two players: always
         it eq
         bxeq lr
-        ldrb r2, [r11, #SIDE]
+        ldrb r2, [r11, #SIDE]   @ Otherwise when the side to move is yours
         cmp r1, r2
         it ne
         movne r0, #0
         bx lr
 
+@ ----------------------------------------------------------------------------
+@  game: play until the player leaves (EXIT twice)
+@  gm_new_pos runs after every change of position: it works out the
+@  status and redraws everything. Then, if the game is not over and it
+@  is the machine's turn, it thinks and plays. Otherwise it waits for a
+@  key and handles it:
+@    EXIT       first press arms (message), second press leaves
+@    F3         turn the board
+@    F2, BSP    drop the picked piece, or take back moves
+@    F1, +      suggestions
+@    8 2 4 6, arrows   move the cursor (only the two squares are redrawn)
+@    5, ENTER   pick a piece, or move the picked piece here
+@  Any key clears a message shown on the status line.
+@    r4 key    r5 cursor before    r6 cursor after
+@ ----------------------------------------------------------------------------
 game:
         push {r4-r8, lr}
 gm_new_pos:
@@ -2924,14 +3434,14 @@ gm_new_pos:
 gm_turn:
         ldr r0, [r11, #U_STATUS]
         cmp r0, #2
-        bge gm_input
+        bge gm_input            @ Game over: only keys from now on
         bl my_turn
         cmp r0, #0
         bne gm_input
         movs r0, #1             @ My move
-        str r0, [r11, #U_MSG]
+        str r0, [r11, #U_MSG]   @ (Thinking... on the status line)
         bl refresh_panel
-        bl think
+        bl think                @ r0 = move, 0 if none found
         movs r1, #0
         str r1, [r11, #U_MSG]
         cmp r0, #0
@@ -2946,8 +3456,8 @@ gm_input:
         bne gm_noexit
         ldr r0, [r11, #U_EXITARM]
         cmp r0, #0
-        bne gm_leave
-        movs r0, #1
+        bne gm_leave            @ Second EXIT: leave
+        movs r0, #1             @ First EXIT: ask for another one
         str r0, [r11, #U_EXITARM]
         movs r0, #2
         str r0, [r11, #U_MSG]
@@ -2963,52 +3473,52 @@ gm_noexit:
         str r0, [r11, #U_MSG]
         bl refresh_panel
 gm_keys:
-        cmp r4, #K_F3
+        cmp r4, #K_F3           @ F3: turn the board around
         bne gm_kundo
         ldr r0, [r11, #U_FLIP]
         eor r0, r0, #1
         str r0, [r11, #U_FLIP]
-        ldr r0, [r11, #U_CUR]
-        rsb r0, r0, #63
+        ldr r0, [r11, #U_CUR]   @ Keep the cursor on the same board
+        rsb r0, r0, #63         @ square (it is a screen square)
         str r0, [r11, #U_CUR]
         bl draw_all
         b gm_input
 gm_kundo:
-        cmp r4, #K_F2
+        cmp r4, #K_F2           @ F2 or backspace
         it ne
         cmpne r4, #K_BSP
         bne gm_khint
         ldr r0, [r11, #U_SEL]
         cmp r0, #0
         blt gm_undo
-        bl unpick
+        bl unpick               @ A piece is picked: just drop it
         b gm_input
 gm_undo:
         bl take_back
         b gm_new_pos
 gm_khint:
-        cmp r4, #K_F1
+        cmp r4, #K_F1           @ F1 or +: suggestions
         it ne
         cmpne r4, #K_ADD
         bne gm_kplay
         ldr r0, [r11, #U_STATUS]
         cmp r0, #2
-        bge gm_input
-        movs r0, #4
+        bge gm_input            @ Not when the game is over
+        movs r0, #4             @ Looking for moves...
         str r0, [r11, #U_MSG]
         bl refresh_panel
         bl suggest
         movs r0, #0
         str r0, [r11, #U_MSG]
-        bl draw_all
+        bl draw_all             @ Board (best one framed) and the list
         b gm_input
 gm_kplay:
         ldr r0, [r11, #U_STATUS]
         cmp r0, #2
-        bge gm_input
+        bge gm_input            @ Game over: no more moves
         ldr r5, [r11, #U_CUR]   @ Cursor keys
         mov r6, r5
-        cmp r4, #K_8
+        cmp r4, #K_8            @ Up, unless on the top row
         it ne
         cmpne r4, #K_UP
         bne gm_kdown
@@ -3017,7 +3527,7 @@ gm_kplay:
         subge r6, #8
         b gm_move_cursor
 gm_kdown:
-        cmp r4, #K_2
+        cmp r4, #K_2            @ Down, unless on the bottom row
         it ne
         cmpne r4, #K_DOWN
         bne gm_kleft
@@ -3026,14 +3536,14 @@ gm_kdown:
         addlt r6, #8
         b gm_move_cursor
 gm_kleft:
-        cmp r4, #K_4
+        cmp r4, #K_4            @ Left, unless in the first column
         bne gm_kright
         ands r0, r5, #7
         it ne
         subne r6, #1
         b gm_move_cursor
 gm_kright:
-        cmp r4, #K_6
+        cmp r4, #K_6            @ Right, unless in the last column
         bne gm_kpick
         and r0, r5, #7
         cmp r0, #7
@@ -3041,22 +3551,22 @@ gm_kright:
         addlt r6, #1
         b gm_move_cursor
 gm_kpick:
-        cmp r4, #K_5
+        cmp r4, #K_5            @ 5 or ENTER: pick or move
         it ne
         cmpne r4, #K_ENTER
         bne gm_input
         bl pick
         cmp r0, #0
         beq gm_input
-        b gm_new_pos
+        b gm_new_pos            @ A move was played
 gm_move_cursor:
         cmp r6, r5
-        beq gm_input
+        beq gm_input            @ Against the edge: nothing to do
         str r6, [r11, #U_CUR]
         ldr r0, [r11, #U_FLIP]  @ Redraw the old and new squares
         cmp r0, #0
         it ne
-        rsbne r5, r5, #63
+        rsbne r5, r5, #63       @ (old screen square -> board square)
         mov r0, r5
         bl refresh_square
         bl cursor_sq
@@ -3066,6 +3576,7 @@ gm_leave:
         pop {r4-r8, pc}
         .ltorg
 
+@ unpick: forget the picked piece and its targets, redraw the board
 unpick:                         @ Drop the picked piece
         push {r4, lr}
         mvn r0, #0
@@ -3077,6 +3588,13 @@ unpick:                         @ Drop the picked piece
         bl refresh
         pop {r4, pc}
 
+@ ----------------------------------------------------------------------------
+@  pick: 5 or ENTER on the cursor square -> r0 = 1 if a move was played
+@  On a piece of the side to move: pick it (or pick another one) and
+@  mark its legal targets. Elsewhere, with a piece picked: play the move
+@  if the square is a legal target, or say it is not legal.
+@    r4 square 0..63    r5 0x88 square    r6 picked square
+@ ----------------------------------------------------------------------------
 pick:                           @ 5 or ENTER -> r0 = 1 if a move was made
         push {r4-r6, lr}
         bl cursor_sq
@@ -3085,11 +3603,11 @@ pick:                           @ 5 or ENTER -> r0 = 1 if a move was made
         mov r5, r0              @ r5 = 0x88 square
         ldrb r0, [r11, r5]
         cmp r0, #0
-        beq pk_target
+        beq pk_target           @ Empty: maybe a target
         and r0, r0, #8
         ldrb r1, [r11, #SIDE]   @ The side to move (always yours
         cmp r0, r1              @ when you can pick)
-        bne pk_target
+        bne pk_target           @ An enemy piece: maybe a capture
         str r4, [r11, #U_SEL]   @ One of yours: pick it
         mov r0, r4
         bl targets
@@ -3100,8 +3618,8 @@ pick:                           @ 5 or ENTER -> r0 = 1 if a move was made
 pk_target:
         ldr r6, [r11, #U_SEL]
         cmp r6, #0
-        blt pk_no
-        ldr r0, [r11, #U_TGT0]
+        blt pk_no               @ Nothing picked: ignore the key
+        ldr r0, [r11, #U_TGT0]  @ Is the square one of the targets?
         cmp r4, #32
         blt pk_bit
         ldr r0, [r11, #U_TGT1]
@@ -3110,20 +3628,27 @@ pk_bit:
         lsr r0, r0, r1
         tst r0, #1
         beq pk_illegal
-        mov r0, r6
+        mov r0, r6              @ Yes: move = picked | square << 7
         bl to88
         orr r0, r0, r5, lsl #7
         bl play_move
         movs r0, #1
         pop {r4-r6, pc}
 pk_illegal:
-        movs r0, #3
+        movs r0, #3             @ Not a legal move
         str r0, [r11, #U_MSG]
         bl refresh_panel
 pk_no:
         movs r0, #0
         pop {r4-r6, pc}
 
+@ ----------------------------------------------------------------------------
+@  targets: r0 = board square 0..63 of a piece: set U_TGT0/U_TGT1, one
+@  bit per board square it can legally move to (pseudo-legal moves from
+@  gen, kept if make + illegal_check says the king is safe)
+@    r4 scan pointer    r5 end of list    r6 move    r7 undo
+@    r8 0x88 square of the piece
+@ ----------------------------------------------------------------------------
 targets:                        @ r0 = square 0..63: legal targets
         push {r4-r8, lr}
         bl to88
@@ -3141,7 +3666,7 @@ tg_loop:
         bhs tg_done
         ldrh r6, [r4]
         adds r4, #2
-        and r0, r6, #0x7F
+        and r0, r6, #0x7F       @ Only moves of this piece
         cmp r0, r8
         bne tg_loop
         mov r0, r6
@@ -3150,7 +3675,7 @@ tg_loop:
         bl illegal_check
         cmp r0, #0
         bne tg_un
-        lsr r0, r6, #7
+        lsr r0, r6, #7          @ Legal: set the bit of its target
         bl from88
         movs r1, #1
         and r2, r0, #31
@@ -3170,6 +3695,13 @@ tg_un:
 tg_done:
         pop {r4-r8, pc}
 
+@ ----------------------------------------------------------------------------
+@  play_move: r0 = legal move: animate it, make it, add it to the history
+@  The board is redrawn first without marks and with the piece lifted
+@  (U_HIDE), then the piece slides, then the move is made on the board.
+@  The caller redraws the new position.
+@    r4 move    r6 from 0..63    r7 to 0..63
+@ ----------------------------------------------------------------------------
 play_move:                      @ r0 = move: slide, make, record
         push {r4-r7, lr}
         mov r4, r0
@@ -3183,7 +3715,7 @@ play_move:                      @ r0 = move: slide, make, record
         str r6, [r11, #U_HIDE]
         bl draw_board
         bl refresh
-        and r0, r4, #0x7F
+        and r0, r4, #0x7F       @ The piece that moves
         ldrb r0, [r11, r0]
         mov r1, r6
         mov r2, r7
@@ -3196,10 +3728,11 @@ play_move:                      @ r0 = move: slide, make, record
         strh r4, [r1, r0, lsl #1]
         adds r0, #1
         str r0, [r11, #U_NHIST]
-        str r4, [r11, #U_LAST]
+        str r4, [r11, #U_LAST]  @ For the corner marks
         bl clear_marks
         pop {r4-r7, pc}
 
+@ clear_marks: no suggestions, no picked piece, no targets
 clear_marks:
         movs r0, #0
         str r0, [r11, #U_HINTN]
@@ -3209,11 +3742,14 @@ clear_marks:
         str r0, [r11, #U_SEL]
         bx lr
 
+@ take_back: undo one move, and a second one if it is then the machine's
+@ turn (so you get back to your own move). In two-player mode my_turn is
+@ always true, so exactly one move is taken back.
 take_back:                      @ Undo your last move (and my reply)
         push {r4, lr}
         bl undo_one
         cmp r0, #0
-        beq tb_done
+        beq tb_done             @ Nothing left to undo
         bl my_turn
         cmp r0, #0
         bne tb_done
@@ -3221,6 +3757,13 @@ take_back:                      @ Undo your last move (and my reply)
 tb_done:
         pop {r4, pc}
 
+@ ----------------------------------------------------------------------------
+@  undo_one: take back the last move of the history -> r0 = 0 if there
+@  was none. Replays the game up to just before it, then slides the
+@  piece back from its target to where it came from (the board already
+@  shows it there, so the from square is hidden during the slide).
+@    r4 new history length    r5 move    r6 from    r7 to
+@ ----------------------------------------------------------------------------
 undo_one:                       @ -> r0 = 0 if nothing to undo
         push {r4-r7, lr}
         ldr r4, [r11, #U_NHIST]
@@ -3238,7 +3781,7 @@ undo_one:                       @ -> r0 = 0 if nothing to undo
         lsr r0, r5, #7
         bl from88
         mov r7, r0
-        and r0, r5, #0x7F
+        and r0, r5, #0x7F       @ The piece, now back on its from square
         ldrb r0, [r11, r0]
         mov r1, r7
         mov r2, r6
@@ -3263,10 +3806,18 @@ uo_none:
 @ ----------------------------------------------------------------------------
 @  Thinking: iterative deepening up to the level -> r0 = move
 @ ----------------------------------------------------------------------------
+@  Searches 1 ply deep, then 2, ... up to the level. Each pass is quick
+@  compared with the next, and puts the best move of the previous pass
+@  first (BEST), which makes the next pass faster. The answer is the
+@  best move of the last pass that finished (U_BDONE): a pass stopped
+@  by EXIT or the 30 s limit (poll) is thrown away. No new pass starts
+@  after 8 seconds, since it would probably not finish in time.
+@    r4 level    r5 depth of this pass
+@ ----------------------------------------------------------------------------
 think:
         push {r4-r6, lr}
         bl now_ms
-        str r0, [r11, #U_T0]
+        str r0, [r11, #U_T0]    @ Start time for poll and the 8 s rule
         movs r0, #0
         str r0, [r11, #ABORT]
         str r0, [r11, #BEST]
@@ -3277,15 +3828,15 @@ think:
         ldr r4, [r11, #U_LEVEL]
         movs r5, #1
 th_loop:
-        mov r0, r5
+        mov r0, r5              @ search(depth, -INF, INF, ply 0)
         ldr r1, =-INF
         ldr r2, =INF
         movs r3, #0
         bl search
         ldr r0, [r11, #ABORT]
         cmp r0, #0
-        bne th_done
-        ldr r0, [r11, #BEST]
+        bne th_done             @ Stopped: keep the previous answer
+        ldr r0, [r11, #BEST]    @ This pass finished: its move counts
         str r0, [r11, #U_BDONE]
         bl now_ms               @ Don't start a new pass after 8 s
         ldr r1, [r11, #U_T0]
@@ -3297,15 +3848,23 @@ th_loop:
         cmp r5, r4
         ble th_loop
 th_done:
-        bl flush_keys
+        bl flush_keys           @ Keys pressed while thinking are dropped
         ldr r0, [r11, #U_BDONE]
-        cmp r0, #0
-        it eq
+        cmp r0, #0              @ Even the first pass was stopped: take
+        it eq                   @ whatever it had found
         ldreq r0, [r11, #BEST]
         pop {r4-r6, pc}
 
 @ Suggestions: the three best moves, searched 3 plies deep. Each move is
 @ searched with the third best score so far as its lower bound
+@ Each legal move is played and its reply searched 2 plies deep (3 in
+@ all). Once three moves are listed, a move only needs searching well
+@ enough to tell whether it beats the third one, so the search window
+@ is (-INF, -third score) for the reply, which cuts most of the work.
+@ The list U_HINTM / U_HINTS is kept sorted, best first, by add_hint.
+@    r4 scan pointer    r5 end of the list    r6 move    r7 undo
+@    r8 score of the move    r10 score to beat
+@ ----------------------------------------------------------------------------
 suggest:
         push {r4-r8, r10, lr}
         bl now_ms
@@ -3314,8 +3873,8 @@ suggest:
         str r0, [r11, #ABORT]
         str r0, [r11, #U_HINTN]
         str r0, [r11, #NODES]
-        add r4, r11, #MOVES
-        mov r0, r4
+        add r4, r11, #MOVES     @ The root move list at the bottom of
+        mov r0, r4              @ MOVES, the search uses what follows
         movs r1, #0
         bl gen
         mov r5, r0
@@ -3330,14 +3889,14 @@ sg_loop:
         mov r7, r0
         bl illegal_check
         cmp r0, #0
-        bne sg_un
+        bne sg_un               @ Illegal: skip it
         ldr r10, =-INF          @ r10 = score to beat
         ldr r0, [r11, #U_HINTN]
         cmp r0, #3
-        blt sg_search
-        ldr r10, [r11, #U_HINTS + 8]
+        blt sg_search           @ Fewer than three: anything goes in
+        ldr r10, [r11, #U_HINTS + 8] @ else beat the third
 sg_search:
-        movs r0, #2
+        movs r0, #2             @ The reply, 2 plies deep, ply 1
         ldr r1, =-INF
         rsbs r2, r10, #0
         movs r3, #1
@@ -3348,9 +3907,9 @@ sg_search:
         bl unmake
         ldr r0, [r11, #ABORT]
         cmp r0, #0
-        bne sg_done
+        bne sg_done             @ EXIT or too long: show what we have
         cmp r8, r10
-        ble sg_loop
+        ble sg_loop             @ Not good enough for the list
         mov r0, r6              @ Insert in the sorted list
         mov r1, r8
         bl add_hint
@@ -3366,23 +3925,30 @@ sg_done:
         bl flush_keys
         pop {r4-r8, r10, pc}
 
+@ ----------------------------------------------------------------------------
+@  add_hint: r0 = move, r1 = score: insert into the list of the three
+@  best suggestions, kept sorted best first. With three already listed,
+@  the last one falls off. Insertion sort: start at the last slot and
+@  move worse entries down until the right place is found.
+@    r4 slot    r5 entry being moved
+@ ----------------------------------------------------------------------------
 add_hint:                       @ r0 = move, r1 = score
         push {r4-r6, lr}
         ldr r4, [r11, #U_HINTN]
         cmp r4, #3
         it lt
-        addlt r4, #1
+        addlt r4, #1            @ One more entry, up to three
         str r4, [r11, #U_HINTN]
         subs r4, #1             @ r4 = slot, moving up while better
 ah_loop:
         cmp r4, #0
-        beq ah_put
+        beq ah_put              @ Top of the list
         add r2, r11, #U_HINTS
         subs r3, r4, #1
-        ldr r5, [r2, r3, lsl #2]
+        ldr r5, [r2, r3, lsl #2] @ Score of the entry above
         cmp r1, r5
-        ble ah_put
-        str r5, [r2, r4, lsl #2]
+        ble ah_put              @ Not better: our place is here
+        str r5, [r2, r4, lsl #2] @ Better: move that entry down
         add r2, r11, #U_HINTM
         ldr r5, [r2, r3, lsl #2]
         str r5, [r2, r4, lsl #2]
@@ -3399,6 +3965,9 @@ ah_put:
 @ ============================================================================
 @  Texts and tables
 @ ============================================================================
+@  Zero-terminated texts (.asciz). Labels are offsets: add U_BASE, or
+@  use text_at / put_str, which do it.
+@ Title screen
 STR_CHESS:      .asciz "Chess"
 STR_BY:         .asciz "by Gery Vessere & Claude Code"
 STR_PLAYAS:     .asciz "Play as"
@@ -3410,15 +3979,18 @@ STR_PLUSMINUS:  .asciz "+ / -"
 STR_START:      .asciz "ENTER   start a game"
 STR_QUIT:       .asciz "EXIT    quit"
 STR_HELP:       .asciz "In game: F1 hints  F2 undo  F3 flip"
+@ Panel, second line
 STR_YOU:        .asciz "You: "
 STR_WHITE:      .asciz "White"
 STR_BLACK:      .asciz "Black"
 STR_LV:         .asciz "  Level "
 STR_TWO:        .asciz "Two players"
+@ Status line: messages
 STR_THINK:      .asciz "Thinking..."
 STR_EXIT:       .asciz "EXIT again to leave"
 STR_ILLEGAL:    .asciz "Not a legal move"
 STR_LOOKING:    .asciz "Looking for moves..."
+@ Status line: game status
 STR_WIN:        .asciz "Checkmate, you win!"
 STR_LOSE:       .asciz "Checkmate, I win"
 STR_WWINS:      .asciz "Mate, White wins!"
@@ -3433,13 +4005,18 @@ STR_YOURMOVE:   .asciz "Your move"
 STR_WMOVE:      .asciz "White to move"
 STR_BMOVE:      .asciz "Black to move"
 STR_EMPTY:      .asciz ""
+@ Panel: suggestions and keys
 STR_HINTS:      .asciz "Suggestions"
 STR_KEYS1:      .asciz "F1 hint  F2 undo"
 STR_KEYS2:      .asciz "F3 flip  EXIT menu"
+@ Move notation
 STR_OO:         .asciz "O-O"
 STR_OOO:        .asciz "O-O-O"
+@ Start position, in the format parse reads (see engine.s)
 STR_STARTPOS:   .asciz "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNRwKQkq-"
+@ Piece letters by type: none (space) for pawns, N B R Q K
 PLETTERS:       .byte 32, 80, 78, 66, 82, 81, 75, 32
+@ The decorative rank on the title screen: R N B Q K B N R (white)
 TRANK:          .byte 4, 2, 3, 5, 6, 3, 2, 4
         .align 2
 
@@ -3452,35 +4029,69 @@ TRANK:          .byte 4, 2, 3, 5, 6, 3, 2, 4
 @  Older saves (the start position, then four characters like e2e4 per
 @  move) are read too.
 @  ChessLog gets one entry per game: who played and the result, then the
-@  moves, like "1. e2-e4 e7-e5 2. Ng1-f3 Nb8-c6".
+@  moves, like 1. e2-e4 e7-e5 2. Ng1-f3 Nb8-c6
 @  Reading a variable only creates temporaries, so it is done at the start.
 @  Storing one moves this code, so quit does it last, as a jump to Evaluate.
 @  Texts are built in SAVEBUF in parts of up to CWMAX bytes, pushed on the
 @  RPL stack and joined with +, which also only creates temporaries.
+@
+@  Example: a game where White played e2-e4 and Black e7-e5, level 2,
+@  board not turned, you as White, is saved as
+@      CHESS2w20dT<L
+@  because e2 is square 52, written as character '0' + 52 = d, e4 is 36
+@  (T), e7 is 12 (<) and e5 is 28 (L).
+@  Each square is one character from '0' (a8) to 'o' (h1), so a whole
+@  600-ply game takes about 1.2 KB.
+@
+@  Talking to DB48x: the rpl pseudo-instruction calls a service of the
+@  native API table (r9). The ones used here:
+@    Depth            -> r0 = number of objects on the RPL stack
+@    Evaluate         r0 = RPL source text, r1 = its length: run it,
+@                     -> r0 = 0 if it worked
+@    PushText         r0 = bytes, r1 = length: push a text object
+@    PopText          r0 = buffer, r1 = address of its size (updated with
+@                     the length read): pop a text object into the buffer
+@  All of them may create objects in RPL memory, which is fine (see the
+@  notes in head.s): only STO and PURGE are kept for the very end.
+@ ============================================================================
 
+@ ----------------------------------------------------------------------------
+@  load_game: read ChessGame, if there is one, and replay its moves
+@  Evaluates IFERR 'ChessGame' RCL THEN DROP END: if the variable exists
+@  its text ends up on the stack, if not the stack is left as it was
+@  (that is how we tell, by comparing the depth). The text is popped
+@  into the history area, 8 bytes before HIST: each move read (2 or 4
+@  characters) is written as a 2-byte halfword at HIST + 2 * n, which is
+@  always behind the characters still to be read, so text and history
+@  can share the space.
+@  Every move is checked with find_legal: a damaged text just stops the
+@  replay at the first bad move. Sets U_SAVED if a game is in progress.
+@    r4 depth before    r5 text length    r6 text    r7 read position
+@    r8 from square while reading a move
+@ ----------------------------------------------------------------------------
 load_game:                      @ Load ChessGame if there is one
         push {r4-r8, lr}
         movs r0, #0
         str r0, [r11, #U_SAVED]
         rpl Depth
-        mov r4, r0
+        mov r4, r0              @ r4 = stack depth before
         ldr r0, =SRC_LOAD
         ldr r1, [r11, #U_BASE]
         add r0, r1
         movs r1, #SRC_LOAD_END - SRC_LOAD
         rpl Evaluate
         cmp r0, #0
-        bne lg_done
+        bne lg_done             @ Some error: no game
         rpl Depth               @ Nothing new on the stack: no game
         cmp r0, r4
         ble lg_done
-        movw r0, #WORK - HIST + 8
+        movw r0, #WORK - HIST + 8 @ Room from HIST - 8 to the end of WORK
         str r0, [r11, #U_TLEN]  @ Read into the history area: each move
         add r0, r11, #HIST - 8  @ is stored behind the place it is read
         add r1, r11, #U_TLEN
         rpl PopText
         cmp r0, #0
-        bne lg_done
+        bne lg_done             @ Not a text, or too long
         ldr r5, [r11, #U_TLEN]  @ r5 = length
         movw r0, #WORK - HIST + 8
         cmp r5, r0
@@ -3491,45 +4102,49 @@ load_game:                      @ Load ChessGame if there is one
         add r1, r0
         movs r2, #0
 lg_hdr:
-        ldrb r0, [r6, r2]
+        ldrb r0, [r6, r2]       @ Compare the first 6 characters
         ldrb r3, [r1, r2]
         cmp r0, r3
-        bne lg_v1
+        bne lg_v1               @ Different: maybe the older format
         adds r2, #1
         cmp r2, #6
         blt lg_hdr
 
         cmp r5, #9              @ CHESS2 + side, level, flip
         blt lg_done
-        ldrb r0, [r6, #6]
+        ldrb r0, [r6, #6]       @ Side, and a fresh start position
         bl side_of_char
-        ldrb r0, [r6, #7]
+        ldrb r0, [r6, #7]       @ Level and flip
         ldrb r1, [r6, #8]
         bl level_flip
         movs r7, #9             @ Moves: two characters each
 lg_move2:
-        adds r0, r7, #2
+        adds r0, r7, #2         @ A whole move left in the text?
         cmp r0, r5
         bgt lg_end
-        ldrb r0, [r6, r7]
+        ldrb r0, [r6, r7]       @ From: character - '0' = square 0..63
         subs r0, #48
         cmp r0, #63
-        bhi lg_end
+        bhi lg_end              @ (unsigned: also below '0')
         bl to88
         mov r8, r0
-        adds r0, r7, #1
+        adds r0, r7, #1         @ To
         ldrb r0, [r6, r0]
         subs r0, #48
         cmp r0, #63
         bhi lg_end
         bl to88
-        orr r0, r8, r0, lsl #7
-        bl load_move
+        orr r0, r8, r0, lsl #7  @ Move = from | to << 7
+        bl load_move            @ Play it if legal
         cmp r0, #0
         beq lg_end
         adds r7, #2
         b lg_move2
 
+@ The older format (version 1): the 70-character position text, side,
+@ level, flip, 4 digits of plies dropped, then moves like e2e4. Only
+@ saves that start at the start position with nothing dropped can be
+@ replayed (the new history has no other starting point).
 lg_v1:                          @ Older save: it must start from the
         cmp r5, #77             @ start position, with no moves dropped
         blt lg_done
@@ -3538,7 +4153,7 @@ lg_v1:                          @ Older save: it must start from the
         add r1, r0
         movs r2, #0
 lg_v1pos:
-        ldrb r0, [r6, r2]
+        ldrb r0, [r6, r2]       @ The position must be the start one
         ldrb r3, [r1, r2]
         cmp r0, r3
         bne lg_done
@@ -3546,7 +4161,7 @@ lg_v1pos:
         cmp r2, #70
         blt lg_v1pos
 lg_v1off:
-        ldrb r0, [r6, r2]
+        ldrb r0, [r6, r2]       @ Characters 73..76 must be 0000
         cmp r2, #73
         blt lg_v1next
         cmp r0, #48             @ 0000 plies dropped
@@ -3555,9 +4170,9 @@ lg_v1next:
         adds r2, #1
         cmp r2, #77
         blt lg_v1off
-        ldrb r0, [r6, #70]
+        ldrb r0, [r6, #70]      @ Side
         bl side_of_char
-        ldrb r0, [r6, #71]
+        ldrb r0, [r6, #71]      @ Level and flip
         ldrb r1, [r6, #72]
         bl level_flip
         movs r7, #77            @ Moves: four characters each
@@ -3565,12 +4180,12 @@ lg_move1:
         adds r0, r7, #4
         cmp r0, r5
         bgt lg_end
-        add r0, r6, r7
+        add r0, r6, r7          @ From, like e2
         bl parse_sq
         mov r8, r0
         cmp r8, #0
         blt lg_end
-        add r0, r6, r7
+        add r0, r6, r7          @ To, like e4
         adds r0, #2
         bl parse_sq
         cmp r0, #0
@@ -3582,14 +4197,16 @@ lg_move1:
         adds r7, #4
         b lg_move1
 lg_end:
-        bl game_status
-        bl unfinished
+        bl game_status          @ Status of the position reached,
+        bl unfinished           @ and is the game still going?
 lg_done:
         pop {r4-r8, pc}
 
+@ side_of_char: r0 = w, b or 2 (two players): set the side, then a fresh
+@ game from the start position for the moves to be replayed on
 side_of_char:                   @ r0 = w, b or 2: set the side and start
         push {r4, lr}           @ a game from the start position
-        movs r1, #0
+        movs r1, #0             @ w (or anything else): White
         cmp r0, #98             @ b
         it eq
         moveq r1, #8
@@ -3602,6 +4219,8 @@ side_of_char:                   @ r0 = w, b or 2: set the side and start
         bl reset_state
         pop {r4, pc}
 
+@ level_flip: r0 = level digit, r1 = flip digit (characters): set them,
+@ ignoring a level outside 1..5
 level_flip:                     @ r0 = level digit, r1 = flip digit
         subs r0, #48
         cmp r0, #1
@@ -3615,6 +4234,8 @@ lf_flip:
         str r1, [r11, #U_FLIP]
         bx lr
 
+@ load_move: r0 = move: if it is legal here and the history has room,
+@ play it and add it to the history -> r0 = 1, else r0 = 0
 load_move:                      @ r0 = move: play it if it is legal and
         push {r4, lr}           @ the history has room -> r0 = 0 if not
         ldr r1, [r11, #U_NHIST]
@@ -3638,9 +4259,11 @@ lm_no:
         movs r0, #0
         pop {r4, pc}
 
+@ parse_sq: r0 = address of two characters like e2 -> r0 = 0x88 square,
+@ or -1 if they are not a square
 parse_sq:                       @ r0 = text like e2 -> r0 = 0x88 square,
         ldrb r1, [r0]           @ -1 if it is not a square
-        subs r1, #97
+        subs r1, #97            @ File a..h -> 0..7
         cmp r1, #7
         bhi ps_bad
         ldrb r2, [r0, #1]
@@ -3653,6 +4276,13 @@ ps_bad:
         mvn r0, #0
         bx lr
 
+@ ----------------------------------------------------------------------------
+@  find_legal: r0 = move -> r0 = the move if it is legal in the current
+@  position, 0 if not. Looks for it among the generated moves, then
+@  checks that it does not leave the king in check.
+@    r4 scan pointer    r5 end of the list    r6 result    r7 undo
+@    r8 the move looked for
+@ ----------------------------------------------------------------------------
 find_legal:                     @ r0 = move -> r0 = move if legal, else 0
         push {r4-r8, lr}
         mov r8, r0
@@ -3661,7 +4291,7 @@ find_legal:                     @ r0 = move -> r0 = move if legal, else 0
         movs r1, #0
         bl gen
         mov r5, r0
-        movs r6, #0
+        movs r6, #0             @ Not found yet
 fl_loop:
         cmp r4, r5
         bhs fl_done
@@ -3669,7 +4299,7 @@ fl_loop:
         adds r4, #2
         cmp r0, r8
         bne fl_loop
-        bl make
+        bl make                 @ Found: try it
         mov r7, r0
         bl illegal_check
         mov r6, r0
@@ -3678,17 +4308,19 @@ fl_loop:
         bl unmake
         cmp r6, #0
         ite eq
-        moveq r6, r8
+        moveq r6, r8            @ King safe: legal
         movne r6, #0
 fl_done:
         mov r0, r6
         pop {r4-r8, pc}
 
+@ unfinished: U_SAVED = 1 if a game is in progress (at least one move
+@ played and not over), 0 otherwise
 unfinished:                     @ U_SAVED = 1 if a game is in progress
         movs r2, #0
         ldr r0, [r11, #U_STATUS]
         cmp r0, #2
-        bge uf_set
+        bge uf_set              @ Over (mate, stalemate, too long)
         ldr r0, [r11, #U_NHIST]
         cmp r0, #0
         it ne
@@ -3701,12 +4333,23 @@ uf_set:
 @ ----------------------------------------------------------------------------
 @  Building a text on the RPL stack
 @ ----------------------------------------------------------------------------
+@  A text can be longer than any buffer we have (a long game log), so
+@  it is built in pieces: characters go into SAVEBUF, and every CWMAX
+@  bytes the piece is pushed with PushText. From the second piece on,
+@  the new piece is joined to the previous one with + (Evaluate), so at
+@  any time there is just one partial text on the stack. cw_end pushes
+@  the last piece and leaves the whole text on the stack.
+@  U_CWPOS = bytes in SAVEBUF, U_CWN = pieces pushed so far.
+@  Only used when no search is running (SAVEBUF shares MOVES).
+
+@ cw_begin: start a new text
 cw_begin:
         movs r0, #0
         str r0, [r11, #U_CWPOS]
         str r0, [r11, #U_CWN]
         bx lr
 
+@ cw_char: r0 = character to add (pushes the piece when full)
 cw_char:                        @ r0 = character to add
         push {r4, lr}
         ldr r1, [r11, #U_CWPOS]
@@ -3720,6 +4363,7 @@ cw_char:                        @ r0 = character to add
 cwc_done:
         pop {r4, pc}
 
+@ cw_text: r0 = address of a zero-terminated text to add
 cw_text:                        @ r0 = address of a text ending with 0
         push {r4, lr}
         mov r4, r0
@@ -3732,31 +4376,35 @@ cwt_loop:
 cwt_done:
         pop {r4, pc}
 
+@ cw_label: like cw_text, for a text in the program (label offset)
 cw_label:                       @ r0 = label of a text ending with 0
         ldr r1, [r11, #U_BASE]
         add r0, r1
         b cw_text
 
+@ cw_flush: push the piece in SAVEBUF (if any) and join it on
 cw_flush:                       @ Push what is in SAVEBUF, and join it to
         push {r4, lr}           @ the part pushed before
-        ldr r1, [r11, #U_CWPOS]
+        ldr r1, [r11, #U_CWPOS] @ r1 = length
         cmp r1, #0
-        beq cwf_done
+        beq cwf_done            @ Nothing to push
         add r0, r11, #SAVEBUF
         rpl PushText
         ldr r0, [r11, #U_CWN]
         cmp r0, #0
-        beq cwf_first
+        beq cwf_first           @ First piece: nothing to join to
         bl eval_plus
 cwf_first:
         ldr r0, [r11, #U_CWN]
         adds r0, #1
         str r0, [r11, #U_CWN]
-        movs r0, #0
+        movs r0, #0             @ SAVEBUF is empty again
         str r0, [r11, #U_CWPOS]
 cwf_done:
         pop {r4, pc}
 
+@ cw_end: finish the text: it is then on the RPL stack (an empty text
+@ if nothing was written) -> r0 = 0
 cw_end:                         @ The text is now on the RPL stack
         push {r4, lr}
         bl cw_flush
@@ -3770,12 +4418,13 @@ cwe_done:
         movs r0, #0
         pop {r4, pc}
 
+@ eval_plus: evaluate + : joins the two texts on top of the RPL stack
 eval_plus:                      @ Join the two texts on the stack
         push {r4, lr}
         ldr r0, =SRC_PLUS
         ldr r1, [r11, #U_BASE]
         add r0, r1
-        movs r1, #1
+        movs r1, #1             @ One character
         rpl Evaluate
         pop {r4, pc}
         .ltorg
@@ -3783,12 +4432,16 @@ eval_plus:                      @ Join the two texts on the stack
 @ ----------------------------------------------------------------------------
 @  ChessGame and ChessLog texts
 @ ----------------------------------------------------------------------------
+
+@ build_save: push the ChessGame text for the current game -> r0 = 0
+@ (format at the top of this file). main_quit then stores it.
+@    r4 plies    r5 ply    r6 move
 build_save:                     @ Push the ChessGame text -> r0 = 0
         push {r4-r6, lr}
         bl cw_begin
-        ldr r0, =STR_SAVEHDR
+        ldr r0, =STR_SAVEHDR    @ CHESS2
         bl cw_label
-        ldr r1, [r11, #U_HUMAN]
+        ldr r1, [r11, #U_HUMAN] @ Side: w, b or 2
         movs r0, #119           @ w
         cmp r1, #8
         it eq
@@ -3797,10 +4450,10 @@ build_save:                     @ Push the ChessGame text -> r0 = 0
         it eq
         moveq r0, #50           @ 2
         bl cw_char
-        ldr r0, [r11, #U_LEVEL]
+        ldr r0, [r11, #U_LEVEL] @ Level digit
         adds r0, #48
         bl cw_char
-        ldr r0, [r11, #U_FLIP]
+        ldr r0, [r11, #U_FLIP]  @ Flip digit
         adds r0, #48
         bl cw_char
         ldr r4, [r11, #U_NHIST]
@@ -3810,11 +4463,11 @@ bs_mv:
         bge bs_done
         add r0, r11, #HIST
         ldrh r6, [r0, r5, lsl #1]
-        and r0, r6, #0x7F
+        and r0, r6, #0x7F       @ From: '0' + square 0..63
         bl from88
         adds r0, #48
         bl cw_char
-        lsr r0, r6, #7
+        lsr r0, r6, #7          @ To
         bl from88
         adds r0, #48
         bl cw_char
@@ -3824,6 +4477,20 @@ bs_done:
         bl cw_end
         pop {r4-r6, pc}
 
+@ ----------------------------------------------------------------------------
+@  log_game: add the current game to the ChessLog text waiting on the
+@  RPL stack (nothing for a game without moves). The first game logged
+@  in this run starts the text, later ones are joined to it with +, and
+@  U_LOGN says that a text is waiting. At quit, main_quit adds it to the
+@  ChessLog variable (or creates it).
+@  An entry looks like:
+@    White: You  Black: Chess level 2  Result: 1-0
+@    1. e2-e4 e7-e5 2. Ng1-f3 Nb8-c6 ... (6 full moves per line)
+@    (blank line)
+@  The moves are written by replaying the game from the start with
+@  entry_step, which gives the piece, capture and check of each move.
+@    r4 side, then plies    r5 ply
+@ ----------------------------------------------------------------------------
 log_game:                       @ Add the game to the ChessLog text that
         push {r4-r8, lr}        @ waits on the RPL stack
         ldr r0, [r11, #U_NHIST]
@@ -3841,14 +4508,14 @@ lgm_vs:
         bl cw_label
         cmp r4, #0
         bne lgm_wchess
-        ldr r0, =STR_LOGYOU
+        ldr r0, =STR_LOGYOU     @ You played White
         bl cw_label
         ldr r0, =STR_LOGB
         bl cw_label
         bl log_chess
         b lgm_result
 lgm_wchess:
-        bl log_chess
+        bl log_chess            @ You played Black
         ldr r0, =STR_LOGB
         bl cw_label
         ldr r0, =STR_LOGYOU
@@ -3860,7 +4527,7 @@ lgm_result:
         ldr r0, =STR_UNFIN      @ Left unfinished
         cmp r1, #2
         blt lgm_res
-        ldr r0, =STR_DRAWN
+        ldr r0, =STR_DRAWN      @ 3 stalemate, 4 too long: a draw
         bne lgm_res
         ldrb r2, [r11, #SIDE]   @ Mate: the side to move lost
         ldr r0, =STR_WWON
@@ -3869,7 +4536,7 @@ lgm_result:
         ldreq r0, =STR_BWON
 lgm_res:
         bl cw_label
-        movs r0, #10
+        movs r0, #10            @ New line
         bl cw_char
 
         movs r0, #0             @ The moves, replayed from the start
@@ -3880,16 +4547,16 @@ lgm_mv:
         cmp r5, r4
         bge lgm_end
         tst r5, #1
-        bne lgm_black
+        bne lgm_black           @ Black's move: no number before it
         cmp r5, #0              @ A new line every 6 full moves
-        beq lgm_num
+        beq lgm_num             @ (nothing before the very first)
         movs r0, #12
-        udiv r1, r5, r0
+        udiv r1, r5, r0         @ r1 = ply mod 12
         mls r1, r1, r0, r5
-        movs r0, #32
+        movs r0, #32            @ space,
         cmp r1, #0
         it eq
-        moveq r0, #10
+        moveq r0, #10           @ or new line every 12 plies
         bl cw_char
 lgm_num:
         add r0, r11, #U_BUF     @ 12.
@@ -3903,7 +4570,7 @@ lgm_num:
         add r0, r11, #U_BUF
         bl cw_text
 lgm_black:
-        movs r0, #32
+        movs r0, #32            @ space, then the move
         bl cw_char
         mov r0, r5
         bl entry_step
@@ -3915,8 +4582,8 @@ lgm_black:
         adds r5, #1
         b lgm_mv
 lgm_end:
-        movs r0, #10
-        bl cw_char
+        movs r0, #10            @ End the last line, and a blank line
+        bl cw_char              @ between games
         movs r0, #10
         bl cw_char
         bl cw_end
@@ -3930,7 +4597,8 @@ lgm_first:
 lgm_done:
         pop {r4-r8, pc}
 
-log_chess:                      @ "Chess level 2"
+@ log_chess: add Chess level N (the machine's name in the log)
+log_chess:                      @ Chess level 2
         push {r4, lr}
         ldr r0, =STR_LOGCHESS
         bl cw_label
@@ -3940,20 +4608,33 @@ log_chess:                      @ "Chess level 2"
         pop {r4, pc}
         .ltorg
 
+@ RPL commands run by Evaluate. Each has an _END label so that the
+@ length is END - start (they are not zero-terminated).
+@ SRC_LOAD: recall ChessGame, or nothing if it does not exist
 SRC_LOAD:       .ascii "IFERR 'ChessGame' RCL THEN DROP END"
 SRC_LOAD_END:
+@ SRC_SAVE: store the text on the stack in ChessGame
 SRC_SAVE:       .ascii "'ChessGame' STO"
 SRC_SAVE_END:
+@ SRC_SAVELOG: the stack holds the log text (level 2) and the game text
+@ (level 1). Store the game, then add the log to ChessLog: if ChessLog
+@ exists, recall it, swap and join (old text first), otherwise the
+@ IFERR drops the error and the new text is stored on its own.
 SRC_SAVELOG:    .ascii "'ChessGame' STO IFERR 'ChessLog' RCL SWAP + THEN DROP END 'ChessLog' STO"
 SRC_SAVELOG_END:
+@ SRC_PURGE: no unfinished game: remove ChessGame (if there is one)
 SRC_PURGE:      .ascii "IFERR 'ChessGame' PURGE THEN DROP END"
 SRC_PURGE_END:
+@ SRC_PURGELOG: the same, and add the log text on the stack to ChessLog
 SRC_PURGELOG:   .ascii "IFERR 'ChessGame' PURGE THEN DROP END IFERR 'ChessLog' RCL SWAP + THEN DROP END 'ChessLog' STO"
 SRC_PURGELOG_END:
 SRC_PLUS:       .ascii "+"
+@ Header of the ChessGame text
 STR_SAVEHDR:    .asciz "CHESS2"
+@ Title screen lines when a game is waiting
 STR_CONTINUE:   .asciz "ENTER   continue your game"
 STR_NEWGAME:    .asciz "F1      start a new game"
+@ Pieces of the ChessLog header line
 STR_LOG2P:      .asciz "White and Black: two players"
 STR_LOGW:       .asciz "White: "
 STR_LOGB:       .asciz "  Black: "
@@ -3966,9 +4647,20 @@ STR_DRAWN:      .asciz "1/2-1/2"
 STR_UNFIN:      .asciz "* (unfinished)"
         .align 2
 
+@ ============================================================================
+@  Pictures and font. This file is made by tools/gendata.py: edit that
+@  script (and tools/sprites.py for the pieces), not this file.
+@ ============================================================================
+@  All bitmaps use the same convention: a row of pixels is a number, bit 0
+@  is the leftmost pixel, a set bit is a pixel to draw. The drawing code
+@  (draw_mask, draw_char in ui.s) chooses the colour.
         .align 2
 @ Font: X11 misc-fixed 7x14 bold (public domain). 14 bytes per character,
 @ from space to tilde, bit 0 is the leftmost pixel
+@ Character c starts at FONT + 14 * (c - 32). Each byte is one row, top
+@ row first, using its low 7 bits (FW = 7, FMASK = 0x7F). The bytes are
+@ packed four to a word, lowest byte first, which is how the processor
+@ reads them back with ldrb.
 FONT:
         .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0C0C0C0C, 0x000C0C0C, 0x00000C0C, 0x36363600
         .word 0x00000036, 0x00000000, 0x00000000, 0x3F1E1E1E, 0x1E3F1E1E, 0x00001E1E, 0x1E0C0000, 0x1C0E2D2D
@@ -4014,6 +4706,9 @@ FONT:
         .word 0x0E181818, 0x3D2F2200, 0x00000011, 0x00000000, 0x00000000
         .align 2
 @ Pieces P N B R Q K: 24 rows of 24 pixels, bit 0 leftmost
+@ One word per row, 24 rows per piece, so piece type t (1 pawn .. 6 king)
+@ starts at SPRITES + 96 * (t - 1). These are the solid shapes: draw_piece
+@ paints them white for White and black for Black.
 SPRITES:
         .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00003C00, 0x00007E00, 0x0000FF00, 0x0000FF00
         .word 0x0000FF00, 0x00007E00, 0x00003C00, 0x0000FF00, 0x0000FF00, 0x00003C00, 0x00007E00, 0x00007E00
@@ -4034,6 +4729,11 @@ SPRITES:
         .word 0x001FDBF8, 0x001FE7F8, 0x001FFFF8, 0x001FFFF8, 0x000FFFF0, 0x0007FFE0, 0x0003FFC0, 0x0001FF80
         .word 0x0001FF80, 0x0003FFC0, 0x0007FFE0, 0x0007FFE0, 0x000FFFF0, 0x000FFFF0, 0x00000000, 0x00000000
 @ Outlines: the pieces grown by one pixel, 26 rows from (-1, -1)
+@ draw_piece first paints this halo in the opposite colour, one pixel up
+@ and left of the piece, then the piece on top: so a white piece gets a
+@ black border and stays visible on the light squares, and a black piece
+@ a white border on the grey squares. 26 words per piece: HALOS +
+@ 104 * (t - 1).
 HALOS:
         .word 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0000FC00, 0x0001FE00, 0x0003FF00, 0x0003FF00
         .word 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0003FF00, 0x0001FE00
@@ -4056,6 +4756,8 @@ HALOS:
         .word 0x003FFFF0, 0x001FFFE0, 0x000FFFC0, 0x000FFFC0, 0x001FFFE0, 0x001FFFE0, 0x003FFFF0, 0x003FFFF0
         .word 0x003FFFF0, 0x003FFFF0, 0x00000000, 0x00000000
 @ Title lettering, 153 x 37 pixels, 5 words per row
+@ The word Chess on the title screen, drawn by draw_mask_wide: each row
+@ is TITLE_WPR words side by side, 32 pixels per word, left to right.
         .equ TITLE_W, 153
         .equ TITLE_H, 37
         .equ TITLE_WPR, 5

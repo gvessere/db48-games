@@ -5,7 +5,8 @@ by Gery Vessere & Claude Code
 A complete chess game in native ARM Thumb-2 code for the DB48x firmware on
 SwissMicros calculators, assembled on the calculator itself with `ASM`:
 engine, board graphics, sliding pieces, undo, move suggestions, two-player
-mode, saved games and a record of every game.
+mode, saved games and a record of every game. It can also be
+cross-compiled on a PC into a state file the calculator loads directly.
 
 ![Title screen and games](screenshots.png)
 
@@ -15,26 +16,34 @@ mode, saved games and a record of every game.
   code from RPL memory (`firmware/db48x-arm-assembler-v3.patch` in the
   DB48x project). Older builds copy the code into the small C heap and stop
   with "Out of memory".
-- DM32 or DM42n (DMCP base `0x08000301`). For an original DM42, change
-  `DMCP` to `0x08000201` and `SDB` to `0x10002000` in `src/head.s` and
-  rebuild.
+- DM32 or DM42n (DMCP base `0x08000301`). For an original DM42 use
+  `Chess-DM42.48s`, or `tools/cross.py --model dm42 --source` for the
+  other formats.
 
 ## Install
 
-Copy one of these files to the calculator, then:
+The quickest way: copy `Chess.48s` (or `Chess-DM42.48s` for an original
+DM42) to the calculator's `STATE` folder, and load it with **Merge state**
+from the setup menu. Merging adds the `Chess` variable and keeps everything
+else. No `ASM` step, and nothing to purge afterwards.
+
+Or assemble on the calculator: copy one of the text files, then
 
 ```
 "Chess.txt" RCL ASM 'Chess' STO
 ```
 
+and purge the text file afterwards to free its memory.
+
 | File | Size | What it is |
 |---|---|---|
-| `Chess.txt` | 51 KB | Compact assembler source: no comments, short names |
-| `ChessBin.txt` | 39 KB | The assembled program as `.word` data, if memory is tight |
-| `Chess-source.s` | 112 KB | Full commented source, too big for the calculator; read and edit this one |
+| `Chess.48s` | 27 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
+| `Chess-DM42.48s` | 27 KB | The same for the original DM42 |
+| `ChessBin.txt` | 36 KB | The program as `.word` data for `ASM` |
+| `Chess.txt` | 51 KB | Compact assembler source for `ASM`: no comments, short names |
+| `Chess-source.s` | 177 KB | Full source with detailed comments, too big for the calculator; read and edit this one |
 
-All three produce the same program. Purge the text file after
-`'Chess' STO` to free its memory. Run the game with `Chess`.
+All of them give the same program. Run the game with `Chess`.
 
 ## Playing
 
@@ -86,11 +95,36 @@ display and timers off); EXIT/ON wakes it with the game as it was.
 | `src/save.s` | `ChessGame` load/save and `ChessLog` |
 | `src/data.s` | Font, piece sprites and title lettering (generated) |
 | `tools/build.sh` | Joins `src/` into `Chess-source.s`, makes `Chess.txt`, assembles both with GNU as and checks they match |
+| `tools/cross.py` | Cross-compiles for the calculator: `Chess.48s` and `ChessBin.txt`, for DM32/DM42n or the original DM42 |
 | `tools/minify.py` | Makes the compact `Chess.txt` |
 | `tools/gnuprep.py` | Expands `rpl Name` lines for GNU as |
 | `tools/gendata.py`, `tools/sprites.py` | Generate `src/data.s` |
 | `tests/emu.py` | Unicorn emulator with DMCP and DB48x API stubs |
 | `tests/test_game.py`, `tests/test_v3.py` | Full games, undo, two players, saves, log, auto-off |
+
+The source is commented throughout. `src/head.s` starts with how the
+program is organised, how it runs on the calculator and the memory map.
+Each routine has a header saying what it does, its inputs, outputs and
+registers.
+
+### Cross-compiling
+
+```
+tools/cross.py                     # DM32 / DM42n -> dist/dm32/
+tools/cross.py --model dm42        # original DM42 -> dist/dm42/
+tools/cross.py --source            # also the compact Chess.txt
+tools/cross.py --name MyChess      # another variable name
+```
+
+It needs only Python 3 and the ARM binutils (`binutils-arm-none-eabi` on
+Debian/Ubuntu, `arm-none-eabi-binutils` on Homebrew). It writes:
+- a state file with `Code <hex>` and `'Chess' STO`, which is how DB48x
+  writes a `Code` object in text;
+- `ChessBin.txt`;
+- with `--source`, the compact `Chess.txt` for that model. It checks that
+  this file assembles to the same program.
+
+### Tests
 
 Build and test on a PC (needs `arm-none-eabi-binutils`, Python 3 with
 `unicorn`, `pillow` and `python-chess`):
@@ -100,4 +134,5 @@ tools/build.sh
 cd tests && python3 test_v3.py
 ```
 
-`ChessBin.txt` is made from `build/chess.bin` as rows of `.word` values.
+`CHESS_MODEL=dm42` makes the emulator use the original DM42's addresses,
+to test a `--model dm42` build.

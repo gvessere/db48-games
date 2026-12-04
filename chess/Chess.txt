@@ -1,7 +1,7 @@
 @ Chess for DB48x/DB50x by Gery Vessere & Claude Code
 @ Load: "Chess.txt" RCL ASM 'Chess' STO  Run: Chess
 @ Compact copy of Chess-source.s, same code. For DM32/DM42n; original DM42: DMCP 0x08000201, SDB 0x10002000
-@  Load: "Chess.txt" RCL ASM 'Chess' STO       Run: Chess
+@  On the calculator:   "Chess.txt" RCL ASM 'Chess' STO    then run Chess
 .syntax unified
 .thumb
 .equ Zj,0x8000301
@@ -2299,7 +2299,7 @@ movs r6,#69
 Z6t:
 cmp r7,r4
 bge Z6o
-add r0, r11, #Z4a     @ "12. Ng1-f3 Nb8-c6"
+add r0,r11,#Z4a
 lsr r1,r7,#1
 adds r1,#1
 bl Zc7
@@ -3237,7 +3237,6 @@ Z3e:   .asciz "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNRw
 Z1p: .byte 32,80,78,66,82,81,75,32
 Z47: .byte 4,2,3,5,6,3,2,4
 .align 2
-@  moves, like "1. e2-e4 e7-e5 2. Ng1-f3 Nb8-c6".
 Za0:
 push {r4-r8,lr}
 movs r0,#0
@@ -3685,7 +3684,7 @@ movs r0,#1
 str r0,[r11,#Z4p]
 Z9q:
 pop {r4-r8,pc}
-Za2:                      @ "Chess level 2"
+Za2:
 push {r4,lr}
 ldr r0,=Z2z
 bl Z5x

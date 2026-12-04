@@ -32,9 +32,20 @@ def font_bytes(fnt):
             bs.append(v)
     return bs
 
+out.append('@ ============================================================================')
+out.append('@  Pictures and font. This file is made by tools/gendata.py: edit that')
+out.append('@  script (and tools/sprites.py for the pieces), not this file.')
+out.append('@ ============================================================================')
+out.append('@  All bitmaps use the same convention: a row of pixels is a number, bit 0')
+out.append('@  is the leftmost pixel, a set bit is a pixel to draw. The drawing code')
+out.append('@  (draw_mask, draw_char in ui.s) chooses the colour.')
 out.append('        .align 2')
 out.append('@ Font: X11 misc-fixed 7x14 bold (public domain). 14 bytes per character,')
 out.append('@ from space to tilde, bit 0 is the leftmost pixel')
+out.append('@ Character c starts at FONT + 14 * (c - 32). Each byte is one row, top')
+out.append('@ row first, using its low 7 bits (FW = 7, FMASK = 0x7F). The bytes are')
+out.append('@ packed four to a word, lowest byte first, which is how the processor')
+out.append('@ reads them back with ldrb.')
 fb = font_bytes(pcf('7x14B-ISO8859-1.pcf.gz'))
 fb += [0] * (-len(fb) % 4)
 words('FONT', [fb[i] | fb[i+1] << 8 | fb[i+2] << 16 | fb[i+3] << 24 for i in range(0, len(fb), 4)])
@@ -63,8 +74,16 @@ for k in 'PNBRQK':
                 w |= 1 << x
         halo.append(w)
 out.append('@ Pieces P N B R Q K: 24 rows of 24 pixels, bit 0 leftmost')
+out.append('@ One word per row, 24 rows per piece, so piece type t (1 pawn .. 6 king)')
+out.append('@ starts at SPRITES + 96 * (t - 1). These are the solid shapes: draw_piece')
+out.append('@ paints them white for White and black for Black.')
 words('SPRITES', spr)
 out.append('@ Outlines: the pieces grown by one pixel, 26 rows from (-1, -1)')
+out.append('@ draw_piece first paints this halo in the opposite colour, one pixel up')
+out.append('@ and left of the piece, then the piece on top: so a white piece gets a')
+out.append('@ black border and stays visible on the light squares, and a black piece')
+out.append('@ a white border on the grey squares. 26 words per piece: HALOS +')
+out.append('@ 104 * (t - 1).')
 words('HALOS', halo)
 
 # Title lettering
@@ -86,6 +105,8 @@ for y in range(h):
                 v |= 1 << b
         tw.append(v)
 out.append(f'@ Title lettering, {w} x {h} pixels, {wpr} words per row')
+out.append('@ The word Chess on the title screen, drawn by draw_mask_wide: each row')
+out.append('@ is TITLE_WPR words side by side, 32 pixels per word, left to right.')
 out.append(f'        .equ TITLE_W, {w}')
 out.append(f'        .equ TITLE_H, {h}')
 out.append(f'        .equ TITLE_WPR, {wpr}')
