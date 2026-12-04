@@ -25,8 +25,12 @@
 @  EXIT twice goes back to the title. EXIT while I think makes me move now.
 @  Pawns always promote to queens.
 @
-@  Variables: ChessGame keeps an unfinished game, ChessLog the moves of
-@  every game played. Both are written when you quit.
+@  Variables: ChessGame keeps an unfinished game, ChessGames every game
+@  played (date and time, players, result, moves), ChessPlayers the names
+@  of the players. They are all written when you quit.
+@  The title screen also shows the players (4 and 5 choose them, Guest or
+@  a name, or type a new one) and F2 lists the past games: pick one with
+@  ENTER to replay it move by move.
 @  While waiting for a key the calculator sleeps, and when the auto-off
 @  time is up it switches off like DB48x does (screen inverted): press
 @  EXIT to resume.
@@ -37,7 +41,9 @@
 @    head.s    this file: constants, the memory map, start and quit
 @    engine.s  the chess engine: board, move generation, search
 @    ui.s      keys, power, drawing, the board, the panel, the game loop
-@    save.s    the ChessGame and ChessLog variables
+@    players.s the player names: the list, choosing, typing a new name
+@    history.s the list of past games and their replay
+@    save.s    the ChessGame and ChessGames variables
 @    data.s    font, piece pictures and title lettering (generated)
 @
 @  HOW IT RUNS ON THE CALCULATOR
@@ -94,6 +100,7 @@
         .equ SYS_CRITICAL_END, DMCP + 532
         .equ SYS_SLEEP, DMCP + 536      @ Low-power sleep until an event
         .equ LCD_REFRESH_WAIT, DMCP + 648 @ Wait until the LCD is updated
+        .equ RTC_READ, DMCP + 204       @ Read the clock: r0 = time, r1 = date
 
 @ DMCP's system data block starts with calc_state, a word of flags that
 @ DMCP and the program use to agree on power states (see power_wait).
@@ -127,6 +134,7 @@
         .equ K_F1, 38
         .equ K_F2, 39
         .equ K_F3, 40
+        .equ K_SHIFT, 28        @ The shift key (used when typing names)
 
 @ ----------------------------------------------------------------------------
 @  MEMORY MAP of the work area on the stack, addressed through r11.
@@ -165,7 +173,8 @@
         .equ U_EXITARM, 344     @ EXIT was pressed once
         .equ U_MODE, 348        @ Drawing colour: 0 white 1 black 2 grey 3 dots
         .equ U_MSG, 352         @ Message on the status line
-        .equ U_LOGN, 356        @ 1 if a ChessLog text waits on the stack
+        .equ U_LOGN, 356        @ Games recorded this run: their list of
+                                @ records waits on the RPL stack
         .equ U_BUF, 360         @ 64-byte text buffer
         .equ U_SAVED, 424       @ 1 if a game is unfinished
         .equ U_NEWSIDE, 428     @ Your colour for a new game
@@ -173,12 +182,45 @@
         .equ U_CWPOS, 436       @ Text being built: bytes in SAVEBUF,
         .equ U_CWN, 440         @ and texts already pushed
         .equ U_CLKWK, 444       @ Clock wakeup bit when we started
+        .equ U_GDATE, 448       @ When the game started: YYYY-MM-DD HH:MM + 0
+        .equ U_RTC, 468         @ Time from rtc_read (DMCP tm_t: hour, min,
+                                @ sec, centiseconds, day of week)
+        .equ U_RTCD, 476        @ Date from rtc_read (DMCP dt_t: year as a
+                                @ halfword, month, day)
+        .equ U_NPLAY, 480       @ Number of known players (0..PLAYMAX)
+        .equ U_PDIRTY, 484      @ 1 if the player list changed (store it)
+        .equ U_REPLAY, 488      @ 1 while a past game is replayed
+        .equ U_RPLEN, 492       @ Plies in the game being replayed
+        .equ U_HSTORED, 496     @ Games stored in ChessGames
+        .equ U_HSEL, 500        @ Selected row of the game list (0 = newest)
+        .equ U_HCACHE, 504      @ First row in the row cache, -1 if none
 @ Big areas
         .equ MOVES, 512         @ Move lists of the search, 2 bytes a move,
         .equ MLIMIT, 1472       @ up to here (gen stops before it)
         .equ HIST, 1536         @ Every move of the game, 2 bytes each
         .equ HISTMAX, 600       @ Longest game kept (plies)
-        .equ WORK, 2752         @ Size of the whole work area
+@ Player names and other things that did not fit below 512
+        .equ W_NAME, 2752       @ White player of the game, 15 chars + 0
+        .equ B_NAME, 2768       @ Black player of the game
+        .equ PLAYERS, 2784      @ Known players, 16 bytes each, most
+        .equ PLAYMAX, 10        @ recently chosen first, up to PLAYMAX
+        .equ NAMEMAX, 12        @ Longest name that can be typed
+        .equ U_SEL1, 2976       @ Player chosen for White (or for you):
+        .equ U_SEL2, 2980       @ index in PLAYERS, -1 for Guest. SEL2 is
+                                @ Black in two-player games
+        .equ U_PSEL, 2984       @ Selected row of the player list
+        .equ U_CAPS, 2988       @ Typing a name: 1 if the next letter is
+                                @ a capital
+        .equ U_RESULT, 2992     @ Result of the replayed game, 15 chars + 0
+        .equ U_NAMEBUF, 3008    @ Name being typed, 15 chars + 0
+        .equ WORK, 3072         @ Size of the whole work area
+@ (Offsets added to r11 with add must be ARM modified immediates: a byte
+@ shifted left, like 3072 = 0xC0 << 4. Those used with ldr/str need not.)
+@ Areas shared while nothing else uses them
+        .equ HROWS, MOVES       @ Row cache of the game list: HROWMAX rows
+        .equ HROWMAX, 13        @ of 64 bytes (date, white, black, result)
+        .equ LOADBUF, HIST - 64 @ A saved game is read here: the moves end
+        .equ LOADCAP, W_NAME - LOADBUF @ up in HIST (1280 bytes)
         .equ SAVEBUF, MOVES + 512 @ Text buffer, 512 bytes (shares MOVES:
                                 @ only used when no search is running)
         .equ CWMAX, 440         @ Push the text when it gets this long
@@ -228,7 +270,8 @@ here:
         movs r0, #0
         str r0, [r11, #U_HUMAN] @ you play White,
         str r0, [r11, #U_NEWSIDE]
-        str r0, [r11, #U_LOGN]  @ nothing for ChessLog yet
+        str r0, [r11, #U_LOGN]  @ no game to add to ChessGames yet
+        str r0, [r11, #U_REPLAY]
         add r0, r11, #MOVES     @ The move stack starts empty
         str r0, [r11, #MSP]
         ldr r1, =SDB            @ No clock wakeups while we run: the
@@ -237,6 +280,7 @@ here:
         str r2, [r11, #U_CLKWK] @ (remember the bit to restore it at quit)
         bic r0, r0, #ST_CLK_WKUP_ENABLE
         str r0, [r1]
+        bl load_players         @ Names from ChessPlayers
         bl new_game             @ A board for the replays below
         bl load_game            @ An unfinished game from last time?
         bl flush_keys           @ Forget keys pressed while loading
@@ -249,15 +293,15 @@ main_title:
         cmp r0, #2
         beq main_play           @ Continue: the game is still in memory
         ldr r0, [r11, #U_SAVED] @ Starting over: the unfinished game
-        cmp r0, #0              @ goes to ChessLog
+        cmp r0, #0              @ goes to the game records
         beq main_new
         bl log_game
 main_new:
-        bl new_game             @ Start position, new side and settings
+        bl new_game             @ Start position, players, date and time
 main_play:
         bl game                 @ Play until the player leaves (EXIT EXIT)
         bl unfinished           @ Set U_SAVED: is the game still going?
-        ldr r0, [r11, #U_SAVED] @ A finished game goes to ChessLog
+        ldr r0, [r11, #U_SAVED] @ A finished game goes to the records
         cmp r0, #0
         bne main_title          @ Unfinished: kept, offered next time
         bl log_game
@@ -265,9 +309,17 @@ main_play:
 
 @ Quitting. Storing a variable (STO) moves objects in RPL memory, and our
 @ own Code object can move with them while it runs. So nothing is stored
-@ while we run: the texts to store are pushed on the RPL stack, and the
-@ very last thing we do is jump to Evaluate with a small RPL command that
-@ stores them. Evaluate then returns straight to DB48x, not to us.
+@ while we run: what must be stored is pushed on the RPL stack, and the
+@ very last thing we do is jump to Evaluate with an RPL command that
+@ stores it all (SRC_QUIT in save.s). Evaluate then returns straight to
+@ DB48x, not to us. The stack is then, from the bottom:
+@    L  the new game records (a list), or 0 if no game was played
+@    P  the player list, or 0 if it did not change
+@    G  the unfinished game (a text), or 0 to purge ChessGame
+@ L is already there if games were played (log_game keeps it on the
+@ stack). If a push fails (no memory) the stack is not what SRC_QUIT
+@ expects, so it is left as it is and nothing is stored.
+@    r4 depth when we started quitting    r5 depth expected at the end
 main_quit:
         bl clear_screen         @ Leave a blank screen, DB48x redraws it
         bl refresh
@@ -276,30 +328,36 @@ main_quit:
         ldr r2, [r11, #U_CLKWK]
         orr r0, r0, r2
         str r0, [r1]
-        ldr r4, [r11, #U_LOGN]  @ r4 = 1 if games wait for ChessLog
-        ldr r0, [r11, #U_SAVED] @ Save the game, or forget the old one.
-        cmp r0, #0              @ Storing moves our code in RPL memory,
-        beq mq_purge            @ so it is a jump to Evaluate, last
-        bl build_save           @ Push the ChessGame text
+        rpl Depth
+        mov r4, r0
+        adds r5, r4, #2         @ P and G to come,
+        ldr r0, [r11, #U_LOGN]
         cmp r0, #0
-        bne mq_error            @ Could not push it (memory): just leave
-        ldr r0, =SRC_SAVE       @ r0, r1 = command text and its length:
-        movs r1, #SRC_SAVE_END - SRC_SAVE @ store ChessGame,
-        cmp r4, #0
-        beq mq_tail
-        ldr r0, =SRC_SAVELOG    @ or store ChessGame and add to ChessLog
-        movs r1, #SRC_SAVELOG_END - SRC_SAVELOG
-        b mq_tail
-mq_purge:
-        ldr r0, =SRC_PURGE      @ No game to keep: purge ChessGame,
-        movs r1, #SRC_PURGE_END - SRC_PURGE
-        cmp r4, #0
-        beq mq_tail
-        ldr r0, =SRC_PURGELOG   @ or purge it and add to ChessLog
-        movs r1, #SRC_PURGELOG_END - SRC_PURGELOG
-mq_tail:
-        ldr r2, [r11, #U_BASE]  @ Label offset -> real address
-        add r0, r2
+        bne mq_players
+        adds r5, #1             @ and L too: push 0 for it
+        movs r0, #0
+        rpl PushInteger
+mq_players:
+        bl players_push         @ P
+        ldr r0, [r11, #U_SAVED] @ G: save the game, or 0 to forget the
+        cmp r0, #0              @ old one
+        bne mq_game
+        movs r0, #0
+        rpl PushInteger
+        b mq_check
+mq_game:
+        bl build_save           @ Push the ChessGame text
+mq_check:
+        rpl Depth               @ Everything pushed?
+        cmp r0, r5
+        bne mq_error
+        ldr r0, =SRC_QUIT       @ r0, r1 = command text and its length
+        ldr r2, [r11, #U_BASE]  @ (label offset -> real address; the
+        add r0, r2              @ text ends with a zero)
+        mov r4, r0
+        bl cstrlen
+        mov r1, r0
+        mov r0, r4
         ldr r12, [r9, #Evaluate] @ Address of DB48x's Evaluate service
         add sp, sp, #WORK       @ Free the work area and restore the
         pop {r3-r11, lr}        @ registers, with lr = DB48x's return
@@ -2082,6 +2140,8 @@ buf_at:                         @ Same with the text in U_BUF
 put_str:                        @ r1 = label of a text
         ldr r2, [r11, #U_BASE]
         add r1, r2
+@ put_cstr: the same with r1 = address of a text (not a label)
+put_cstr:
 ps_loop:
         ldrb r2, [r1], #1
         cmp r2, #0
@@ -2837,16 +2897,16 @@ st_t0:
 
 @ ----------------------------------------------------------------------------
 @  draw_panel: redraw the whole side panel in the screen buffer
-@  The move list is made by replaying the game: goto_ply puts the board
-@  at the first ply shown, then entry_step makes each move while it
-@  describes it (piece, capture, check), because those details depend on
-@  the position before and after the move. The history only keeps the
-@  moves themselves. When the list is done the board is back on the
-@  current position.
-@    r4 plies played    r5 first full move shown    r6 y    r7 ply
-@    r8 write pointer in U_BUF
+@    y = 2    the title          y = 34, 49   White: name, Black: name
+@    y = 66   the status line    y = 84       the last four full moves
+@    y = 148  suggestions        y = 210      the keys
+@  During a replay the panel is different: see draw_rpanel (history.s).
+@    r4 number of suggestions    r5 suggestion    r8 write pointer
 @ ----------------------------------------------------------------------------
 draw_panel:
+        ldr r0, [r11, #U_REPLAY]
+        cmp r0, #0
+        bne draw_rpanel
         push {r4-r8, lr}
         movs r0, #PX0           @ Clear the panel area
         movs r1, #0
@@ -2859,93 +2919,39 @@ draw_panel:
         ldr r2, =STR_CHESS
         movs r3, #5             @ Double size, extra bold
         bl text_at
-        add r0, r11, #U_BUF     @ You: White  Level 2, or Two players
-        ldr r2, [r11, #U_HUMAN]
-        cmp r2, #16
-        bne dp_you
-        ldr r1, =STR_TWO
+        add r0, r11, #U_BUF     @ White: name
+        ldr r1, =STR_WHITEC
         bl put_str
-        b dp_line2
-dp_you:
-        ldr r1, =STR_YOU
-        bl put_str
-        ldr r1, =STR_WHITE
-        ldr r2, [r11, #U_HUMAN]
-        cmp r2, #0
-        it ne
-        ldrne r1, =STR_BLACK
-        bl put_str
-        ldr r1, =STR_LV
-        bl put_str
-        ldr r1, [r11, #U_LEVEL]
-        bl put_num
-dp_line2:
+        add r1, r11, #W_NAME
+        bl put_cstr
         movs r0, #PX
         movs r1, #34
         movs r3, #0
         bl buf_at
-        bl status_text          @ Status
+        add r0, r11, #U_BUF     @ Black: name
+        ldr r1, =STR_BLACKC
+        bl put_str
+        add r1, r11, #B_NAME
+        bl put_cstr
         movs r0, #PX
-        movs r1, #51
-        movs r3, #0
-        bl text_at
-
-        @ Moves: the last five full moves, replayed from the start so
-        @ that each one is written as it was played. The replay ends
-        @ on the current position.
-        ldr r4, [r11, #U_NHIST] @ r4 = plies played
-        adds r0, r4, #1
-        lsrs r5, r0, #1         @ r5 = full moves
-        subs r5, #5
-        it lt
-        movlt r5, #0            @ r5 = first full move shown
-        lsl r7, r5, #1          @ r7 = ply
-        mov r0, r7
-        bl goto_ply             @ Board as it was before that ply
-        movs r6, #69            @ r6 = y
-dp_mloop:
-        cmp r7, r4
-        bge dp_hints            @ All shown
-        add r0, r11, #U_BUF     @ 12. Ng1-f3 Nb8-c6
-        lsr r1, r7, #1          @ Move number = ply / 2 + 1
-        adds r1, #1
-        bl put_num
-        movs r1, #46            @ .
-        strb r1, [r0], #1
-        movs r1, #32            @ space
-        strb r1, [r0], #1
-        mov r8, r0
-        mov r0, r7              @ White's move: describe it and play it
-        bl entry_step
-        mov r1, r0
-        mov r0, r8
-        bl put_move
-        mov r8, r0
-        adds r7, #1
-        cmp r7, r4
-        bge dp_mdraw            @ Black has not replied yet
-        movs r1, #32
-        strb r1, [r8], #1
-        mov r0, r7              @ Black's move
-        bl entry_step
-        mov r1, r0
-        mov r0, r8
-        bl put_move
-        adds r7, #1
-dp_mdraw:
-        movs r0, #PX
-        mov r1, r6
+        movs r1, #49
         movs r3, #0
         bl buf_at
-        adds r6, #15            @ Next line
-        b dp_mloop
+        bl status_text          @ Status
+        movs r0, #PX
+        movs r1, #66
+        movs r3, #0
+        bl text_at
+        movs r0, #84            @ Moves
+        movs r1, #4
+        bl draw_moves
 
 dp_hints:
         ldr r4, [r11, #U_HINTN] @ r4 = number of suggestions
         cmp r4, #0
         beq dp_keys
         movs r0, #PX
-        movs r1, #146
+        movs r1, #148
         ldr r2, =STR_HINTS
         movs r3, #0
         bl text_at
@@ -2971,9 +2977,9 @@ dp_hloop:
         ldr r1, [r1, r5, lsl #2]
         bl put_score
         movs r0, #PX
-        movs r1, #15            @ y = 161 + 15 * number
+        movs r1, #15            @ y = 163 + 15 * number
         mul r1, r5, r1
-        adds r1, #161
+        adds r1, #163
         movs r3, #0
         bl buf_at
         adds r5, #1
@@ -2991,6 +2997,72 @@ dp_keys:
         movs r3, #0
         bl text_at
         pop {r4-r8, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  draw_moves: r0 = y of the first line, r1 = number of lines: the last
+@  full moves up to the position shown (U_NHIST plies), one per line,
+@  like  12. Ng1-f3 Nb8-c6
+@  The list is made by replaying the game: goto_ply puts the board at
+@  the first ply shown, then entry_step makes each move while it
+@  describes it (piece, capture, check), because those details depend on
+@  the position before and after the move. The history only keeps the
+@  moves themselves. When the list is done the board is back on the
+@  position shown.
+@    r4 plies    r5 first full move shown    r6 y    r7 ply
+@    r8 write pointer in U_BUF    r10 lines
+@ ----------------------------------------------------------------------------
+draw_moves:
+        push {r4-r8, r10, lr}
+        mov r6, r0
+        mov r10, r1
+        ldr r4, [r11, #U_NHIST] @ r4 = plies played
+        adds r0, r4, #1
+        lsrs r5, r0, #1         @ r5 = full moves
+        subs r5, r5, r10
+        it lt
+        movlt r5, #0            @ r5 = first full move shown
+        lsl r7, r5, #1          @ r7 = ply
+        mov r0, r7
+        bl goto_ply             @ Board as it was before that ply
+dmv_loop:
+        cmp r7, r4
+        bge dmv_done            @ All shown
+        add r0, r11, #U_BUF     @ 12. Ng1-f3 Nb8-c6
+        lsr r1, r7, #1          @ Move number = ply / 2 + 1
+        adds r1, #1
+        bl put_num
+        movs r1, #46            @ .
+        strb r1, [r0], #1
+        movs r1, #32            @ space
+        strb r1, [r0], #1
+        mov r8, r0
+        mov r0, r7              @ White's move: describe it and play it
+        bl entry_step
+        mov r1, r0
+        mov r0, r8
+        bl put_move
+        mov r8, r0
+        adds r7, #1
+        cmp r7, r4
+        bge dmv_draw            @ Black has not replied yet
+        movs r1, #32
+        strb r1, [r8], #1
+        mov r0, r7              @ Black's move
+        bl entry_step
+        mov r1, r0
+        mov r0, r8
+        bl put_move
+        adds r7, #1
+dmv_draw:
+        movs r0, #PX
+        mov r1, r6
+        movs r3, #0
+        bl buf_at
+        adds r6, #15            @ Next line
+        b dmv_loop
+dmv_done:
+        pop {r4-r8, r10, pc}
         .ltorg
 
 @ ----------------------------------------------------------------------------
@@ -3044,11 +3116,18 @@ refresh_panel:
 @  Title screen -> r0 = 0 to quit, 1 for a new game, 2 to continue
 @ ============================================================================
 @  Layout: the word Chess, the credits, a rank of pieces as decoration,
-@  then the choices. The selected side and the level are shown white on
-@  black. ENTER continues the unfinished game if there is one (then F1
-@  starts a new one), otherwise it starts a new game.
+@  then the choices:
+@    y = 110  Play as  1 White  2 Black  3 Two players
+@    y = 125  Level n  + / -
+@    y = 140  4 Player: name   (two players: 4 White: name,
+@    y = 155                    5 Black: name)
+@    y = 172  ENTER, F1 (when a game is waiting), F2, EXIT
+@  The selected side and the level are shown white on black. ENTER
+@  continues the unfinished game if there is one (then F1 starts a new
+@  one), otherwise it starts a new game. F2 lists the past games.
 @  Keys: 1 2 3 choose the side (U_NEWSIDE 0, 8, 16), + - or the arrows
-@  change the level (1..5), each change redraws the screen.
+@  change the level (1..5), 4 and 5 choose the players. Each change
+@  redraws the screen.
 @    r4 side or counter    r5 x of a piece, or y of a line
 @ ----------------------------------------------------------------------------
 title_screen:
@@ -3099,13 +3178,13 @@ ts_rank:
         blt ts_rank
 
         movs r0, #60            @ Play as: 1 White  2 Black  3 Two players
-        movs r1, #116
+        movs r1, #110
         ldr r2, =STR_PLAYAS
         movs r3, #0
         bl text_at
         ldr r4, [r11, #U_NEWSIDE]
         movs r0, #130
-        movs r1, #116
+        movs r1, #110
         ldr r2, =STR_1W
         movs r3, #2             @ Flags 2 (white on black) if selected
         cmp r4, #0
@@ -3113,7 +3192,7 @@ ts_rank:
         movne r3, #0
         bl text_at
         movs r0, #188
-        movs r1, #116
+        movs r1, #110
         ldr r2, =STR_2B
         movs r3, #2
         cmp r4, #8
@@ -3121,7 +3200,7 @@ ts_rank:
         movne r3, #0
         bl text_at
         movs r0, #246
-        movs r1, #116
+        movs r1, #110
         ldr r2, =STR_3P
         movs r3, #2
         cmp r4, #16
@@ -3129,23 +3208,48 @@ ts_rank:
         movne r3, #0
         bl text_at
         movs r0, #60            @ Level
-        movs r1, #136
+        movs r1, #125
         ldr r2, =STR_LEVEL
         movs r3, #0
         bl text_at
         movs r0, #130           @ The level digit, white on black
-        movs r1, #136
+        movs r1, #125
         ldr r2, [r11, #U_LEVEL]
         adds r2, #48
         movs r3, #2
         bl draw_char
         movs r0, #148
-        movs r1, #136
+        movs r1, #125
         ldr r2, =STR_PLUSMINUS
         movs r3, #0
         bl text_at
-        movs r5, #160           @ ENTER, and F1 if a game is waiting
-        ldr r0, [r11, #U_SAVED]
+        add r0, r11, #U_BUF     @ Players: 4 Player: name, or
+        ldr r1, =STR_4PLAYER    @ 4 White: name and 5 Black: name
+        cmp r4, #16
+        it eq
+        ldreq r1, =STR_4WHITE
+        bl put_str
+        ldr r1, [r11, #U_SEL1]
+        bl put_player
+        movs r0, #60
+        movs r1, #140
+        movs r3, #0
+        bl buf_at
+        movs r5, #157           @ r5 = y of the next line
+        cmp r4, #16
+        bne ts_actions
+        add r0, r11, #U_BUF
+        ldr r1, =STR_5BLACK
+        bl put_str
+        ldr r1, [r11, #U_SEL2]
+        bl put_player
+        movs r0, #60
+        movs r1, #155
+        movs r3, #0
+        bl buf_at
+        movs r5, #172
+ts_actions:
+        ldr r0, [r11, #U_SAVED] @ ENTER, and F1 if a game is waiting
         cmp r0, #0
         beq ts_nosave
         movs r0, #60
@@ -3153,29 +3257,30 @@ ts_rank:
         ldr r2, =STR_CONTINUE
         movs r3, #0
         bl text_at
-        adds r5, #16
+        adds r5, #15
         movs r0, #60
         mov r1, r5
         ldr r2, =STR_NEWGAME
         movs r3, #0
         bl text_at
-        b ts_quitline
+        b ts_histline
 ts_nosave:
         movs r0, #60
         mov r1, r5
         ldr r2, =STR_START
         movs r3, #0
         bl text_at
-ts_quitline:
-        adds r5, #16
+ts_histline:
+        adds r5, #15
+        movs r0, #60
+        mov r1, r5
+        ldr r2, =STR_HISTORY
+        movs r3, #0
+        bl text_at
+        adds r5, #15
         movs r0, #60
         mov r1, r5
         ldr r2, =STR_QUIT
-        movs r3, #0
-        bl text_at
-        movs r0, #200 - 122     @ Key help at the bottom, centred
-        movs r1, #218
-        ldr r2, =STR_HELP
         movs r3, #0
         bl text_at
         bl refresh
@@ -3188,6 +3293,11 @@ ts_key:
         beq ts_enter
         cmp r0, #K_F1
         beq ts_f1
+        cmp r0, #K_F2           @ F2: the past games
+        bne ts_k1
+        bl history_screen
+        b ts_draw
+ts_k1:
         cmp r0, #K_1            @ 1: play White
         bne ts_k2
         movs r1, #0
@@ -3201,9 +3311,24 @@ ts_k2:
         b ts_draw
 ts_k3:
         cmp r0, #K_3            @ 3: two players
-        bne ts_kup
+        bne ts_k4
         movs r1, #16
         str r1, [r11, #U_NEWSIDE]
+        b ts_draw
+ts_k4:
+        cmp r0, #K_4            @ 4: choose the (White) player
+        bne ts_k5
+        movs r0, #1
+        bl pick_player
+        b ts_draw
+ts_k5:
+        cmp r0, #K_5            @ 5: choose the Black player
+        bne ts_kup
+        ldr r1, [r11, #U_NEWSIDE]
+        cmp r1, #16             @ (two players only)
+        bne ts_key
+        movs r0, #2
+        bl pick_player
         b ts_draw
 ts_kup:
         ldr r1, [r11, #U_LEVEL]
@@ -3283,13 +3408,16 @@ dmw_word:
 @  a millisecond even for a long game. This keeps the history at 2 bytes
 @  a move, so a whole game (HISTMAX plies) fits.
 
-@ new_game: a fresh game for the side chosen on the title screen
+@ new_game: a fresh game for the side and players chosen on the title
+@ screen, dated now
 new_game:
         push {r4, lr}
         ldr r0, [r11, #U_NEWSIDE]
         str r0, [r11, #U_HUMAN]
         bl start_position
         bl reset_state
+        bl set_game_names       @ Who plays (players.s)
+        bl set_game_date        @ and when it started
         pop {r4, pc}
 
 @ start_position: set up the board at the start of a game
@@ -3978,13 +4106,13 @@ STR_LEVEL:      .asciz "Level"
 STR_PLUSMINUS:  .asciz "+ / -"
 STR_START:      .asciz "ENTER   start a game"
 STR_QUIT:       .asciz "EXIT    quit"
-STR_HELP:       .asciz "In game: F1 hints  F2 undo  F3 flip"
-@ Panel, second line
-STR_YOU:        .asciz "You: "
-STR_WHITE:      .asciz "White"
-STR_BLACK:      .asciz "Black"
-STR_LV:         .asciz "  Level "
-STR_TWO:        .asciz "Two players"
+STR_HISTORY:    .asciz "F2      past games"
+STR_4PLAYER:    .asciz "4 Player: "
+STR_4WHITE:     .asciz "4 White: "
+STR_5BLACK:     .asciz "5 Black: "
+@ Panel: the players
+STR_WHITEC:     .asciz "White: "
+STR_BLACKC:     .asciz "Black: "
 @ Status line: messages
 STR_THINK:      .asciz "Thinking..."
 STR_EXIT:       .asciz "EXIT again to leave"
@@ -4020,24 +4148,1455 @@ PLETTERS:       .byte 32, 80, 78, 66, 82, 81, 75, 32
 TRANK:          .byte 4, 2, 3, 5, 6, 3, 2, 4
         .align 2
 
+
 @ ============================================================================
-@  The variables: ChessGame (an unfinished game) and ChessLog (all games)
+@  Players: names for the games
 @ ============================================================================
-@  ChessGame is CHESS2, your side (w, b, or 2 for two players), the level,
-@  the board flip (0 or 1), then every move as two characters: '0' plus
-@  the square number (a8 is 0, h1 is 63) for where it starts and ends.
-@  Older saves (the start position, then four characters like e2e4 per
-@  move) are read too.
-@  ChessLog gets one entry per game: who played and the result, then the
-@  moves, like 1. e2-e4 e7-e5 2. Ng1-f3 Nb8-c6
+@  The known players are kept in the RPL variable ChessPlayers, a list of
+@  texts like { "Gery" "Sam" }, most recently chosen first. While the
+@  game runs they are copied in PLAYERS (PLAYMAX entries of 16 bytes,
+@  each a name of up to 15 characters and a zero), U_NPLAY of them.
+@  The title screen shows who plays: U_SEL1 and U_SEL2 are indexes in
+@  PLAYERS, or -1 for Guest. Against the machine U_SEL1 is you; in a
+@  two-player game U_SEL1 plays White and U_SEL2 Black.
+@  Choosing a player moves it to the front of the list, so next time it
+@  is chosen already. The list is only written back (at quit) if it
+@  changed (U_PDIRTY): a player was chosen, added or deleted.
+@  A new game copies the names into W_NAME and B_NAME (the machine is
+@  called Chess level N), where they stay with the game: in ChessGame
+@  if it is left unfinished, and in its record in ChessGames.
+
+@ ----------------------------------------------------------------------------
+@  load_players: read ChessPlayers into PLAYERS
+@  Evaluates IFERR 'ChessPlayers' RCL Explode THEN DROP 0 END, which
+@  leaves the names and their count on the stack (Explode on a list), or
+@  just 0 if there is no such variable. The names come off the stack last
+@  first. Names past PLAYMAX are dropped. Default choice: the first two
+@  players, or Guest.
+@    r4 depth before    r5 number of names    r6 index
+@ ----------------------------------------------------------------------------
+load_players:
+        push {r4-r6, lr}
+        movs r0, #0
+        str r0, [r11, #U_NPLAY]
+        str r0, [r11, #U_PDIRTY]
+        rpl Depth
+        mov r4, r0
+        ldr r0, =SRC_LOADP
+        ldr r1, [r11, #U_BASE]
+        add r0, r1
+        movs r1, #SRC_LOADP_END - SRC_LOADP
+        rpl Evaluate
+        cmp r0, #0
+        bne lp_sel
+        rpl Depth               @ The count must be there
+        cmp r0, r4
+        ble lp_sel
+        add r0, r11, #U_TLEN    @ r5 = count
+        rpl PopInteger
+        cmp r0, #0
+        bne lp_sel
+        ldr r5, [r11, #U_TLEN]
+        cmp r5, #200            @ Not a sensible list: leave it alone
+        bhi lp_sel
+        subs r6, r5, #1         @ Last name first
+lp_pop:
+        cmp r6, #0
+        blt lp_count
+        cmp r6, #PLAYMAX
+        bge lp_drop
+        add r0, r11, #PLAYERS   @ PLAYERS + 16 * index
+        add r0, r0, r6, lsl #4
+        movs r1, #15
+        bl pop_into
+        b lp_next
+lp_drop:
+        add r0, r11, #U_BUF     @ Too many: read it and forget it
+        movs r1, #0
+        bl pop_into
+lp_next:
+        subs r6, #1
+        b lp_pop
+lp_count:
+        cmp r5, #PLAYMAX
+        it gt
+        movgt r5, #PLAYMAX
+        str r5, [r11, #U_NPLAY]
+lp_sel:
+        ldr r1, [r11, #U_NPLAY] @ Default: first player for White (or
+        mvn r0, #0              @ you), second for Black, else Guest
+        cmp r1, #0
+        it gt
+        movgt r0, #0
+        str r0, [r11, #U_SEL1]
+        mvn r0, #0
+        cmp r1, #1
+        it gt
+        movgt r0, #1
+        str r0, [r11, #U_SEL2]
+        pop {r4-r6, pc}
+
+@ ----------------------------------------------------------------------------
+@  players_push: push the player list for SRC_QUIT: if it changed, a list
+@  of the names (pushed one by one, then n ToList), else the integer 0
+@ ----------------------------------------------------------------------------
+players_push:
+        push {r4, r5, lr}
+        ldr r0, [r11, #U_PDIRTY]
+        cmp r0, #0
+        bne pp_list
+        movs r0, #0             @ Unchanged: 0
+        rpl PushInteger
+        pop {r4, r5, pc}
+pp_list:
+        ldr r5, [r11, #U_NPLAY]
+        movs r4, #0
+pp_loop:
+        cmp r4, r5
+        bge pp_make
+        add r0, r11, #PLAYERS
+        add r0, r0, r4, lsl #4
+        bl push_cstr
+        adds r4, #1
+        b pp_loop
+pp_make:
+        add r0, r11, #U_BUF     @ n ToList
+        mov r1, r5
+        bl put_num
+        ldr r1, =STR_TOLIST
+        bl put_str
+        add r1, r11, #U_BUF     @ r1 = length of the command
+        sub r1, r0, r1
+        add r0, r11, #U_BUF
+        rpl Evaluate
+        pop {r4, r5, pc}
+
+@ ----------------------------------------------------------------------------
+@  Small helpers for names and texts
+@ ----------------------------------------------------------------------------
+
+@ pop_into: r0 = buffer, r1 = room: pop a text from the RPL stack into the
+@ buffer, keeping at most r1 bytes and a zero after them -> r0 = 0 if it
+@ worked. U_TLEN is left with the full length of the text.
+pop_into:
+        push {r4, r5, lr}
+        mov r4, r0
+        mov r5, r1
+        str r1, [r11, #U_TLEN]
+        add r1, r11, #U_TLEN
+        rpl PopText             @ r0 = buffer, r1 = &room
+        cmp r0, #0
+        bne pi_done
+        ldr r1, [r11, #U_TLEN]  @ Zero after what was kept
+        cmp r1, r5
+        it hi
+        movhi r1, r5
+        movs r2, #0
+        strb r2, [r4, r1]
+pi_done:
+        pop {r4, r5, pc}
+
+@ cstrlen: r0 = address of a zero-terminated text -> r0 = its length
+cstrlen:
+        mov r1, r0
+csl_loop:
+        ldrb r2, [r1], #1
+        cmp r2, #0
+        bne csl_loop
+        sub r0, r1, r0
+        subs r0, #1
+        bx lr
+
+@ push_cstr: r0 = address of a zero-terminated text: push it on the RPL
+@ stack as a text object -> r0 = 0 if it worked
+push_cstr:
+        push {r4, lr}
+        mov r4, r0
+        bl cstrlen
+        mov r1, r0
+        mov r0, r4
+        rpl PushText
+        pop {r4, pc}
+
+@ copy16: r0 = destination, r1 = source: copy one 16-byte name slot
+copy16:
+        ldr r2, [r1]
+        ldr r3, [r1, #4]
+        str r2, [r0]
+        str r3, [r0, #4]
+        ldr r2, [r1, #8]
+        ldr r3, [r1, #12]
+        str r2, [r0, #8]
+        str r3, [r0, #12]
+        bx lr
+
+@ same_text: r0, r1 = two zero-terminated texts -> r0 = 1 if equal
+same_text:
+st_cmp:
+        ldrb r2, [r0], #1
+        ldrb r3, [r1], #1
+        cmp r2, r3
+        bne st_diff
+        cmp r2, #0
+        bne st_cmp
+        movs r0, #1
+        bx lr
+st_diff:
+        movs r0, #0
+        bx lr
+
+@ put_player: r0 = where to write, r1 = player index (-1 for Guest):
+@ write the name -> r0 = end (like the other put_ routines)
+put_player:
+        cmp r1, #0
+        blt pp_guest
+        add r2, r11, #PLAYERS
+        add r1, r2, r1, lsl #4
+        b put_cstr
+pp_guest:
+        ldr r1, =STR_GUEST
+        b put_str
+
+@ ----------------------------------------------------------------------------
+@  set_game_names: the names of the new game from the choices, into
+@  W_NAME and B_NAME: two players: SEL1 and SEL2. Against the machine:
+@  SEL1 on your side and Chess level N on the other.
+@ ----------------------------------------------------------------------------
+set_game_names:
+        push {r4, lr}
+        ldr r4, [r11, #U_HUMAN]
+        cmp r4, #16
+        bne sgn_vs
+        add r0, r11, #W_NAME    @ Two players
+        ldr r1, [r11, #U_SEL1]
+        bl put_player
+        add r0, r11, #B_NAME
+        ldr r1, [r11, #U_SEL2]
+        bl put_player
+        pop {r4, pc}
+sgn_vs:
+        add r0, r11, #W_NAME    @ You on your side...
+        cmp r4, #0
+        it ne
+        addne r0, r11, #B_NAME
+        ldr r1, [r11, #U_SEL1]
+        bl put_player
+        add r0, r11, #B_NAME    @ ...and the machine on the other
+        cmp r4, #0
+        it ne
+        addne r0, r11, #W_NAME
+        bl put_machine
+        pop {r4, pc}
+
+@ put_machine: r0 = where to write: Chess level N -> r0 = end
+put_machine:
+        push {r4, lr}
+        ldr r1, =STR_MACHINE
+        bl put_str
+        ldr r1, [r11, #U_LEVEL]
+        bl put_num
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  set_game_date: the date and time now, as YYYY-MM-DD HH:MM, in U_GDATE
+@  DMCP's rtc_read fills a time structure (hour, minute, second... one
+@  byte each) and a date structure (year as a halfword, month, day).
+@ ----------------------------------------------------------------------------
+set_game_date:
+        push {r4, lr}
+        add r0, r11, #U_RTC
+        add r1, r11, #U_RTCD
+        ldr r3, =RTC_READ
+        blx r3
+        add r4, r11, #U_GDATE
+        add r0, r11, #U_RTCD    @ Year, 4 digits
+        ldrh r1, [r0]
+        movs r2, #100
+        udiv r1, r1, r2         @ century,
+        mov r0, r4
+        bl put2
+        add r1, r11, #U_RTCD
+        ldrh r1, [r1]
+        movs r2, #100           @ and year in the century
+        udiv r3, r1, r2
+        mls r1, r3, r2, r1
+        bl put2
+        movs r1, #45            @ -
+        strb r1, [r0], #1
+        add r1, r11, #U_RTCD
+        ldrb r1, [r1, #2]       @ Month
+        bl put2
+        movs r1, #45
+        strb r1, [r0], #1
+        add r1, r11, #U_RTCD
+        ldrb r1, [r1, #3]       @ Day
+        bl put2
+        movs r1, #32            @ space
+        strb r1, [r0], #1
+        add r1, r11, #U_RTC
+        ldrb r1, [r1]           @ Hour
+        bl put2
+        movs r1, #58            @ :
+        strb r1, [r0], #1
+        add r1, r11, #U_RTC
+        ldrb r1, [r1, #1]       @ Minute
+        bl put2
+        pop {r4, pc}
+
+@ put2: r0 = where to write, r1 = 0..99: two digits, then a zero
+@ -> r0 = end (after the digits)
+put2:
+        movs r2, #10
+        udiv r3, r1, r2         @ Tens
+        mls r1, r3, r2, r1      @ Units
+        adds r3, #48
+        strb r3, [r0], #1
+        adds r1, #48
+        strb r1, [r0], #1
+        movs r1, #0
+        strb r1, [r0]
+        bx lr
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  Changing the list. Each keeps U_SEL1 and U_SEL2 on the same players.
+@ ----------------------------------------------------------------------------
+
+@ promote: r0 = index: move that player to the front of the list
+@ The entries before it move down by one.
+@    r4 index    r5 entry being moved
+promote:
+        push {r4, r5, lr}
+        mov r4, r0
+        add r0, r11, #U_BUF     @ Keep the name aside
+        add r1, r11, #PLAYERS
+        add r1, r1, r4, lsl #4
+        bl copy16
+        mov r5, r4
+pr_shift:
+        cmp r5, #0
+        beq pr_put
+        add r0, r11, #PLAYERS   @ PLAYERS[r5] = PLAYERS[r5 - 1]
+        add r0, r0, r5, lsl #4
+        sub r1, r0, #16
+        bl copy16
+        subs r5, #1
+        b pr_shift
+pr_put:
+        add r0, r11, #PLAYERS
+        add r1, r11, #U_BUF
+        bl copy16
+        add r0, r11, #U_SEL1    @ Fix the choices
+        bl pr_fix
+        add r0, r11, #U_SEL1    @ (U_SEL2 = U_SEL1 + 4)
+        adds r0, #4
+        bl pr_fix
+        movs r0, #1
+        str r0, [r11, #U_PDIRTY]
+        pop {r4, r5, pc}
+pr_fix:                         @ r0 = address of a choice, r4 = index
+        ldr r1, [r0]
+        cmp r1, r4
+        beq prf_front           @ The promoted player: now first
+        cmp r1, #0
+        blt prf_done            @ Guest: unchanged
+        cmp r1, r4
+        bgt prf_done            @ After it: unchanged
+        adds r1, #1             @ Before it: one further down
+        str r1, [r0]
+        bx lr
+prf_front:
+        movs r1, #0
+        str r1, [r0]
+prf_done:
+        bx lr
+
+@ delete_player: r0 = index: remove that player from the list
+@ A choice of that player becomes Guest.
+@    r4 index    r5 entry being moved    r6 count
+delete_player:
+        push {r4-r6, lr}
+        mov r4, r0
+        ldr r6, [r11, #U_NPLAY]
+        mov r5, r4
+dp_shift:
+        adds r0, r5, #1
+        cmp r0, r6
+        bge dp_count
+        add r0, r11, #PLAYERS   @ PLAYERS[r5] = PLAYERS[r5 + 1]
+        add r0, r0, r5, lsl #4
+        add r1, r0, #16
+        bl copy16
+        adds r5, #1
+        b dp_shift
+dp_count:
+        subs r6, #1
+        str r6, [r11, #U_NPLAY]
+        add r0, r11, #U_SEL1
+        bl dp_fix
+        add r0, r11, #U_SEL1    @ (U_SEL2 = U_SEL1 + 4)
+        adds r0, #4
+        bl dp_fix
+        movs r0, #1
+        str r0, [r11, #U_PDIRTY]
+        pop {r4-r6, pc}
+dp_fix:                         @ r0 = address of a choice, r4 = index
+        ldr r1, [r0]
+        cmp r1, r4
+        bne dpf_after
+        mvn r1, #0              @ The deleted player: Guest
+        str r1, [r0]
+        bx lr
+dpf_after:
+        it gt                   @ After it: one up
+        subgt r1, #1
+        str r1, [r0]
+        bx lr
+
+@ add_player: r0 = address of the choice to set (U_SEL1 or U_SEL2): add
+@ the name in U_NAMEBUF and choose it. If the name is known already, that
+@ player is chosen. If the list is full, the last player is dropped.
+@    r4 choice address    r5 index
+add_player:
+        push {r4-r6, lr}
+        mov r4, r0
+        movs r5, #0             @ Known already?
+ap_find:
+        ldr r0, [r11, #U_NPLAY]
+        cmp r5, r0
+        bge ap_new
+        add r0, r11, #PLAYERS
+        add r0, r0, r5, lsl #4
+        add r1, r11, #U_NAMEBUF
+        bl same_text
+        cmp r0, #0
+        bne ap_choose
+        adds r5, #1
+        b ap_find
+ap_new:
+        ldr r5, [r11, #U_NPLAY] @ A new slot at the end,
+        cmp r5, #PLAYMAX
+        blt ap_room
+        movs r5, #PLAYMAX - 1   @ or the last one when full: whoever
+        ldr r0, [r11, #U_SEL1]  @ chose it becomes Guest
+        cmp r0, r5
+        itt eq
+        mvneq r0, #0
+        streq r0, [r11, #U_SEL1]
+        ldr r0, [r11, #U_SEL2]
+        cmp r0, r5
+        itt eq
+        mvneq r0, #0
+        streq r0, [r11, #U_SEL2]
+        b ap_copy
+ap_room:
+        adds r0, r5, #1
+        str r0, [r11, #U_NPLAY]
+ap_copy:
+        add r0, r11, #PLAYERS
+        add r0, r0, r5, lsl #4
+        add r1, r11, #U_NAMEBUF
+        bl copy16
+ap_choose:
+        str r5, [r4]            @ Choose it, then bring it to the front
+        mov r0, r5
+        bl promote
+        pop {r4-r6, pc}
+
+@ ----------------------------------------------------------------------------
+@  pick_player: r0 = 1 to choose White (or you), 2 to choose Black
+@  A list of the players, then Guest, then + New player. The current
+@  choice is selected first. ENTER chooses, backspace deletes a player,
+@  EXIT leaves the choice as it was.
+@    r4 address of the choice    r5 rows    r6 selected row    r7 which
+@    r8 row being drawn    r10 y
+@ ----------------------------------------------------------------------------
+pick_player:
+        push {r4-r8, r10, lr}
+        mov r7, r0
+        add r4, r11, #U_SEL1    @ U_SEL1 or U_SEL2
+        cmp r7, #2
+        it eq
+        addeq r4, #4
+        ldr r6, [r4]            @ Start on the current choice
+        cmp r6, #0
+        it lt
+        ldrlt r6, [r11, #U_NPLAY] @ (the Guest row)
+pk_draw:
+        ldr r5, [r11, #U_NPLAY] @ Rows: players, Guest, New player
+        adds r5, #2
+        cmp r6, r5              @ (after a delete, stay in the list)
+        it ge
+        subge r6, r5, #1
+        bl clear_screen
+        ldr r2, =STR_PICKW      @ Title
+        ldr r0, [r11, #U_NEWSIDE]
+        cmp r0, #16
+        it ne
+        ldrne r2, =STR_PICKYOU
+        cmp r7, #2
+        it eq
+        ldreq r2, =STR_PICKB
+        movs r0, #20
+        movs r1, #4
+        movs r3, #5
+        bl text_at
+        movs r8, #0
+        movs r10, #40
+pk_row:
+        cmp r8, r5
+        bge pk_foot
+        cmp r8, r6              @ Selected: a black bar
+        bne pk_text
+        movs r0, #40
+        mov r1, r10
+        movw r2, #320
+        movs r3, #FH
+        movs r12, #1
+        bl rect_c
+pk_text:
+        add r0, r11, #U_BUF     @ The row's text
+        ldr r1, [r11, #U_NPLAY]
+        cmp r8, r1
+        bgt pk_new
+        mov r1, r8              @ A player (index), or Guest (when
+        ldr r2, [r11, #U_NPLAY] @ the row is just after them)
+        cmp r1, r2
+        it eq
+        mvneq r1, #0
+        bl put_player
+        b pk_put
+pk_new:
+        ldr r1, =STR_NEWPLAYER
+        bl put_str
+pk_put:
+        movs r0, #48
+        mov r1, r10
+        movs r3, #0             @ White on black when selected
+        cmp r8, r6
+        it eq
+        moveq r3, #2
+        bl buf_at
+        adds r8, #1
+        adds r10, #15
+        b pk_row
+pk_foot:
+        movs r0, #20
+        movs r1, #226
+        ldr r2, =STR_PICKKEYS
+        movs r3, #0
+        bl text_at
+        bl refresh
+pk_key:
+        bl wait_key
+        cmp r0, #K_EXIT
+        beq pk_done
+        cmp r0, #K_8            @ Up
+        it ne
+        cmpne r0, #K_UP
+        bne pk_down
+        cmp r6, #0
+        it gt
+        subgt r6, #1
+        b pk_draw
+pk_down:
+        cmp r0, #K_2            @ Down
+        it ne
+        cmpne r0, #K_DOWN
+        bne pk_del
+        subs r1, r5, #1
+        cmp r6, r1
+        it lt
+        addlt r6, #1
+        b pk_draw
+pk_del:
+        cmp r0, #K_BSP          @ Backspace: delete the player
+        bne pk_ok
+        ldr r1, [r11, #U_NPLAY]
+        cmp r6, r1
+        bge pk_key              @ (not Guest or New player)
+        mov r0, r6
+        bl delete_player
+        b pk_draw
+pk_ok:
+        cmp r0, #K_5
+        it ne
+        cmpne r0, #K_ENTER
+        bne pk_key
+        ldr r1, [r11, #U_NPLAY]
+        cmp r6, r1
+        blt pk_player
+        bgt pk_typed
+        mvn r0, #0              @ Guest
+        str r0, [r4]
+        b pk_done
+pk_player:
+        str r6, [r4]            @ A player: chosen, and first in the list
+        mov r0, r6
+        bl promote
+        b pk_done
+pk_typed:
+        bl name_entry           @ New player: type the name
+        cmp r0, #0
+        beq pk_draw             @ Cancelled: back to the list
+        mov r0, r4
+        bl add_player
+pk_done:
+        pop {r4-r8, r10, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  name_entry: type a new name in U_NAMEBUF -> r0 = 1, or 0 if cancelled
+@  Letters are on the keys as in DB48x's alpha mode (KEYLETTERS below),
+@  R/S is a space. The first letter of each word is a capital, the next
+@  ones small; SHIFT swaps that for the next letter. Backspace erases,
+@  ENTER accepts (not an empty name), EXIT cancels.
+@    r4 length    r5 key
+@ ----------------------------------------------------------------------------
+name_entry:
+        push {r4, r5, lr}
+        movs r4, #0
+        strb r4, [r11, #U_NAMEBUF]
+        movs r0, #1             @ First letter: a capital
+        str r0, [r11, #U_CAPS]
+ne_draw:
+        bl clear_screen
+        movs r0, #20
+        movs r1, #10
+        ldr r2, =STR_NEWNAME
+        movs r3, #5
+        bl text_at
+        movs r0, #50            @ The field: a frame with the name in
+        movs r1, #64            @ double size and a cursor after it
+        movw r2, #300
+        movs r3, #40
+        movs r12, #1
+        bl outline
+        add r0, r11, #U_BUF     @ Name and cursor
+        add r1, r11, #U_NAMEBUF
+        bl put_cstr
+        movs r1, #95            @ _
+        strb r1, [r0], #1
+        movs r1, #0
+        strb r1, [r0]
+        movs r0, #60
+        movs r1, #70
+        movs r3, #4
+        bl buf_at
+        movs r0, #20
+        movs r1, #130
+        ldr r2, =STR_NAMEHELP1
+        movs r3, #0
+        bl text_at
+        movs r0, #20
+        movs r1, #148
+        ldr r2, =STR_NAMEHELP2
+        movs r3, #0
+        bl text_at
+        movs r0, #20
+        movs r1, #166
+        ldr r2, =STR_NAMEHELP3
+        movs r3, #0
+        bl text_at
+        bl refresh
+ne_key:
+        bl wait_key
+        mov r5, r0
+        cmp r5, #K_EXIT
+        beq ne_cancel
+        cmp r5, #K_ENTER
+        bne ne_bsp
+        cmp r4, #0
+        beq ne_key              @ Not an empty name
+        movs r0, #1
+        pop {r4, r5, pc}
+ne_bsp:
+        cmp r5, #K_BSP
+        bne ne_shift
+        cmp r4, #0
+        beq ne_key
+        subs r4, #1             @ Erase the last character
+        add r0, r11, #U_NAMEBUF
+        movs r1, #0
+        strb r1, [r0, r4]
+        bl ne_autocaps
+        b ne_draw
+ne_shift:
+        cmp r5, #K_SHIFT        @ SHIFT: capital or small, next letter
+        bne ne_char
+        ldr r0, [r11, #U_CAPS]
+        eor r0, r0, #1
+        str r0, [r11, #U_CAPS]
+        b ne_key
+ne_char:
+        cmp r5, #36             @ Only keys that carry a letter
+        bhi ne_key
+        ldr r0, =KEYLETTERS
+        ldr r1, [r11, #U_BASE]
+        add r0, r1
+        add r0, r0, r5
+        subs r0, #1             @ Letter of key r5 (keys start at 1)
+        ldrb r1, [r0]
+        cmp r1, #0
+        beq ne_key
+        cmp r4, #NAMEMAX
+        bge ne_key              @ Full
+        cmp r1, #32
+        bne ne_letter
+        cmp r4, #0              @ No space first
+        beq ne_key
+        b ne_add
+ne_letter:
+        ldr r0, [r11, #U_CAPS]
+        cmp r0, #0
+        it eq
+        addeq r1, #32           @ Small letter
+ne_add:
+        add r0, r11, #U_NAMEBUF
+        strb r1, [r0, r4]
+        adds r4, #1
+        movs r1, #0
+        strb r1, [r0, r4]
+        bl ne_autocaps
+        b ne_draw
+ne_cancel:
+        movs r0, #0
+        pop {r4, r5, pc}
+@ ne_autocaps: a capital next if the name is empty or ends with a space
+ne_autocaps:                    @ r4 = length
+        movs r0, #1
+        cmp r4, #0
+        beq nac_set
+        add r1, r11, #U_NAMEBUF
+        add r1, r1, r4
+        subs r1, #1             @ Last character
+        ldrb r1, [r1]
+        cmp r1, #32
+        it ne
+        movne r0, #0
+nac_set:
+        str r0, [r11, #U_CAPS]
+        bx lr
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  Texts for the players
+@ ----------------------------------------------------------------------------
+@ The letter of each key in alpha mode (key code - 1 is the index), as in
+@ DB48x: 0 for keys without a letter. R/S (key 36) is a space.
+KEYLETTERS:
+        .byte 65, 66, 67, 68, 69, 70            @ A..F  (keys 1-6)
+        .byte 71, 72, 73, 74, 75, 76            @ G..L  (keys 7-12)
+        .byte 0, 77, 78, 79, 0                  @ ENTER M N O BSP
+        .byte 0, 80, 81, 82, 83                 @ up P Q R S (7 8 9 /)
+        .byte 0, 84, 85, 86, 87                 @ down T U V W (4 5 6 x)
+        .byte 0, 88, 89, 90, 0                  @ SHIFT X Y Z (1 2 3) -
+        .byte 0, 0, 0, 32                       @ EXIT 0 . R/S = space
+SRC_LOADP:      .ascii "IFERR 'ChessPlayers' RCL Explode THEN DROP 0 END"
+SRC_LOADP_END:
+STR_TOLIST:     .asciz " ToList"
+STR_GUEST:      .asciz "Guest"
+STR_MACHINE:    .asciz "Chess level "
+STR_PICKW:      .asciz "White player"
+STR_PICKB:      .asciz "Black player"
+STR_PICKYOU:    .asciz "Who plays?"
+STR_NEWPLAYER:  .asciz "+ New player"
+STR_PICKKEYS:   .asciz "ENTER choose  BSP delete  EXIT back"
+STR_NEWNAME:    .asciz "New player"
+STR_NAMEHELP1:  .asciz "Letters are on the keys, as in ALPHA"
+STR_NAMEHELP2:  .asciz "R/S space    SHIFT capital or small"
+STR_NAMEHELP3:  .asciz "BSP erase    ENTER done   EXIT cancel"
+        .align 2
+
+
+@ ============================================================================
+@  Past games: the list and the replay
+@ ============================================================================
+@  Every game played is recorded in the RPL variable ChessGames, a list
+@  with one entry per game, oldest first. Each entry is a list of five
+@  texts:  { date-and-time  white  black  result  moves }
+@  for example { "2026-12-04 13:56" "Gery" "Chess level 2" "1-0" "dT<L" },
+@  where the moves are written two characters per ply as in ChessGame
+@  ('0' + square number of the start, then of the end, see save.s).
+@  Games played in this run are not stored yet: their records wait on the
+@  RPL stack in a list (U_LOGN of them, see log_game), and are added to
+@  ChessGames at quit. The game list shows both, newest first: row 0 is
+@  the newest game. A game number g counts from the oldest (0) instead:
+@  g < U_HSTORED is entry g + 1 of ChessGames, larger g are in the list
+@  waiting on the stack.
+@  Records are read with Evaluate and an RPL command built in U_BUF, like
+@    IFERR 'ChessGames' RCL 12 Get Explode DROP THEN END
+@  which leaves the five texts of the record on the stack (Explode puts a
+@  list's items on the stack, then their count, which DROP removes).
+@  Reading a stored record copies nothing: RCL and Get push references.
+
+@ ----------------------------------------------------------------------------
+@  count_games: U_HSTORED = number of games in ChessGames (0 if none)
+@ ----------------------------------------------------------------------------
+count_games:
+        push {r4, lr}
+        movs r0, #0
+        str r0, [r11, #U_HSTORED]
+        rpl Depth
+        mov r4, r0
+        ldr r0, =SRC_COUNT
+        ldr r1, [r11, #U_BASE]
+        add r0, r1
+        movs r1, #SRC_COUNT_END - SRC_COUNT
+        rpl Evaluate
+        cmp r0, #0
+        bne cg_done
+        rpl Depth
+        cmp r0, r4
+        ble cg_done
+        add r0, r11, #U_TLEN
+        rpl PopInteger
+        cmp r0, #0
+        bne cg_done
+        ldr r0, [r11, #U_TLEN]
+        str r0, [r11, #U_HSTORED]
+cg_done:
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  fetch_record: r0 = game number g, r1 = 1 if the list of new records is
+@  on top of the RPL stack, 2 if it is just below the top
+@  -> r0 = 1 with the five texts of the record pushed, 0 if it could not
+@  be read (nothing is left on the stack then)
+@    r4 g    r5 level of the list    r6 depth before
+@ ----------------------------------------------------------------------------
+fetch_record:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r5, r1
+        rpl Depth
+        mov r6, r0
+        add r0, r11, #U_BUF     @ Build the command
+        ldr r2, [r11, #U_HSTORED]
+        cmp r4, r2
+        bge fr_new
+        ldr r1, =STR_FRSTORED   @ IFERR 'ChessGames' RCL <g+1>
+        bl put_str
+        adds r1, r4, #1
+        b fr_num
+fr_new:
+        ldr r1, =STR_FRDUP      @ IFERR DUP <g-stored+1>, or OVER
+        cmp r5, #2
+        it eq
+        ldreq r1, =STR_FROVER
+        bl put_str
+        ldr r2, [r11, #U_HSTORED]
+        sub r1, r4, r2
+        adds r1, #1
+fr_num:
+        bl put_num
+        ldr r1, =STR_FREND      @  Get Explode DROP THEN END
+        bl put_str
+        add r1, r11, #U_BUF
+        sub r1, r0, r1
+        add r0, r11, #U_BUF
+        rpl Evaluate
+        rpl Depth               @ Exactly five more: a good record
+        sub r4, r0, r6
+        cmp r4, #5
+        beq fr_ok
+fr_drop:                        @ Anything else: drop it
+        cmp r4, #0
+        ble fr_bad
+        ldr r0, =SRC_DROP
+        ldr r1, [r11, #U_BASE]
+        add r0, r1
+        movs r1, #4
+        rpl Evaluate
+        subs r4, #1
+        b fr_drop
+fr_bad:
+        movs r0, #0
+        pop {r4-r6, pc}
+fr_ok:
+        movs r0, #1
+        pop {r4-r6, pc}
+
+@ ----------------------------------------------------------------------------
+@  fill_rows: r0 = first row: read the rows of a page into the row cache
+@  Each row is 64 bytes at HROWS: date and time +0 (16 characters and a
+@  zero), White +20 and Black +36 (up to 15 characters and a zero),
+@  result +52 (up to 11). A row that cannot be read shows a question mark.
+@    r4 row    r5 last row + 1    r6 slot    r7 total
+@ ----------------------------------------------------------------------------
+fill_rows:
+        push {r4-r7, lr}
+        mov r4, r0
+        str r4, [r11, #U_HCACHE]
+        bl total_games
+        mov r7, r0
+        add r5, r4, #HROWMAX
+        cmp r5, r7
+        it gt
+        movgt r5, r7
+        add r6, r11, #HROWS
+frw_loop:
+        cmp r4, r5
+        bge frw_done
+        sub r0, r7, r4          @ g = total - 1 - row
+        subs r0, #1
+        movs r1, #1
+        bl fetch_record
+        cmp r0, #0
+        beq frw_bad
+        mov r0, r6              @ Moves: not needed here
+        movs r1, #0
+        bl pop_into
+        add r0, r6, #52         @ Result
+        movs r1, #11
+        bl pop_into
+        add r0, r6, #36         @ Black
+        movs r1, #15
+        bl pop_into
+        add r0, r6, #20         @ White
+        movs r1, #15
+        bl pop_into
+        mov r0, r6              @ Date and time
+        movs r1, #16
+        bl pop_into
+        b frw_next
+frw_bad:
+        movs r0, #63            @ ?
+        strb r0, [r6]
+        movs r0, #0
+        strb r0, [r6, #1]
+        strb r0, [r6, #20]
+        strb r0, [r6, #36]
+        strb r0, [r6, #52]
+frw_next:
+        adds r4, #1
+        adds r6, #64
+        b frw_loop
+frw_done:
+        pop {r4-r7, pc}
+
+@ total_games: -> r0 = games stored plus games recorded in this run
+total_games:
+        ldr r0, [r11, #U_HSTORED]
+        ldr r1, [r11, #U_LOGN]
+        add r0, r0, r1
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  history_screen: the list of past games, newest first
+@  HROWMAX rows per page: date and time, White, Black, result. Up and
+@  down move the selection, 4 and 6 go a page back or forward, ENTER
+@  replays the selected game, EXIT goes back to the title screen.
+@  The rows of the page shown are kept in the row cache, read again only
+@  when the page changes (each read leaves a little garbage in RPL
+@  memory, so the list does not reread rows it already has).
+@    r4 total    r5 first row of the page    r6 row    r7 y
+@ ----------------------------------------------------------------------------
+history_screen:
+        push {r4-r7, lr}
+        bl count_games
+        bl total_games
+        mov r4, r0
+        cmp r4, #0
+        bne hs_some
+        bl clear_screen         @ Nothing to show
+        movs r0, #20
+        movs r1, #100
+        ldr r2, =STR_NOGAMES
+        movs r3, #5
+        bl text_at
+        movs r0, #20
+        movs r1, #150
+        ldr r2, =STR_PRESSKEY
+        movs r3, #0
+        bl text_at
+        bl refresh
+        bl wait_key
+        pop {r4-r7, pc}
+hs_some:
+        movs r0, #0
+        str r0, [r11, #U_HSEL]
+        mvn r0, #0
+        str r0, [r11, #U_HCACHE]
+hs_draw:
+        ldr r0, [r11, #U_HSEL]  @ First row of the page
+        movs r1, #HROWMAX
+        udiv r5, r0, r1
+        mul r5, r5, r1
+        ldr r0, [r11, #U_HCACHE]
+        cmp r0, r5
+        beq hs_paint
+        mov r0, r5              @ Not in the cache: read the page
+        bl fill_rows
+hs_paint:
+        bl clear_screen
+        add r0, r11, #U_BUF     @ Past games (N)
+        ldr r1, =STR_PASTGAMES
+        bl put_str
+        mov r1, r4
+        bl put_num
+        movs r1, #41            @ )
+        strb r1, [r0], #1
+        movs r1, #0
+        strb r1, [r0]
+        movs r0, #4
+        movs r1, #4
+        movs r3, #0
+        bl buf_at
+        mov r6, r5
+        movs r7, #24
+hs_row:
+        add r0, r5, #HROWMAX
+        cmp r6, r0
+        bge hs_foot
+        cmp r6, r4
+        bge hs_foot
+        mov r0, r6
+        mov r1, r7
+        bl draw_hrow
+        adds r6, #1
+        adds r7, #15
+        b hs_row
+hs_foot:
+        movs r0, #4
+        movs r1, #226
+        ldr r2, =STR_HISTKEYS
+        movs r3, #0
+        bl text_at
+        bl refresh
+hs_key:
+        bl wait_key
+        ldr r1, [r11, #U_HSEL]
+        cmp r0, #K_EXIT
+        beq hs_done
+        cmp r0, #K_8            @ Up: a newer game
+        it ne
+        cmpne r0, #K_UP
+        bne hs_down
+        cmp r1, #0
+        it gt
+        subgt r1, #1
+        b hs_set
+hs_down:
+        cmp r0, #K_2            @ Down: an older game
+        it ne
+        cmpne r0, #K_DOWN
+        bne hs_pgup
+        subs r2, r4, #1
+        cmp r1, r2
+        it lt
+        addlt r1, #1
+        b hs_set
+hs_pgup:
+        cmp r0, #K_4            @ 4: a page of newer games
+        bne hs_pgdn
+        subs r1, #HROWMAX
+        cmp r1, #0
+        it lt
+        movlt r1, #0
+        b hs_set
+hs_pgdn:
+        cmp r0, #K_6            @ 6: a page of older games
+        bne hs_play
+        adds r1, #HROWMAX
+        subs r2, r4, #1
+        cmp r1, r2
+        it gt
+        movgt r1, r2
+        b hs_set
+hs_play:
+        cmp r0, #K_5            @ ENTER or 5: replay it
+        it ne
+        cmpne r0, #K_ENTER
+        bne hs_key
+        sub r0, r4, r1          @ g = total - 1 - row
+        subs r0, #1
+        bl replay
+        mvn r0, #0              @ The replay used the cache memory
+        str r0, [r11, #U_HCACHE]
+        b hs_draw
+hs_set:
+        str r1, [r11, #U_HSEL]
+        b hs_draw
+hs_done:
+        pop {r4-r7, pc}
+
+@ ----------------------------------------------------------------------------
+@  draw_hrow: r0 = row, r1 = y: one row of the game list from the cache
+@  Columns, a character apart: date and time (16 characters) at x = 2,
+@  White (up to 13) at 121, Black at 219, result at 317. The selected row
+@  is white on a black bar.
+@    r4 cache slot    r5 y    r6 flags
+@ ----------------------------------------------------------------------------
+draw_hrow:
+        push {r4-r6, lr}
+        mov r5, r1
+        ldr r2, [r11, #U_HCACHE] @ Slot = HROWS + 64 * (row - first)
+        sub r2, r0, r2
+        add r4, r11, #HROWS
+        add r4, r4, r2, lsl #6
+        movs r6, #0
+        ldr r1, [r11, #U_HSEL]
+        cmp r0, r1
+        bne dh_text
+        movs r6, #2             @ Selected
+        movs r0, #0
+        mov r1, r5
+        movw r2, #400
+        movs r3, #FH
+        movs r12, #1
+        bl rect_c
+dh_text:
+        movs r0, #2
+        mov r1, r5
+        mov r2, r4
+        mov r3, r6
+        bl draw_text
+        movs r0, #121
+        mov r1, r5
+        add r2, r4, #20
+        mov r3, r6
+        bl draw_text
+        movs r0, #219
+        mov r1, r5
+        add r2, r4, #36
+        mov r3, r6
+        bl draw_text
+        movw r0, #317
+        mov r1, r5
+        add r2, r4, #52
+        mov r3, r6
+        bl draw_text
+        pop {r4-r6, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  replay: r0 = game number: replay that game
+@  The game in progress (if any) is kept as a ChessGame text on the RPL
+@  stack meanwhile, and read back at the end, since the replay uses the
+@  same board, history and names. The record's moves are read into HIST
+@  and checked one by one from the start position (as when a saved game
+@  is loaded); U_RPLEN is how many were legal. The board then goes back
+@  to the start and U_NHIST counts the plies shown: stepping forward is
+@  play_move with the next move of the history (which writes the same
+@  move again), stepping back is undo_one, as in a game.
+@  Keys: 6 next move, 4 back, 8 or up to the start, 2 or down to the
+@  end, 5 or ENTER plays the moves one after the other until a key is
+@  pressed, F3 turns the board, EXIT goes back to the list.
+@    r4 game number, then key    r5 1 if a game in progress was kept
+@ ----------------------------------------------------------------------------
+replay:
+        push {r4-r6, lr}
+        mov r4, r0
+        ldr r5, [r11, #U_SAVED]
+        cmp r5, #0
+        beq rp_fetch
+        bl build_save           @ Keep the game in progress
+rp_fetch:
+        mov r0, r4              @ The list of new records is on top, or
+        movs r1, #1             @ under the kept game
+        cmp r5, #0
+        it ne
+        movne r1, #2
+        bl fetch_record
+        cmp r0, #0
+        beq rp_restore
+        add r0, r11, #HIST      @ Moves, straight into the history
+        movw r1, #HISTMAX * 2
+        bl pop_into
+        ldr r6, [r11, #U_TLEN]  @ r6 = their length
+        movw r0, #HISTMAX * 2
+        cmp r6, r0
+        it gt
+        movgt r6, r0
+        add r0, r11, #U_RESULT
+        movs r1, #15
+        bl pop_into
+        add r0, r11, #B_NAME
+        movs r1, #15
+        bl pop_into
+        add r0, r11, #W_NAME
+        movs r1, #15
+        bl pop_into
+        add r0, r11, #U_GDATE
+        movs r1, #16
+        bl pop_into
+        movs r0, #16            @ Show it as a two-player game, White
+        str r0, [r11, #U_HUMAN] @ at the bottom
+        bl start_position
+        bl reset_state
+        mov r0, r6              @ Check and keep the moves
+        bl load_pairs
+        ldr r0, [r11, #U_NHIST]
+        str r0, [r11, #U_RPLEN]
+        movs r0, #1
+        str r0, [r11, #U_REPLAY]
+        mvn r0, #0              @ No cursor
+        str r0, [r11, #U_CUR]
+        bl rp_start
+rp_draw:
+        bl draw_all
+rp_key:
+        bl wait_key
+        mov r4, r0
+        cmp r4, #K_EXIT
+        beq rp_leave
+        cmp r4, #K_6            @ Next
+        bne rp_back
+        bl rp_next
+        b rp_draw
+rp_back:
+        cmp r4, #K_4            @ Back
+        bne rp_home
+        bl undo_one
+        b rp_draw
+rp_home:
+        cmp r4, #K_8            @ Start
+        it ne
+        cmpne r4, #K_UP
+        bne rp_end
+        bl rp_start
+        b rp_draw
+rp_end:
+        cmp r4, #K_2            @ End
+        it ne
+        cmpne r4, #K_DOWN
+        bne rp_flip
+        ldr r0, [r11, #U_RPLEN]
+        bl goto_ply
+        ldr r0, [r11, #U_RPLEN]
+        str r0, [r11, #U_NHIST]
+        movs r1, #0             @ Last move: the final one
+        cmp r0, #0
+        beq rp_last
+        add r1, r11, #HIST
+        subs r0, #1
+        ldrh r1, [r1, r0, lsl #1]
+rp_last:
+        str r1, [r11, #U_LAST]
+        b rp_draw
+rp_flip:
+        cmp r4, #K_F3           @ Turn the board around
+        bne rp_auto
+        ldr r0, [r11, #U_FLIP]
+        eor r0, r0, #1
+        str r0, [r11, #U_FLIP]
+        b rp_draw
+rp_auto:
+        cmp r4, #K_5            @ Play the moves until a key is pressed
+        it ne
+        cmpne r4, #K_ENTER
+        bne rp_key
+rp_aloop:
+        ldr r0, [r11, #U_NHIST]
+        ldr r1, [r11, #U_RPLEN]
+        cmp r0, r1
+        bge rp_draw             @ The end
+        bl rp_next
+        bl draw_all
+        ldr r0, [r11, #U_NHIST] @ That was the last move: stop now
+        ldr r1, [r11, #U_RPLEN]
+        cmp r0, r1
+        bge rp_key
+        movw r0, #900           @ Time to look at it
+        bl wait_or_key
+        cmp r0, #0
+        beq rp_aloop
+        b rp_draw               @ A key: stop
+rp_leave:
+        movs r0, #0
+        str r0, [r11, #U_REPLAY]
+rp_restore:
+        cmp r5, #0              @ Back to the game in progress,
+        beq rp_fresh
+        bl parse_saved          @ which is on top of the stack
+        pop {r4-r6, pc}
+rp_fresh:
+        bl new_game             @ or a fresh board
+        pop {r4-r6, pc}
+
+@ rp_start: replay: back to the start position
+rp_start:
+        push {r4, lr}
+        movs r0, #0
+        bl goto_ply
+        movs r0, #0
+        str r0, [r11, #U_NHIST]
+        str r0, [r11, #U_LAST]
+        pop {r4, pc}
+
+@ rp_next: replay: play the next move, if any
+rp_next:
+        push {r4, lr}
+        ldr r0, [r11, #U_NHIST]
+        ldr r1, [r11, #U_RPLEN]
+        cmp r0, r1
+        bge rpn_done
+        add r1, r11, #HIST
+        ldrh r0, [r1, r0, lsl #1]
+        bl play_move
+rpn_done:
+        pop {r4, pc}
+
+@ wait_or_key: r0 = milliseconds: wait that long, or until a key is
+@ pressed -> r0 = 1 if a key was pressed (it is taken out of the buffer)
+@    r4 time left
+wait_or_key:
+        push {r4, lr}
+        mov r4, r0
+wok_loop:
+        ldr r3, =KEY_EMPTY
+        blx r3
+        cmp r0, #0
+        beq wok_key
+        cmp r4, #0
+        ble wok_none
+        movs r0, #20
+        ldr r3, =SYS_DELAY
+        blx r3
+        subs r4, #20
+        b wok_loop
+wok_key:
+        ldr r3, =KEY_POP
+        blx r3
+        movs r0, #1
+        pop {r4, pc}
+wok_none:
+        movs r0, #0
+        pop {r4, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  draw_rpanel: the side panel during a replay (draw_panel comes here)
+@    y = 2    Replay, double size
+@    y = 34   date and time of the game
+@    y = 49   White: name     y = 64   Black: name
+@    y = 79   Result: 1-0     y = 94   Ply n of N
+@    y = 112  the last five full moves up to the position shown
+@    y = 195  the keys, three lines
+@ ----------------------------------------------------------------------------
+draw_rpanel:
+        push {r4, lr}
+        movs r0, #PX0           @ Clear the panel area
+        movs r1, #0
+        movs r2, #400 - PX0
+        movs r3, #240
+        movs r12, #0
+        bl rect_c
+        movs r0, #PX
+        movs r1, #2
+        ldr r2, =STR_REPLAY
+        movs r3, #5
+        bl text_at
+        movs r0, #PX            @ Date
+        movs r1, #34
+        add r2, r11, #U_GDATE
+        movs r3, #0
+        bl draw_text
+        add r0, r11, #U_BUF     @ White: name
+        ldr r1, =STR_WHITEC
+        bl put_str
+        add r1, r11, #W_NAME
+        bl put_cstr
+        movs r0, #PX
+        movs r1, #49
+        movs r3, #0
+        bl buf_at
+        add r0, r11, #U_BUF     @ Black: name
+        ldr r1, =STR_BLACKC
+        bl put_str
+        add r1, r11, #B_NAME
+        bl put_cstr
+        movs r0, #PX
+        movs r1, #64
+        movs r3, #0
+        bl buf_at
+        add r0, r11, #U_BUF     @ Result: 1-0
+        ldr r1, =STR_RESULTC
+        bl put_str
+        add r1, r11, #U_RESULT
+        bl put_cstr
+        movs r0, #PX
+        movs r1, #79
+        movs r3, #0
+        bl buf_at
+        add r0, r11, #U_BUF     @ Ply n of N
+        ldr r1, =STR_PLY
+        bl put_str
+        ldr r1, [r11, #U_NHIST]
+        bl put_num
+        ldr r1, =STR_OF
+        bl put_str
+        ldr r1, [r11, #U_RPLEN]
+        bl put_num
+        movs r0, #PX
+        movs r1, #94
+        movs r3, #0
+        bl buf_at
+        movs r0, #112           @ The moves
+        movs r1, #5
+        bl draw_moves
+        movs r0, #PX            @ Keys
+        movs r1, #195
+        ldr r2, =STR_RKEYS1
+        movs r3, #0
+        bl text_at
+        movs r0, #PX
+        movs r1, #210
+        ldr r2, =STR_RKEYS2
+        movs r3, #0
+        bl text_at
+        movs r0, #PX
+        movs r1, #225
+        ldr r2, =STR_RKEYS3
+        movs r3, #0
+        bl text_at
+        pop {r4, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  Texts for the game list and the replay
+@ ----------------------------------------------------------------------------
+SRC_COUNT:      .ascii "IFERR 'ChessGames' RCL Size THEN DROP 0 END"
+SRC_COUNT_END:
+SRC_DROP:       .ascii "DROP"
+STR_FRSTORED:   .asciz "IFERR 'ChessGames' RCL "
+STR_FRDUP:      .asciz "IFERR DUP "
+STR_FROVER:     .asciz "IFERR OVER "
+STR_FREND:      .asciz " Get Explode DROP THEN END"
+STR_NOGAMES:    .asciz "No games yet"
+STR_PRESSKEY:   .asciz "Press a key"
+STR_PASTGAMES:  .asciz "Past games ("
+STR_HISTKEYS:   .asciz "ENTER replay   4 6 page   EXIT back"
+STR_REPLAY:     .asciz "Replay"
+STR_RESULTC:    .asciz "Result: "
+STR_PLY:        .asciz "Ply "
+STR_OF:         .asciz " of "
+STR_RKEYS1:     .asciz "4 6 back, next"
+STR_RKEYS2:     .asciz "8 2 start, end"
+STR_RKEYS3:     .asciz "5 play  EXIT list"
+        .align 2
+
+@ ============================================================================
+@  The variables: ChessGame (an unfinished game) and ChessGames (records)
+@ ============================================================================
+@  ChessGame is a text: CHESS3, your side (w, b, or 2 for two players),
+@  the level, the board flip (0 or 1), the date and time the game started
+@  (YYYY-MM-DD HH:MM, 16 characters), the White player's name and a |,
+@  the Black player's name and a |, then every move as two characters:
+@  '0' plus the square number (a8 is 0, h1 is 63) for where it starts and
+@  ends. Older saves are read too: CHESS2 (no date and names, the moves
+@  right after the flip) and the first format (the start position, then
+@  four characters like e2e4 per move).
+@  ChessGames gets one record per game, see history.s.
 @  Reading a variable only creates temporaries, so it is done at the start.
 @  Storing one moves this code, so quit does it last, as a jump to Evaluate.
 @  Texts are built in SAVEBUF in parts of up to CWMAX bytes, pushed on the
 @  RPL stack and joined with +, which also only creates temporaries.
 @
 @  Example: a game where White played e2-e4 and Black e7-e5, level 2,
-@  board not turned, you as White, is saved as
-@      CHESS2w20dT<L
+@  board not turned, Gery as White against the machine, is saved as
+@      CHESS3w202026-12-04 13:56Gery|Chess level 2|dT<L
 @  because e2 is square 52, written as character '0' + 52 = d, e4 is 36
 @  (T), e7 is 12 (<) and e5 is 28 (L).
 @  Each square is one character from '0' (a8) to 'o' (h1), so a whole
@@ -4051,6 +5610,8 @@ TRANK:          .byte 4, 2, 3, 5, 6, 3, 2, 4
 @    PushText         r0 = bytes, r1 = length: push a text object
 @    PopText          r0 = buffer, r1 = address of its size (updated with
 @                     the length read): pop a text object into the buffer
+@    PushInteger      r0 = value: push an integer
+@    PopInteger       r0 = address of a word: pop an integer into it
 @  All of them may create objects in RPL memory, which is fine (see the
 @  notes in head.s): only STO and PURGE are kept for the very end.
 @ ============================================================================
@@ -4059,18 +5620,12 @@ TRANK:          .byte 4, 2, 3, 5, 6, 3, 2, 4
 @  load_game: read ChessGame, if there is one, and replay its moves
 @  Evaluates IFERR 'ChessGame' RCL THEN DROP END: if the variable exists
 @  its text ends up on the stack, if not the stack is left as it was
-@  (that is how we tell, by comparing the depth). The text is popped
-@  into the history area, 8 bytes before HIST: each move read (2 or 4
-@  characters) is written as a 2-byte halfword at HIST + 2 * n, which is
-@  always behind the characters still to be read, so text and history
-@  can share the space.
-@  Every move is checked with find_legal: a damaged text just stops the
-@  replay at the first bad move. Sets U_SAVED if a game is in progress.
-@    r4 depth before    r5 text length    r6 text    r7 read position
-@    r8 from square while reading a move
+@  (that is how we tell, by comparing the depth). parse_saved does the
+@  rest. Sets U_SAVED if a game is in progress.
+@    r4 depth before
 @ ----------------------------------------------------------------------------
 load_game:                      @ Load ChessGame if there is one
-        push {r4-r8, lr}
+        push {r4, lr}
         movs r0, #0
         str r0, [r11, #U_SAVED]
         rpl Depth
@@ -4085,122 +5640,232 @@ load_game:                      @ Load ChessGame if there is one
         rpl Depth               @ Nothing new on the stack: no game
         cmp r0, r4
         ble lg_done
-        movw r0, #WORK - HIST + 8 @ Room from HIST - 8 to the end of WORK
-        str r0, [r11, #U_TLEN]  @ Read into the history area: each move
-        add r0, r11, #HIST - 8  @ is stored behind the place it is read
-        add r1, r11, #U_TLEN
-        rpl PopText
+        bl parse_saved
+lg_done:
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  parse_saved: pop a ChessGame text from the RPL stack and load it:
+@  side, level, flip, date, names and every move, each checked with
+@  find_legal (a damaged text just stops at the first bad move). Also used
+@  to get the game in progress back after a replay.
+@  The text is read into LOADBUF, which ends where the work area's names
+@  start. The moves must end up as halfwords in HIST, which starts 64
+@  bytes into LOADBUF: in the CHESS2 and CHESS3 formats the moves are
+@  first moved up so that they start exactly at HIST, then converted in
+@  place (each pair of characters becomes a halfword at the same place,
+@  load_pairs). In the first format a move takes 4 characters, so the
+@  text is always ahead of the halfwords written and is read where it is.
+@    r5 text length    r6 text    r7 read position    r8 from square
+@ ----------------------------------------------------------------------------
+parse_saved:
+        push {r4-r8, lr}
+        add r0, r11, #LOADBUF
+        movw r1, #LOADCAP
+        bl pop_into
         cmp r0, #0
-        bne lg_done             @ Not a text, or too long
+        bne psv_done             @ Not a text
         ldr r5, [r11, #U_TLEN]  @ r5 = length
-        movw r0, #WORK - HIST + 8
+        movw r0, #LOADCAP
         cmp r5, r0
-        bgt lg_done
-        add r6, r11, #HIST - 8  @ r6 = text
-        ldr r1, =STR_SAVEHDR    @ CHESS2?
+        bgt psv_done             @ Too long for us
+        add r6, r11, #LOADBUF   @ r6 = text
+        ldr r1, =STR_SAVEHDR    @ CHESS?
         ldr r0, [r11, #U_BASE]
         add r1, r0
         movs r2, #0
-lg_hdr:
-        ldrb r0, [r6, r2]       @ Compare the first 6 characters
+psv_hdr:
+        ldrb r0, [r6, r2]       @ Compare the first 5 characters
         ldrb r3, [r1, r2]
         cmp r0, r3
-        bne lg_v1               @ Different: maybe the older format
+        bne psv_v1               @ Different: maybe the first format
         adds r2, #1
-        cmp r2, #6
-        blt lg_hdr
-
-        cmp r5, #9              @ CHESS2 + side, level, flip
-        blt lg_done
+        cmp r2, #5
+        blt psv_hdr
+        cmp r5, #9              @ CHESSn + side, level, flip
+        blt psv_done
         ldrb r0, [r6, #6]       @ Side, and a fresh start position
         bl side_of_char
         ldrb r0, [r6, #7]       @ Level and flip
         ldrb r1, [r6, #8]
         bl level_flip
-        movs r7, #9             @ Moves: two characters each
-lg_move2:
-        adds r0, r7, #2         @ A whole move left in the text?
-        cmp r0, r5
-        bgt lg_end
-        ldrb r0, [r6, r7]       @ From: character - '0' = square 0..63
-        subs r0, #48
-        cmp r0, #63
-        bhi lg_end              @ (unsigned: also below '0')
-        bl to88
-        mov r8, r0
-        adds r0, r7, #1         @ To
-        ldrb r0, [r6, r0]
-        subs r0, #48
-        cmp r0, #63
-        bhi lg_end
-        bl to88
-        orr r0, r8, r0, lsl #7  @ Move = from | to << 7
-        bl load_move            @ Play it if legal
-        cmp r0, #0
-        beq lg_end
-        adds r7, #2
-        b lg_move2
+        ldrb r0, [r6, #5]
+        cmp r0, #51             @ CHESS3: date and names follow
+        beq psv_v3
+        bl set_game_names       @ CHESS2: the names chosen now, and
+        bl set_game_date        @ dated now
+        movs r7, #9             @ Moves after the flip
+        b psv_moves
+psv_v3:
+        cmp r5, #25             @ Date and time: 16 characters
+        blt psv_done
+        add r0, r11, #U_GDATE
+        movs r1, #0
+psv_date:
+        adds r2, r1, #9
+        ldrb r2, [r6, r2]
+        strb r2, [r0, r1]
+        adds r1, #1
+        cmp r1, #16
+        blt psv_date
+        movs r2, #0
+        strb r2, [r0, r1]
+        add r0, r6, #25         @ White's name, up to the |
+        add r1, r11, #W_NAME
+        add r2, r6, r5
+        bl copy_field
+        add r1, r11, #B_NAME    @ Black's name
+        add r2, r6, r5
+        bl copy_field
+        sub r7, r0, r6          @ The moves start after them
+psv_moves:
+        subs r4, r5, r7         @ r4 = length of the moves
+        add r0, r11, #HIST      @ Move them up to HIST
+        add r1, r6, r7
+        mov r2, r4
+        bl move_up
+        mov r0, r4              @ And replay them
+        bl load_pairs
+        b psv_end
 
-@ The older format (version 1): the 70-character position text, side,
-@ level, flip, 4 digits of plies dropped, then moves like e2e4. Only
-@ saves that start at the start position with nothing dropped can be
-@ replayed (the new history has no other starting point).
-lg_v1:                          @ Older save: it must start from the
+@ The first format: the 70-character position text, side, level, flip,
+@ 4 digits of plies dropped, then moves like e2e4. Only saves that start
+@ at the start position with nothing dropped can be replayed (the new
+@ history has no other starting point).
+psv_v1:                          @ Older save: it must start from the
         cmp r5, #77             @ start position, with no moves dropped
-        blt lg_done
+        blt psv_done
         ldr r1, =STR_STARTPOS
         ldr r0, [r11, #U_BASE]
         add r1, r0
         movs r2, #0
-lg_v1pos:
+psv_v1pos:
         ldrb r0, [r6, r2]       @ The position must be the start one
         ldrb r3, [r1, r2]
         cmp r0, r3
-        bne lg_done
+        bne psv_done
         adds r2, #1
         cmp r2, #70
-        blt lg_v1pos
-lg_v1off:
+        blt psv_v1pos
+psv_v1off:
         ldrb r0, [r6, r2]       @ Characters 73..76 must be 0000
         cmp r2, #73
-        blt lg_v1next
+        blt psv_v1next
         cmp r0, #48             @ 0000 plies dropped
-        bne lg_done
-lg_v1next:
+        bne psv_done
+psv_v1next:
         adds r2, #1
         cmp r2, #77
-        blt lg_v1off
+        blt psv_v1off
         ldrb r0, [r6, #70]      @ Side
         bl side_of_char
         ldrb r0, [r6, #71]      @ Level and flip
         ldrb r1, [r6, #72]
         bl level_flip
+        bl set_game_names       @ Names chosen now, dated now
+        bl set_game_date
         movs r7, #77            @ Moves: four characters each
-lg_move1:
+psv_move1:
         adds r0, r7, #4
         cmp r0, r5
-        bgt lg_end
+        bgt psv_end
         add r0, r6, r7          @ From, like e2
         bl parse_sq
         mov r8, r0
         cmp r8, #0
-        blt lg_end
+        blt psv_end
         add r0, r6, r7          @ To, like e4
         adds r0, #2
         bl parse_sq
         cmp r0, #0
-        blt lg_end
+        blt psv_end
         orr r0, r8, r0, lsl #7
         bl load_move
         cmp r0, #0
-        beq lg_end
+        beq psv_end
         adds r7, #4
-        b lg_move1
-lg_end:
+        b psv_move1
+psv_end:
         bl game_status          @ Status of the position reached,
         bl unfinished           @ and is the game still going?
-lg_done:
+psv_done:
         pop {r4-r8, pc}
+
+@ copy_field: r0 = text, r1 = destination, r2 = end of the text: copy up
+@ to the next | (at most 15 characters are kept, then a zero)
+@ -> r0 = just after the | (or the end of the text)
+copy_field:
+        push {r4, lr}
+        movs r4, #0             @ Characters kept
+cf_loop:
+        cmp r0, r2
+        bhs cf_end
+        ldrb r3, [r0], #1
+        cmp r3, #124            @ |
+        beq cf_end
+        cmp r4, #15
+        bge cf_loop
+        strb r3, [r1, r4]
+        adds r4, #1
+        b cf_loop
+cf_end:
+        movs r3, #0
+        strb r3, [r1, r4]
+        pop {r4, pc}
+
+@ move_up: r0 = destination, r1 = source, r2 = count, destination at or
+@ above the source: copy the bytes, the last one first, so that the
+@ overlap is safe
+move_up:
+        cmp r2, #0
+        it le
+        bxle lr
+mu_loop:
+        subs r2, #1
+        ldrb r3, [r1, r2]
+        strb r3, [r0, r2]
+        bne mu_loop
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  load_pairs: r0 = length: the moves at HIST, two characters each ('0' +
+@  square of the start, then of the end), replayed from the position on
+@  the board. Each legal move is made and kept as a halfword at HIST + 2n,
+@  which is where its two characters were, so the text is converted in
+@  place. Stops at the first character pair that is not a legal move.
+@    r4 read position    r5 length    r6 from square
+@ ----------------------------------------------------------------------------
+load_pairs:
+        push {r4-r6, lr}
+        mov r5, r0
+        movs r4, #0
+lpr_loop:
+        adds r0, r4, #2         @ A whole move left?
+        cmp r0, r5
+        bgt lpr_done
+        add r1, r11, #HIST      @ From: character - '0' = square 0..63
+        ldrb r0, [r1, r4]
+        subs r0, #48
+        cmp r0, #63
+        bhi lpr_done            @ (unsigned: also below '0')
+        bl to88
+        mov r6, r0
+        add r1, r11, #HIST      @ To
+        adds r2, r4, #1
+        ldrb r0, [r1, r2]
+        subs r0, #48
+        cmp r0, #63
+        bhi lpr_done
+        bl to88
+        orr r0, r6, r0, lsl #7  @ Move = from | to << 7
+        bl load_move            @ Play it if legal (writes HIST + r4)
+        cmp r0, #0
+        beq lpr_done
+        adds r4, #2
+        b lpr_loop
+lpr_done:
+        pop {r4-r6, pc}
+        .ltorg
 
 @ side_of_char: r0 = w, b or 2 (two players): set the side, then a fresh
 @ game from the start position for the moves to be replayed on
@@ -4430,7 +6095,7 @@ eval_plus:                      @ Join the two texts on the stack
         .ltorg
 
 @ ----------------------------------------------------------------------------
-@  ChessGame and ChessLog texts
+@  ChessGame text and game records
 @ ----------------------------------------------------------------------------
 
 @ build_save: push the ChessGame text for the current game -> r0 = 0
@@ -4439,7 +6104,7 @@ eval_plus:                      @ Join the two texts on the stack
 build_save:                     @ Push the ChessGame text -> r0 = 0
         push {r4-r6, lr}
         bl cw_begin
-        ldr r0, =STR_SAVEHDR    @ CHESS2
+        ldr r0, =STR_SAVEHDR    @ CHESS3
         bl cw_label
         ldr r1, [r11, #U_HUMAN] @ Side: w, b or 2
         movs r0, #119           @ w
@@ -4456,11 +6121,28 @@ build_save:                     @ Push the ChessGame text -> r0 = 0
         ldr r0, [r11, #U_FLIP]  @ Flip digit
         adds r0, #48
         bl cw_char
+        add r0, r11, #U_GDATE   @ Date and time
+        bl cw_text
+        add r0, r11, #W_NAME    @ Names, each followed by |
+        bl cw_text
+        movs r0, #124
+        bl cw_char
+        add r0, r11, #B_NAME
+        bl cw_text
+        movs r0, #124
+        bl cw_char
+        bl cw_moves             @ The moves
+        bl cw_end
+        pop {r4-r6, pc}
+
+@ cw_moves: add every move of the history, two characters each
+cw_moves:
+        push {r4-r6, lr}
         ldr r4, [r11, #U_NHIST]
         movs r5, #0
-bs_mv:
+cwm_loop:
         cmp r5, r4
-        bge bs_done
+        bge cwm_done
         add r0, r11, #HIST
         ldrh r6, [r0, r5, lsl #1]
         and r0, r6, #0x7F       @ From: '0' + square 0..63
@@ -4472,59 +6154,34 @@ bs_mv:
         adds r0, #48
         bl cw_char
         adds r5, #1
-        b bs_mv
-bs_done:
-        bl cw_end
+        b cwm_loop
+cwm_done:
         pop {r4-r6, pc}
 
 @ ----------------------------------------------------------------------------
-@  log_game: add the current game to the ChessLog text waiting on the
-@  RPL stack (nothing for a game without moves). The first game logged
-@  in this run starts the text, later ones are joined to it with +, and
-@  U_LOGN says that a text is waiting. At quit, main_quit adds it to the
-@  ChessLog variable (or creates it).
-@  An entry looks like:
-@    White: You  Black: Chess level 2  Result: 1-0
-@    1. e2-e4 e7-e5 2. Ng1-f3 Nb8-c6 ... (6 full moves per line)
-@    (blank line)
-@  The moves are written by replaying the game from the start with
-@  entry_step, which gives the piece, capture and check of each move.
-@    r4 side, then plies    r5 ply
+@  log_game: record the current game (nothing for a game without moves)
+@  Pushes the five texts of the record (date and time, White, Black,
+@  result, moves), makes them a list with 5 ToList, and adds it to the
+@  list of records waiting on the stack: the first game of the run makes
+@  that list (1 ToList), the next ones are added to it (1 ToList +).
+@  main_quit adds the waiting list to ChessGames.
+@    r4 depth before
 @ ----------------------------------------------------------------------------
-log_game:                       @ Add the game to the ChessLog text that
-        push {r4-r8, lr}        @ waits on the RPL stack
+log_game:
+        push {r4, lr}
         ldr r0, [r11, #U_NHIST]
-        cmp r0, #0              @ No moves: nothing to log
+        cmp r0, #0              @ No moves: nothing to record
         beq lgm_done
-        bl cw_begin
-        ldr r4, [r11, #U_HUMAN] @ Who played
-        cmp r4, #16
-        bne lgm_vs
-        ldr r0, =STR_LOG2P
-        bl cw_label
-        b lgm_result
-lgm_vs:
-        ldr r0, =STR_LOGW       @ White: You  Black: Chess level 2
-        bl cw_label
-        cmp r4, #0
-        bne lgm_wchess
-        ldr r0, =STR_LOGYOU     @ You played White
-        bl cw_label
-        ldr r0, =STR_LOGB
-        bl cw_label
-        bl log_chess
-        b lgm_result
-lgm_wchess:
-        bl log_chess            @ You played Black
-        ldr r0, =STR_LOGB
-        bl cw_label
-        ldr r0, =STR_LOGYOU
-        bl cw_label
-lgm_result:
-        ldr r0, =STR_LOGRES     @   Result: 1-0
-        bl cw_label
-        ldr r1, [r11, #U_STATUS]
-        ldr r0, =STR_UNFIN      @ Left unfinished
+        rpl Depth
+        mov r4, r0
+        add r0, r11, #U_GDATE   @ Date and time
+        bl push_cstr
+        add r0, r11, #W_NAME    @ Players
+        bl push_cstr
+        add r0, r11, #B_NAME
+        bl push_cstr
+        ldr r1, [r11, #U_STATUS] @ Result
+        ldr r0, =STR_UNFIN      @ Left unfinished: *
         cmp r1, #2
         blt lgm_res
         ldr r0, =STR_DRAWN      @ 3 stalemate, 4 too long: a draw
@@ -4535,76 +6192,31 @@ lgm_result:
         it eq
         ldreq r0, =STR_BWON
 lgm_res:
-        bl cw_label
-        movs r0, #10            @ New line
-        bl cw_char
-
-        movs r0, #0             @ The moves, replayed from the start
-        bl goto_ply
-        ldr r4, [r11, #U_NHIST]
-        movs r5, #0
-lgm_mv:
-        cmp r5, r4
-        bge lgm_end
-        tst r5, #1
-        bne lgm_black           @ Black's move: no number before it
-        cmp r5, #0              @ A new line every 6 full moves
-        beq lgm_num             @ (nothing before the very first)
-        movs r0, #12
-        udiv r1, r5, r0         @ r1 = ply mod 12
-        mls r1, r1, r0, r5
-        movs r0, #32            @ space,
-        cmp r1, #0
-        it eq
-        moveq r0, #10           @ or new line every 12 plies
-        bl cw_char
-lgm_num:
-        add r0, r11, #U_BUF     @ 12.
-        lsr r1, r5, #1
-        adds r1, #1
-        bl put_num
-        movs r1, #46
-        strb r1, [r0], #1
-        movs r1, #0
-        strb r1, [r0]
-        add r0, r11, #U_BUF
-        bl cw_text
-lgm_black:
-        movs r0, #32            @ space, then the move
-        bl cw_char
-        mov r0, r5
-        bl entry_step
-        mov r1, r0
-        add r0, r11, #U_BUF
-        bl put_move
-        add r0, r11, #U_BUF
-        bl cw_text
-        adds r5, #1
-        b lgm_mv
-lgm_end:
-        movs r0, #10            @ End the last line, and a blank line
-        bl cw_char              @ between games
-        movs r0, #10
-        bl cw_char
+        ldr r1, [r11, #U_BASE]
+        add r0, r1
+        bl push_cstr
+        bl cw_begin             @ Moves
+        bl cw_moves
         bl cw_end
-        ldr r0, [r11, #U_LOGN]  @ Join it to the games logged before
-        cmp r0, #0
-        beq lgm_first
-        bl eval_plus
-lgm_first:
-        movs r0, #1
+        rpl Depth               @ All five there?
+        sub r0, r0, r4
+        cmp r0, #5
+        bne lgm_done            @ (no memory: give up on this record)
+        ldr r0, =SRC_LOG1       @ The first record of this run,
+        movs r1, #SRC_LOG1_END - SRC_LOG1
+        ldr r2, [r11, #U_LOGN]
+        cmp r2, #0
+        beq lgm_eval
+        ldr r0, =SRC_LOGN       @ or one more
+        movs r1, #SRC_LOGN_END - SRC_LOGN
+lgm_eval:
+        ldr r2, [r11, #U_BASE]
+        add r0, r2
+        rpl Evaluate
+        ldr r0, [r11, #U_LOGN]
+        adds r0, #1
         str r0, [r11, #U_LOGN]
 lgm_done:
-        pop {r4-r8, pc}
-
-@ log_chess: add Chess level N (the machine's name in the log)
-log_chess:                      @ Chess level 2
-        push {r4, lr}
-        ldr r0, =STR_LOGCHESS
-        bl cw_label
-        ldr r0, [r11, #U_LEVEL]
-        adds r0, #48
-        bl cw_char
         pop {r4, pc}
         .ltorg
 
@@ -4613,38 +6225,36 @@ log_chess:                      @ Chess level 2
 @ SRC_LOAD: recall ChessGame, or nothing if it does not exist
 SRC_LOAD:       .ascii "IFERR 'ChessGame' RCL THEN DROP END"
 SRC_LOAD_END:
-@ SRC_SAVE: store the text on the stack in ChessGame
-SRC_SAVE:       .ascii "'ChessGame' STO"
-SRC_SAVE_END:
-@ SRC_SAVELOG: the stack holds the log text (level 2) and the game text
-@ (level 1). Store the game, then add the log to ChessLog: if ChessLog
-@ exists, recall it, swap and join (old text first), otherwise the
-@ IFERR drops the error and the new text is stored on its own.
-SRC_SAVELOG:    .ascii "'ChessGame' STO IFERR 'ChessLog' RCL SWAP + THEN DROP END 'ChessLog' STO"
-SRC_SAVELOG_END:
-@ SRC_PURGE: no unfinished game: remove ChessGame (if there is one)
-SRC_PURGE:      .ascii "IFERR 'ChessGame' PURGE THEN DROP END"
-SRC_PURGE_END:
-@ SRC_PURGELOG: the same, and add the log text on the stack to ChessLog
-SRC_PURGELOG:   .ascii "IFERR 'ChessGame' PURGE THEN DROP END IFERR 'ChessLog' RCL SWAP + THEN DROP END 'ChessLog' STO"
-SRC_PURGELOG_END:
+@ SRC_LOG1, SRC_LOGN: make a record of the five texts on the stack, and
+@ start the list of new records with it, or add it to that list
+SRC_LOG1:       .ascii "5 ToList 1 ToList"
+SRC_LOG1_END:
+SRC_LOGN:       .ascii "5 ToList 1 ToList +"
+SRC_LOGN_END:
+@ SRC_QUIT: the last thing the program does (see main_quit). The stack
+@ holds L (new records or 0), P (players or 0) and G (game text or 0).
+@ G: store it in ChessGame, or 0: purge ChessGame (if there is one).
+@ P: store it in ChessPlayers, or 0: nothing.
+@ L: add it to ChessGames (oldest first), or create it, or 0: nothing.
+@ If ChessGames exists, RCL SWAP + makes old + new. If not, the error
+@ puts the name back on the stack, DROP removes it and the new records
+@ are stored alone.
+SRC_QUIT:       .ascii "IF DUP 0 == THEN DROP IFERR 'ChessGame' PURGE THEN DROP END "
+                .ascii "ELSE 'ChessGame' STO END "
+                .ascii "IF DUP 0 == THEN DROP ELSE 'ChessPlayers' STO END "
+                .ascii "IF DUP 0 == THEN DROP ELSE "
+                .asciz "IFERR 'ChessGames' RCL SWAP + THEN DROP END 'ChessGames' STO END"
 SRC_PLUS:       .ascii "+"
 @ Header of the ChessGame text
-STR_SAVEHDR:    .asciz "CHESS2"
+STR_SAVEHDR:    .asciz "CHESS3"
 @ Title screen lines when a game is waiting
 STR_CONTINUE:   .asciz "ENTER   continue your game"
 STR_NEWGAME:    .asciz "F1      start a new game"
-@ Pieces of the ChessLog header line
-STR_LOG2P:      .asciz "White and Black: two players"
-STR_LOGW:       .asciz "White: "
-STR_LOGB:       .asciz "  Black: "
-STR_LOGYOU:     .asciz "You"
-STR_LOGCHESS:   .asciz "Chess level "
-STR_LOGRES:     .asciz "  Result: "
+@ Results in the records
 STR_WWON:       .asciz "1-0"
 STR_BWON:       .asciz "0-1"
 STR_DRAWN:      .asciz "1/2-1/2"
-STR_UNFIN:      .asciz "* (unfinished)"
+STR_UNFIN:      .asciz "*"
         .align 2
 
 @ ============================================================================

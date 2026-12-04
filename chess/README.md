@@ -5,7 +5,8 @@ by Gery Vessere & Claude Code
 A complete chess game in native ARM Thumb-2 code for the DB48x firmware on
 SwissMicros calculators, assembled on the calculator itself with `ASM`:
 engine, board graphics, sliding pieces, undo, move suggestions, two-player
-mode, saved games and a record of every game. It can also be
+mode, player names, saved games, and a dated record of every game that you
+can browse and replay move by move. It can also be
 cross-compiled on a PC into a state file the calculator loads directly.
 
 ![Title screen and games](screenshots.png)
@@ -37,19 +38,28 @@ and purge the text file afterwards to free its memory.
 
 | File | Size | What it is |
 |---|---|---|
-| `Chess.48s` | 27 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
-| `Chess-DM42.48s` | 27 KB | The same for the original DM42 |
-| `ChessBin.txt` | 36 KB | The program as `.word` data for `ASM` |
-| `Chess.txt` | 51 KB | Compact assembler source for `ASM`: no comments, short names |
-| `Chess-source.s` | 177 KB | Full source with detailed comments, too big for the calculator; read and edit this one |
+| `Chess.48s` | 35 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
+| `Chess-DM42.48s` | 35 KB | The same for the original DM42 |
+| `ChessBin.txt` | 47 KB | The program as `.word` data for `ASM` |
+| `Chess.txt` | 66 KB | Compact assembler source for `ASM`: no comments, short names |
+| `Chess-source.s` | 228 KB | Full source with detailed comments, too big for the calculator; read and edit this one |
 
 All of them give the same program. Run the game with `Chess`.
 
 ## Playing
 
-Title screen: **1** White, **2** Black, **3** two players; **+ / −** level
-1–5; **ENTER** start or continue the unfinished game; **F1** new game;
-**EXIT** quit.
+Title screen:
+
+| Key | Action |
+|---|---|
+| 1, 2, 3 | Play White or Black against Chess, or two players |
+| + / − | Level 1–5 |
+| 4 | Choose the player (White in a two-player game) |
+| 5 | Choose the Black player (two-player games) |
+| ENTER | Start, or continue the unfinished game |
+| F1 | New game (when a game is waiting) |
+| F2 | Past games |
+| EXIT | Quit |
 
 In a game:
 
@@ -65,19 +75,62 @@ In a game:
 
 Pawns always promote to queens.
 
+### Players
+
+4 and 5 open the list of players: the known names, **Guest**, and
+**+ New player**. ENTER chooses; backspace deletes a name. The last player
+chosen moves to the top of the list, so it is picked by default next time.
+
+To type a new name, use the letters on the keys as in DB48x's alpha mode:
+Σ+ is A, 1/x is B and so on through TAN for L, then x≷y +/- EEX for M N O,
+7 8 9 ÷ for P Q R S, 4 5 6 × for T U V W, and 1 2 3 for X Y Z. R/S types a
+space. Each word starts with a capital letter and continues in small
+letters, and SHIFT swaps the case of the next letter. Names can be up to
+12 characters long.
+
+Against the machine, the machine's name is `Chess level N`.
+
+### Past games
+
+F2 on the title screen lists every game, newest first, with its date and
+time, the White and Black players, and the result (`1-0`, `0-1`, `1/2-1/2`,
+or `*` if it was left unfinished). Up and down move the selection, 4 and 6
+go a page at a time, and ENTER replays the selected game:
+
+| Key | Action |
+|---|---|
+| 6 | Next move (it slides as in a game) |
+| 4 | Back one move |
+| 8 or up, 2 or down | Start, end |
+| 5 or ENTER | Play the moves one after another until a key is pressed |
+| F3 | Turn the board around |
+| EXIT | Back to the list |
+
+The panel shows the date, players, result, ply number and the moves so far.
+A game in progress is put aside during a replay and comes back as it was.
+
 ## Variables
 
-- `ChessGame`: the unfinished game, offered again next time.
-- `ChessLog`: every game played, finished or not, with players, result and
-  moves, for example:
+- `ChessGame`: the unfinished game, with its players and start time,
+  offered again next time.
+- `ChessGames`: every game played, oldest first. Each game is a list of the
+  date and time, White, Black, the result and the moves, for example:
 
   ```
-  White: You  Black: Chess level 1  Result: 0-1
-  1. f2-f4 Nb8-c6 2. a2-a4 Ng8-f6 3. e2-e3 d7-d5 ...
+  { "2026-12-04 13:56" "Gery" "Chess level 2" "1-0" "dT<L…" }
   ```
 
-Both are written when you quit, as the program's last action, because
-storing a variable can move the running code in RPL memory.
+  The moves are kept compactly, two characters per ply: `'0'` plus the
+  square number (a8 = 0 … h1 = 63) of the start, then of the end. That
+  keeps the record small; the game shows them in full in the replay.
+- `ChessPlayers`: the player names, e.g. `{ "Gery" "Sam" }`, the most
+  recently chosen first. You can also edit this list yourself, as long as
+  it stays a list of texts.
+
+All three are written when you quit, in one final step, because storing a
+variable can move the running code in RPL memory. Older saves (`CHESS2` and
+the first format) still load. The `ChessLog` text from the previous
+version is no longer written: you can purge it.
 
 ## Power
 
@@ -92,7 +145,9 @@ display and timers off); EXIT/ON wakes it with the game as it was.
 | `src/head.s` | Settings, memory layout, startup, main loop, quit |
 | `src/engine.s` | 0x88 board, move generator, alpha-beta search with quiescence |
 | `src/ui.s` | Screen, keys, board drawing, animation, panel, title, power handling |
-| `src/save.s` | `ChessGame` load/save and `ChessLog` |
+| `src/players.s` | `ChessPlayers`, choosing players, typing names, the game's names, date and time |
+| `src/history.s` | `ChessGames` records: the list of past games and the replay |
+| `src/save.s` | `ChessGame` load/save and recording games |
 | `src/data.s` | Font, piece sprites and title lettering (generated) |
 | `tools/build.sh` | Joins `src/` into `Chess-source.s`, makes `Chess.txt`, assembles both with GNU as and checks they match |
 | `tools/cross.py` | Cross-compiles for the calculator: `Chess.48s` and `ChessBin.txt`, for DM32/DM42n or the original DM42 |
@@ -100,7 +155,7 @@ display and timers off); EXIT/ON wakes it with the game as it was.
 | `tools/gnuprep.py` | Expands `rpl Name` lines for GNU as |
 | `tools/gendata.py`, `tools/sprites.py` | Generate `src/data.s` |
 | `tests/emu.py` | Unicorn emulator with DMCP and DB48x API stubs |
-| `tests/test_game.py`, `tests/test_v3.py` | Full games, undo, two players, saves, log, auto-off |
+| `tests/test_game.py`, `tests/test_v4.py` | Full games, players, records, list and replay, undo, saves, auto-off |
 
 The source is commented throughout. `src/head.s` starts with how the
 program is organised, how it runs on the calculator and the memory map.
@@ -131,7 +186,7 @@ Build and test on a PC (needs `arm-none-eabi-binutils`, Python 3 with
 
 ```
 tools/build.sh
-cd tests && python3 test_v3.py
+cd tests && python3 test_v4.py
 ```
 
 `CHESS_MODEL=dm42` makes the emulator use the original DM42's addresses,

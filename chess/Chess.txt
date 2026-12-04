@@ -4,281 +4,316 @@
 @  On the calculator:   "Chess.txt" RCL ASM 'Chess' STO    then run Chess
 .syntax unified
 .thumb
-.equ Zj,0x8000301
-.equ Z1h,Zj+32
-.equ Z1i,Zj+40
-.equ Zo,Zj+52
-.equ Zu,Zj+380
-.equ Zv,Zj+392
-.equ Z3z,Zj+516
-.equ Zh,Zj+524
-.equ Z1f,Zj+24
-.equ Z1e,Zj+28
-.equ Z1s,Zj+228
-.equ Z41,Zj+500
-.equ Z3y,Zj+528
-.equ Z3x,Zj+532
-.equ Z40,Zj+536
-.equ Z1g,Zj+648
-.equ Z1u,0x20000000
-.equ Z3v,0x2
-.equ Z3w,0x4
-.equ Z3s,0x10
-.equ Z3t,0x200
-.equ Z3q,0x400
-.equ Z3r,0x1000
-.equ Z3u,0x8000
-.equ Z17,13
-.equ Z15,17
-.equ Z1d,18
-.equ Z13,20
-.equ Z16,23
-.equ Z10,24
-.equ Z11,25
-.equ Z12,26
-.equ Zx,29
-.equ Zy,30
-.equ Zz,31
-.equ Z1c,32
-.equ Z18,33
-.equ Z14,37
-.equ Z19,38
-.equ Z1a,39
-.equ Z1b,40
-.equ Z1v,128
-.equ Zg,129
-.equ Zk,130
-.equ Zw,132
-.equ Z1o,136
+.equ Zk,0x8000301
+.equ Z1m,Zk+32
+.equ Z1n,Zk+40
+.equ Zp,Zk+52
+.equ Zy,Zk+380
+.equ Zz,Zk+392
+.equ Z4x,Zk+516
+.equ Zi,Zk+524
+.equ Z1k,Zk+24
+.equ Z1j,Zk+28
+.equ Z23,Zk+228
+.equ Z4z,Zk+500
+.equ Z4w,Zk+528
+.equ Z4v,Zk+532
+.equ Z4y,Zk+536
+.equ Z1l,Zk+648
+.equ Z22,Zk+204
+.equ Z25,0x20000000
+.equ Z4t,0x2
+.equ Z4u,0x4
+.equ Z4q,0x10
+.equ Z4r,0x200
+.equ Z4o,0x400
+.equ Z4p,0x1000
+.equ Z4s,0x8000
+.equ Z1b,13
+.equ Z19,17
+.equ Z1i,18
+.equ Z17,20
+.equ Z1a,23
+.equ Z14,24
+.equ Z15,25
+.equ Z16,26
+.equ Z11,29
+.equ Z12,30
+.equ Z13,31
+.equ Z1h,32
+.equ Z1c,33
+.equ Z18,37
+.equ Z1d,38
+.equ Z1e,39
+.equ Z1f,40
+.equ Z1g,28
+.equ Z26,128
+.equ Zh,129
+.equ Zl,130
+.equ Z10,132
+.equ Z1w,136
 .equ Zd,140
-.equ Z1n,144
+.equ Z1u,144
 .equ Z0,156
-.equ Z42,168
-.equ Z48,256
-.equ Z4n,260
-.equ Z4c,264
-.equ Z4v,268
-.equ Z4l,272
-.equ Z4o,276
-.equ Z4g,280
-.equ Z4t,284
-.equ Z4m,288
-.equ Z4w,292
-.equ Z4j,296
-.equ Z4i,300
-.equ Z4k,312
-.equ Z4y,324
-.equ Z4z,328
-.equ Z4h,332
-.equ Z4x,336
-.equ Z49,340
-.equ Z4f,344
-.equ Z4q,348
-.equ Z4r,352
-.equ Z4p,356
-.equ Z4a,360
-.equ Z4u,424
-.equ Z4s,428
-.equ Z50,432
-.equ Z4e,436
-.equ Z4d,440
-.equ Z4b,444
-.equ Z1m,512
-.equ Z1l,1472
-.equ Zr,1536
-.equ Zs,600
-.equ Z51,2752
-.equ Z1t,Z1m+512
-.equ Zi,440
-.equ Zt,32000
-.equ Z1j,30000
-.equ Z1k,24
-.equ Zp,7
-.equ Zl,14
-.equ Zm,0x7F
+.equ Z50,168
+.equ Z56,256
+.equ Z5q,260
+.equ Z5b,264
+.equ Z67,268
+.equ Z5o,272
+.equ Z5r,276
+.equ Z5f,280
+.equ Z5x,284
+.equ Z5p,288
+.equ Z6a,292
+.equ Z5k,296
+.equ Z5j,300
+.equ Z5l,312
+.equ Z6c,324
+.equ Z6d,328
+.equ Z5i,332
+.equ Z6b,336
+.equ Z57,340
+.equ Z5e,344
+.equ Z5t,348
+.equ Z5u,352
+.equ Z5s,356
+.equ Z58,360
+.equ Z66,424
+.equ Z5w,428
+.equ Z6e,432
+.equ Z5d,436
+.equ Z5c,440
+.equ Z5a,444
+.equ Z5g,448
+.equ Z64,468
+.equ Z65,476
+.equ Z5y,480
+.equ Z5z,484
+.equ Z61,488
+.equ Z63,492
+.equ Z5n,496
+.equ Z5m,500
+.equ Z5h,504
+.equ Z1t,512
+.equ Z1s,1472
+.equ Zs,1536
+.equ Zt,600
+.equ Z6g,2752
+.equ Zg,2768
+.equ Z1x,2784
+.equ Z1y,10
+.equ Z1v,12
+.equ Z68,2976
+.equ Z69,2980
+.equ Z60,2984
+.equ Z59,2988
+.equ Z62,2992
+.equ Z5v,3008
+.equ Z6f,3072
+.equ Zv,Z1t
+.equ Zu,13
+.equ Z1o,Zs-64
+.equ Z1p,Z6g-Z1o
+.equ Z24,Z1t+512
+.equ Zj,440
+.equ Zw,32000
+.equ Z1q,30000
+.equ Z1r,24
+.equ Zq,7
+.equ Zm,14
+.equ Zn,0x7F
 .equ Ze,8
 .equ Zf,8
-.equ Z1x,28
-.equ Z1r,238
-.equ Z1q,244
+.equ Z28,28
+.equ Z21,238
+.equ Z20,244
 .equ Z1,260
-Zej:
+Zjb:
 push {r3-r11,lr}
-sub sp,sp,#Z51
+sub sp,sp,#Z6f
 mov r11,sp
-adr r0,Z98
-ldr r1,=Z98
+adr r0,Zbl
+ldr r1,=Zbl
 subs r0,r0,r1
-str r0,[r11,#Z48]
-b Z98
+str r0,[r11,#Z56]
+b Zbl
 .align 2
-Z98:
+Zbl:
 movs r0,#0
-ldr r3,=Z1i
+ldr r3,=Z1n
 blx r3
-str r0,[r11,#Z4n]
+str r0,[r11,#Z5q]
 movs r0,#2
-str r0,[r11,#Z4o]
+str r0,[r11,#Z5r]
 movs r0,#0
-str r0,[r11,#Z4l]
-str r0,[r11,#Z4s]
-str r0,[r11,#Z4p]
-add r0,r11,#Z1m
-str r0,[r11,#Z1n]
-ldr r1,=Z1u
+str r0,[r11,#Z5o]
+str r0,[r11,#Z5w]
+str r0,[r11,#Z5s]
+str r0,[r11,#Z61]
+add r0,r11,#Z1t
+str r0,[r11,#Z1u]
+ldr r1,=Z25
 ldr r0,[r1]
-and r2,r0,#Z3q
-str r2,[r11,#Z4b]
-bic r0,r0,#Z3q
+and r2,r0,#Z4o
+str r2,[r11,#Z5a]
+bic r0,r0,#Z4o
 str r0,[r1]
-bl Zas
-bl Za0
-bl Z7o
-Za7:
-bl Zez
+bl Zce
+bl Zdp
+bl Zcb
+bl Z9s
+Zcq:
+bl Zjr
 cmp r0,#0
-beq Za6
+beq Zcp
 cmp r0,#2
-beq Za5
-ldr r0,[r11,#Z4u]
+beq Zco
+ldr r0,[r11,#Z66]
 cmp r0,#0
-beq Za4
-bl Za3
-Za4:
-bl Zas
-Za5:
-bl Z8m
-bl Zfm
-ldr r0,[r11,#Z4u]
+beq Zcn
+bl Zcf
+Zcn:
+bl Zdp
+Zco:
+bl Zaz
+bl Zkj
+ldr r0,[r11,#Z66]
 cmp r0,#0
-bne Za7
-bl Za3
-b Za7
-Za6:
-bl Z5o
-bl Zcl
-ldr r1,=Z1u
+bne Zcq
+bl Zcf
+b Zcq
+Zcp:
+bl Z7a
+bl Zgq
+ldr r1,=Z25
 ldr r0,[r1]
-ldr r2,[r11,#Z4b]
+ldr r2,[r11,#Z5a]
 orr r0,r0,r2
 str r0,[r1]
-ldr r4,[r11,#Z4p]
-ldr r0,[r11,#Z4u]
+rpl Depth
+mov r4,r0
+adds r5,r4,#2
+ldr r0,[r11,#Z5s]
 cmp r0,#0
-beq Zao
-bl Z5m
+bne Zda
+adds r5,#1
+movs r0,#0
+rpl PushInteger
+Zda:
+bl Zf2
+ldr r0,[r11,#Z66]
 cmp r0,#0
-bne Zan
-ldr r0,=Z25
-movs r1,#Z28-Z25
-cmp r4,#0
-beq Zap
-ldr r0,=Z26
-movs r1,#Z27-Z26
-b Zap
-Zao:
-ldr r0,=Z21
-movs r1,#Z24-Z21
-cmp r4,#0
-beq Zap
-ldr r0,=Z22
-movs r1,#Z23-Z22
-Zap:
-ldr r2,[r11,#Z48]
+bne Zd9
+movs r0,#0
+rpl PushInteger
+b Zd7
+Zd9:
+bl Z75
+Zd7:
+rpl Depth
+cmp r0,r5
+bne Zd8
+ldr r0,=Z2l
+ldr r2,[r11,#Z56]
 add r0,r2
+mov r4,r0
+bl Z7h
+mov r1,r0
+mov r0,r4
 ldr r12,[r9,#Evaluate]
-add sp,sp,#Z51
+add sp,sp,#Z6f
 pop {r3-r11,lr}
 bx r12
-Zan:
-add sp,sp,#Z51
+Zd8:
+add sp,sp,#Z6f
 pop {r3-r11,pc}
 .ltorg
-Zdq:
+Zid:
 push {r4-r8,r10,lr}
 sub sp,sp,#24
 mov r4,r0
 mov r5,r1
 mov r6,r2
 mov r7,r3
-ldr r0,[r11,#Z1o]
+ldr r0,[r11,#Z1w]
 adds r0,#1
-str r0,[r11,#Z1o]
+str r0,[r11,#Z1w]
 lsls r1,r0,#22
-bne Zdc
-bl Zby
-Zdc:
+bne Zhy
+bl Zfc
+Zhy:
 ldr r0,[r11,#Z0]
 cmp r0,#0
-bne Zdl
+bne Zi7
 cmp r4,#0
-bgt Zd7
-bl Z7g
+bgt Zht
+bl Z9i
 cmp r0,r6
-blt Zdi
+blt Zi4
 mov r5,r6
-b Zdk
-Zdi:
+b Zi6
+Zi4:
 cmp r0,r5
-ble Zdj
+ble Zi5
 mov r5,r0
-Zdj:
-cmp r7,#Z1k
-bge Zdk
+Zi5:
+cmp r7,#Z1r
+bge Zi6
 movs r1,#1
-b Zd8
-Zd7:
+b Zhu
+Zht:
 movs r1,#0
-Zd8:
-ldr r0,[r11,#Z1n]
+Zhu:
+ldr r0,[r11,#Z1u]
 str r0,[sp]
 mov r8,r0
-bl Z8o
+bl Zb1
 mov r10,r0
-str r10,[r11,#Z1n]
+str r10,[r11,#Z1u]
 movs r0,#0
 str r0,[sp,#4]
 str r0,[sp,#12]
 str r0,[sp,#20]
 cmp r7,#0
-bne Zda
+bne Zhw
 ldr r1,[r11,#Zd]
 mov r0,r8
-Zdm:
+Zi8:
 cmp r0,r10
-bhs Zda
+bhs Zhw
 ldrh r2,[r0]
 cmp r2,r1
-beq Zdn
+beq Zi9
 adds r0,#2
-b Zdm
-Zdn:
+b Zi8
+Zi9:
 ldrh r3,[r8]
 strh r2,[r8]
 strh r3,[r0]
 movs r0,#1
 str r0,[sp,#12]
-Zda:
+Zhw:
 cmp r8,r10
-bhs Zd6
+bhs Zhs
 ldr r0,[sp,#20]
 cmp r0,#0
-bne Zdo
+bne Zia
 cmp r7,#0
-bne Zdd
+bne Zhz
 ldr r0,[sp]
 cmp r0,r8
-bne Zdd
+bne Zhz
 ldr r0,[sp,#12]
 cmp r0,#1
-beq Zdo
-Zdd:
+beq Zia
+Zhz:
 mov r0,r8
 movs r1,#0
 mov r2,r8
-Zde:
+Zi0:
 cmp r0,r10
-bhs Zdf
+bhs Zi1
 ldrh r3,[r0]
 lsr r12,r3,#7
 ldrb r12,[r11,r12]
@@ -289,32 +324,32 @@ ldrb lr,[r11,lr]
 and lr,lr,#7
 sub r12,r12,lr
 cmp r12,r1
-ble Zdg
+ble Zi2
 mov r1,r12
 mov r2,r0
-Zdg:
+Zi2:
 adds r0,#2
-b Zde
-Zdf:
+b Zi0
+Zi1:
 cmp r1,#0
-bne Zdh
+bne Zi3
 movs r0,#1
 str r0,[sp,#20]
-b Zdo
-Zdh:
+b Zia
+Zi3:
 ldrh r0,[r2]
 ldrh r1,[r8]
 strh r0,[r8]
 strh r1,[r2]
-Zdo:
+Zia:
 ldrh r0,[r8]
 add r8,r8,#2
 str r0,[sp,#8]
-bl Za8
+bl Zcr
 str r0,[sp,#12]
-bl Z99
+bl Zbz
 cmp r0,#0
-bne Zd9
+bne Zhv
 ldr r0,[sp,#4]
 adds r0,#1
 str r0,[sp,#4]
@@ -322,422 +357,422 @@ sub r0,r4,#1
 rsbs r1,r6,#0
 rsbs r2,r5,#0
 add r3,r7,#1
-bl Zdq
+bl Zid
 rsbs r0,r0,#0
 str r0,[sp,#16]
 ldr r0,[sp,#8]
 ldr r1,[sp,#12]
-bl Zfn
+bl Zkk
 ldr r0,[r11,#Z0]
 cmp r0,#0
-bne Zd6
+bne Zhs
 ldr r0,[sp,#16]
 cmp r0,r5
-ble Zda
+ble Zhw
 mov r5,r0
 cmp r7,#0
-bne Zdb
+bne Zhx
 ldr r1,[sp,#8]
 str r1,[r11,#Zd]
-Zdb:
+Zhx:
 cmp r5,r6
-blt Zda
-b Zd6
-Zd9:
+blt Zhw
+b Zhs
+Zhv:
 ldr r0,[sp,#8]
 ldr r1,[sp,#12]
-bl Zfn
-b Zda
-Zd6:
+bl Zkk
+b Zhw
+Zhs:
 ldr r0,[sp]
-str r0,[r11,#Z1n]
+str r0,[r11,#Z1u]
 cmp r4,#0
-ble Zdk
+ble Zi6
 ldr r0,[sp,#4]
 cmp r0,#0
-bne Zdk
-bl Z9a
+bne Zi6
+bl Zc0
 cmp r0,#0
-beq Zdl
-ldr r5,=-Z1j
+beq Zi7
+ldr r5,=-Z1q
 add r5,r5,r7
-b Zdk
-Zdl:
+b Zi6
+Zi7:
 movs r5,#0
-Zdk:
+Zi6:
 mov r0,r5
 add sp,sp,#24
 pop {r4-r8,r10,pc}
-Zel:
+Zjd:
 push {r4-r8,lr}
-ldr r4,[r11,#Z1n]
+ldr r4,[r11,#Z1u]
 mov r0,r4
 movs r1,#0
-bl Z8o
+bl Zb1
 mov r5,r0
 movs r6,#0
-Zec:
+Zj4:
 cmp r4,r5
-bhs Zeb
+bhs Zj3
 ldrh r7,[r4]
 adds r4,#2
 mov r0,r7
-bl Za8
+bl Zcr
 mov r8,r0
-bl Z99
+bl Zbz
 cmp r0,#0
-bne Zei
+bne Zja
 adds r6,#1
-Zei:
+Zja:
 mov r0,r7
 mov r1,r8
-bl Zfn
+bl Zkk
 cmp r6,#0
-beq Zec
-Zeb:
-bl Z9a
+beq Zj4
+Zj3:
+bl Zc0
 cmp r6,#0
-bne Zed
+bne Zj5
 cmp r0,#0
-beq Zee
+beq Zj6
 movs r0,#2
-b Zed
-Zee:
+b Zj5
+Zj6:
 movs r0,#3
-Zed:
+Zj5:
 pop {r4-r8,pc}
-Z99:
+Zbz:
 push {r4,lr}
-ldrb r1,[r11,#Z1v]
+ldrb r1,[r11,#Z26]
 eor r2,r1,#8
 add r2,r11,r2,lsr #3
-ldrb r0,[r2,#Zw]
-bl Z5i
+ldrb r0,[r2,#Z10]
+bl Z73
 pop {r4,pc}
-Z9a:
+Zc0:
 push {r4,lr}
-ldrb r2,[r11,#Z1v]
+ldrb r2,[r11,#Z26]
 eor r1,r2,#8
 add r2,r11,r2,lsr #3
-ldrb r0,[r2,#Zw]
-bl Z5i
+ldrb r0,[r2,#Z10]
+bl Z73
 pop {r4,pc}
-Z5i:
+Z73:
 push {r4-r7,lr}
 mov r4,r0
 mov r5,r1
 cmp r5,#0
-bne Z5c
+bne Z6x
 add r2,r4,#15
 add r3,r4,#17
 movs r6,#1
-b Z5a
-Z5c:
+b Z6v
+Z6x:
 sub r2,r4,#15
 sub r3,r4,#17
 movs r6,#9
-Z5a:
+Z6v:
 tst r2,#0x88
-bne Z5b
+bne Z6w
 ldrb r0,[r11,r2]
 cmp r0,r6
-beq Z5h
-Z5b:
+beq Z72
+Z6w:
 tst r3,#0x88
-bne Z57
+bne Z6s
 ldrb r0,[r11,r3]
 cmp r0,r6
-beq Z5h
-Z57:
-adr r1,Zar
+beq Z72
+Z6s:
+adr r1,Zdf
 movs r2,#8
 orr r6,r5,#2
-Z58:
+Z6t:
 ldrsb r3,[r1],#1
 add r3,r3,r4
 tst r3,#0x88
-bne Z59
+bne Z6u
 ldrb r0,[r11,r3]
 cmp r0,r6
-beq Z5h
-Z59:
+beq Z72
+Z6u:
 subs r2,#1
-bne Z58
-adr r1,Z6g
+bne Z6t
+adr r1,Z8c
 movs r2,#8
 orr r6,r5,#6
-Z55:
+Z6q:
 ldrsb r3,[r1],#1
 add r3,r3,r4
 tst r3,#0x88
-bne Z56
+bne Z6r
 ldrb r0,[r11,r3]
 cmp r0,r6
-beq Z5h
-Z56:
+beq Z72
+Z6r:
 subs r2,#1
-bne Z55
-adr r1,Z6g
+bne Z6q
+adr r1,Z8c
 movs r2,#8
 orr r7,r5,#5
-Z5e:
+Z6z:
 ldrsb lr,[r1],#1
 orr r6,r5,#3
 cmp r2,#4
-bgt Z5d
+bgt Z6y
 orr r6,r5,#4
-Z5d:
+Z6y:
 mov r3,r4
-Z5g:
+Z71:
 add r3,r3,lr
 tst r3,#0x88
-bne Z5f
+bne Z70
 ldrb r0,[r11,r3]
 cmp r0,#0
-beq Z5g
+beq Z71
 cmp r0,r6
-beq Z5h
+beq Z72
 cmp r0,r7
-beq Z5h
-Z5f:
+beq Z72
+Z70:
 subs r2,#1
-bne Z5e
+bne Z6z
 movs r0,#0
 pop {r4-r7,pc}
-Z5h:
+Z72:
 movs r0,#1
 pop {r4-r7,pc}
-Z8o:
+Zb1:
 push {r4-r8,r10,lr}
 mov r4,r0
 mov r10,r1
-ldrb r6,[r11,#Z1v]
+ldrb r6,[r11,#Z26]
 movs r5,#0
-Z8l:
+Zay:
 tst r5,#0x88
-beq Z8a
+beq Zan
 adds r5,#8
 cmp r5,#128
-bhs Z84
-Z8a:
-add r0,r11,#Z1l
+bhs Zah
+Zan:
+add r0,r11,#Z1s
 cmp r4,r0
-bhs Z84
+bhs Zah
 ldrb r7,[r11,r5]
 cmp r7,#0
-beq Z89
+beq Zam
 and r0,r7,#8
 cmp r0,r6
-bne Z89
+bne Zam
 and r8,r7,#7
 cmp r8,#1
-beq Z8c
+beq Zap
 cmp r8,#2
-beq Z88
+beq Zal
 cmp r8,#6
-beq Z87
-adr r1,Z6g
+beq Zak
+adr r1,Z8c
 movs r3,#1
 movs r2,#4
 cmp r8,#3
-beq Z82
+beq Zaf
 cmp r8,#5
-bne Z8k
+bne Zax
 movs r2,#8
-b Z82
-Z8k:
+b Zaf
+Zax:
 adds r1,#4
-b Z82
-Z88:
-adr r1,Zar
+b Zaf
+Zal:
+adr r1,Zdf
 movs r2,#8
 movs r3,#0
-b Z82
-Z87:
-adr r1,Z6g
+b Zaf
+Zak:
+adr r1,Z8c
 movs r2,#8
 movs r3,#0
-Z82:
+Zaf:
 ldrsb lr,[r1],#1
 mov r12,r5
-Z8j:
+Zaw:
 add r12,r12,lr
 tst r12,#0x88
-bne Z83
+bne Zag
 ldrb r0,[r11,r12]
 cmp r0,#0
-beq Z86
+beq Zaj
 and r0,r0,#8
 cmp r0,r6
-beq Z83
+beq Zag
 orr r0,r5,r12,lsl #7
 strh r0,[r4],#2
-b Z83
-Z86:
+b Zag
+Zaj:
 cmp r10,#0
-bne Z85
+bne Zai
 orr r0,r5,r12,lsl #7
 strh r0,[r4],#2
-Z85:
+Zai:
 cmp r3,#0
-bne Z8j
-Z83:
+bne Zaw
+Zag:
 subs r2,#1
-bne Z82
+bne Zaf
 cmp r8,#6
-beq Z7z
-Z89:
+beq Zac
+Zam:
 adds r5,#1
 cmp r5,#128
-blo Z8l
-Z84:
+blo Zay
+Zah:
 mov r0,r4
 pop {r4-r8,r10,pc}
-Z7z:
+Zac:
 cmp r10,#0
-bne Z89
-ldrb r7,[r11,#Zg]
+bne Zam
+ldrb r7,[r11,#Zh]
 mov r8,#0x70
 cmp r6,#0
-beq Z81
+beq Zae
 mov r8,#0
 lsr r7,r7,#2
-Z81:
+Zae:
 ands r7,r7,#3
-beq Z89
+beq Zam
 add r0,r8,#4
 cmp r5,r0
-bne Z89
+bne Zam
 mov r0,r5
 eor r1,r6,#8
-bl Z5i
+bl Z73
 cmp r0,#0
-bne Z89
+bne Zam
 tst r7,#1
-beq Z80
+beq Zad
 add r0,r11,r8
 ldrb r1,[r0,#5]
 ldrb r2,[r0,#6]
 orrs r1,r1,r2
-bne Z80
+bne Zad
 add r0,r8,#5
 eor r1,r6,#8
-bl Z5i
+bl Z73
 cmp r0,#0
-bne Z80
+bne Zad
 add r0,r8,#6
 orr r0,r5,r0,lsl #7
 strh r0,[r4],#2
-Z80:
+Zad:
 tst r7,#2
-beq Z89
+beq Zam
 add r0,r11,r8
 ldrb r1,[r0,#3]
 ldrb r2,[r0,#2]
 orrs r1,r1,r2
 ldrb r2,[r0,#1]
 orrs r1,r1,r2
-bne Z89
+bne Zam
 add r0,r8,#3
 eor r1,r6,#8
-bl Z5i
+bl Z73
 cmp r0,#0
-bne Z89
+bne Zam
 add r0,r8,#2
 orr r0,r5,r0,lsl #7
 strh r0,[r4],#2
-b Z89
-Z8c:
+b Zam
+Zap:
 cmp r6,#0
-bne Z8d
+bne Zaq
 movs r1,#0
 subs r1,#16
 movs r2,#6
-b Z8b
-Z8d:
+b Zao
+Zaq:
 movs r1,#16
 movs r2,#1
-Z8b:
+Zao:
 add r12,r5,r1
 ldrb r0,[r11,r12]
 cmp r0,#0
-bne Z8g
+bne Zat
 lsr r3,r12,#4
 cmp r3,#0
-beq Z8i
+beq Zav
 cmp r3,#7
-beq Z8i
+beq Zav
 cmp r10,#0
-bne Z8g
+bne Zat
 orr r0,r5,r12,lsl #7
 strh r0,[r4],#2
 lsr r3,r5,#4
 cmp r3,r2
-bne Z8g
+bne Zat
 add r12,r12,r1
 ldrb r0,[r11,r12]
 cmp r0,#0
-bne Z8g
+bne Zat
 orr r0,r5,r12,lsl #7
 strh r0,[r4],#2
-b Z8g
-Z8i:
+b Zat
+Zav:
 orr r0,r5,r12,lsl #7
 strh r0,[r4],#2
-Z8g:
+Zat:
 add r12,r5,r1
 sub r12,r12,#1
 movs r3,#2
-Z8e:
+Zar:
 tst r12,#0x88
-bne Z8f
+bne Zas
 ldrb r0,[r11,r12]
 cmp r0,#0
-beq Z8h
+beq Zau
 and r0,r0,#8
 cmp r0,r6
-beq Z8f
+beq Zas
 orr r0,r5,r12,lsl #7
 strh r0,[r4],#2
-b Z8f
-Z8h:
-ldrb r0,[r11,#Zk]
+b Zas
+Zau:
+ldrb r0,[r11,#Zl]
 cmp r0,r12
-bne Z8f
+bne Zas
 orr r0,r5,r12,lsl #7
 strh r0,[r4],#2
-Z8f:
+Zas:
 add r12,r12,#2
 subs r3,#1
-bne Z8e
-b Z89
-Za8:
+bne Zar
+b Zam
+Zcr:
 push {r4-r8,lr}
 and r1,r0,#0x7F
 lsr r2,r0,#7
 ldrb r3,[r11,r1]
 ldrb r4,[r11,r2]
-ldrb r5,[r11,#Zg]
-ldrb r6,[r11,#Zk]
+ldrb r5,[r11,#Zh]
+ldrb r6,[r11,#Zl]
 orr r7,r4,r5,lsl #8
 orr r7,r7,r6,lsl #16
 strb r3,[r11,r2]
 movs r0,#0
 strb r0,[r11,r1]
 movs r0,#0xFF
-strb r0,[r11,#Zk]
+strb r0,[r11,#Zl]
 and r0,r3,#7
 cmp r0,#1
-bne Zae
+bne Zcx
 sub r0,r2,r1
 cmp r0,#32
-beq Zad
+beq Zcw
 cmn r0,#32
-beq Zad
+beq Zcw
 cmp r2,r6
-bne Zag
+bne Zcz
 cmp r4,#0
-bne Zag
+bne Zcz
 and r0,r1,#0x70
 and r12,r2,#0xF
 orr r0,r0,r12
@@ -746,152 +781,152 @@ orr r7,r7,r12
 movs r12,#0
 strb r12,[r11,r0]
 orr r7,r7,#0x1000000
-b Zai
-Zad:
+b Zd1
+Zcw:
 add r0,r1,r2
 lsr r0,r0,#1
-strb r0,[r11,#Zk]
-b Zai
-Zag:
+strb r0,[r11,#Zl]
+b Zd1
+Zcz:
 lsr r0,r2,#4
 cmp r0,#0
-beq Zaf
+beq Zcy
 cmp r0,#7
-bne Zai
-Zaf:
+bne Zd1
+Zcy:
 and r0,r3,#8
 orr r0,r0,#5
 strb r0,[r11,r2]
 orr r7,r7,#0x3000000
-b Zai
-Zae:
+b Zd1
+Zcx:
 cmp r0,#6
-bne Zai
+bne Zd1
 and r0,r3,#8
 add r0,r11,r0,lsr #3
-strb r2,[r0,#Zw]
+strb r2,[r0,#Z10]
 sub r0,r2,r1
 cmp r0,#2
-beq Zab
+beq Zcu
 cmn r0,#2
-bne Zai
+bne Zd1
 sub r0,r1,#4
 sub r12,r1,#1
-b Zac
-Zab:
+b Zcv
+Zcu:
 add r0,r1,#3
 add r12,r1,#1
-Zac:
+Zcv:
 ldrb lr,[r11,r0]
 strb lr,[r11,r12]
 mov lr,#0
 strb lr,[r11,r0]
 orr r7,r7,#0x2000000
-Zai:
+Zd1:
 cmp r5,#0
-beq Zal
-adr r0,Z5r
+beq Zd4
+adr r0,Z7i
 movs r3,#6
-Zaj:
+Zd2:
 ldrb r12,[r0],#1
 ldrb lr,[r0],#1
 cmp r12,r1
-beq Zah
+beq Zd0
 cmp r12,r2
-bne Zak
-Zah:
+bne Zd3
+Zd0:
 bic r5,r5,lr
-Zak:
+Zd3:
 subs r3,#1
-bne Zaj
-strb r5,[r11,#Zg]
-Zal:
-ldrb r0,[r11,#Z1v]
+bne Zd2
+strb r5,[r11,#Zh]
+Zd4:
+ldrb r0,[r11,#Z26]
 eor r0,r0,#8
-strb r0,[r11,#Z1v]
+strb r0,[r11,#Z26]
 mov r0,r7
 pop {r4-r8,pc}
-Zfn:
+Zkk:
 push {r4-r6,lr}
 and r2,r0,#0x7F
 lsr r3,r0,#7
 ldrb r4,[r11,r3]
 lsr r5,r1,#24
 cmp r5,#3
-bne Zff
+bne Zkc
 and r4,r4,#8
 orr r4,r4,#1
-Zff:
+Zkc:
 strb r4,[r11,r2]
 and r6,r1,#0xFF
 cmp r5,#1
-bne Zfg
+bne Zkd
 movs r0,#0
 strb r0,[r11,r3]
 and r0,r2,#0x70
 and r12,r3,#0xF
 orr r0,r0,r12
 strb r6,[r11,r0]
-b Zfh
-Zfg:
+b Zke
+Zkd:
 strb r6,[r11,r3]
 cmp r5,#2
-bne Zfh
+bne Zke
 sub r0,r3,r2
 cmp r0,#2
-bne Zfj
+bne Zkg
 add r0,r2,#1
 add r12,r2,#3
-b Zfk
-Zfj:
+b Zkh
+Zkg:
 sub r0,r2,#1
 sub r12,r2,#4
-Zfk:
+Zkh:
 ldrb lr,[r11,r0]
 strb lr,[r11,r12]
 mov lr,#0
 strb lr,[r11,r0]
-Zfh:
+Zke:
 and r0,r4,#7
 cmp r0,#6
-bne Zfi
+bne Zkf
 and r0,r4,#8
 add r0,r11,r0,lsr #3
-strb r2,[r0,#Zw]
-Zfi:
+strb r2,[r0,#Z10]
+Zkf:
 lsr r0,r1,#8
-strb r0,[r11,#Zg]
+strb r0,[r11,#Zh]
 lsr r0,r1,#16
-strb r0,[r11,#Zk]
-ldrb r0,[r11,#Z1v]
+strb r0,[r11,#Zl]
+ldrb r0,[r11,#Z26]
 eor r0,r0,#8
-strb r0,[r11,#Z1v]
+strb r0,[r11,#Z26]
 pop {r4-r6,pc}
-Z7g:
+Z9i:
 push {r4-r7,lr}
 movs r4,#0
-adr r5,Zc5
-adr r6,Zcb
+adr r5,Zfu
+adr r6,Zgg
 movs r1,#0
-Z7b:
+Z9d:
 tst r1,#0x88
-beq Z7d
+beq Z9f
 adds r1,#8
 cmp r1,#128
-bhs Z7a
-Z7d:
+bhs Z9c
+Z9f:
 ldrb r2,[r11,r1]
 cmp r2,#0
-beq Z7c
+beq Z9e
 and r3,r2,#7
 lsr r7,r1,#1
 and r7,r7,#0x38
 and r0,r1,#7
 orr r7,r7,r0
 tst r2,#8
-beq Z7f
+beq Z9h
 eor r7,r7,#0x38
-Z7f:
+Z9h:
 sub r0,r3,#1
 add r12,r5,r0,lsl #6
 ldrsb r12,[r12,r7]
@@ -899,48 +934,48 @@ lsl r0,r0,#1
 ldrh r0,[r6,r0]
 add r0,r0,r12
 tst r2,#8
-beq Z79
+beq Z9b
 subs r4,r4,r0
-b Z7c
-Z79:
+b Z9e
+Z9b:
 adds r4,r4,r0
-Z7c:
+Z9e:
 adds r1,#1
-b Z7b
-Z7a:
-ldrb r0,[r11,#Z1v]
+b Z9d
+Z9c:
+ldrb r0,[r11,#Z26]
 cmp r0,#0
-beq Z7e
+beq Z9g
 rsbs r4,r4,#0
-Z7e:
+Z9g:
 mov r0,r4
 pop {r4-r7,pc}
-Zbc:
+Ze9:
 push {r4-r7,lr}
-add r4,r11,#Z42
+add r4,r11,#Z50
 movs r0,#0xFF
-strb r0,[r11,#Zw]
-strb r0,[r11,#Zw+1]
+strb r0,[r11,#Z10]
+strb r0,[r11,#Z10+1]
 movs r5,#0
-Zb5:
+Ze2:
 ldrb r0,[r4,r5]
-adr r1,Zbe
+adr r1,Zec
 movs r2,#0
-Zb2:
+Zdz:
 ldrb r3,[r1,r2]
 cmp r3,#0
-beq Zb8
+beq Ze5
 cmp r3,r0
-beq Zb3
+beq Ze0
 adds r2,#1
-b Zb2
-Zb8:
+b Zdz
+Ze5:
 movs r6,#0
-b Zb9
-Zb3:
-adr r1,Zbf
+b Ze6
+Ze0:
+adr r1,Zed
 ldrb r6,[r1,r2]
-Zb9:
+Ze6:
 lsl r7,r5,#1
 and r7,r7,#0x70
 and r0,r5,#7
@@ -948,82 +983,82 @@ orr r7,r7,r0
 strb r6,[r11,r7]
 and r0,r6,#7
 cmp r0,#6
-bne Zb6
+bne Ze3
 and r0,r6,#8
 add r0,r11,r0,lsr #3
-strb r7,[r0,#Zw]
-Zb6:
+strb r7,[r0,#Z10]
+Ze3:
 adds r5,#1
 cmp r5,#64
-blo Zb5
+blo Ze2
 ldrb r0,[r4,#64]
 movs r1,#0
 cmp r0,#98
-bne Zbb
+bne Ze8
 movs r1,#8
-Zbb:
-strb r1,[r11,#Z1v]
+Ze8:
+strb r1,[r11,#Z26]
 movs r6,#0
 movs r5,#65
-Zav:
+Zds:
 ldrb r0,[r4,r5]
 cmp r0,#75
-bne Zaw
+bne Zdt
 orr r6,r6,#1
-Zaw:
+Zdt:
 cmp r0,#81
-bne Zax
+bne Zdu
 orr r6,r6,#2
-Zax:
+Zdu:
 cmp r0,#107
-bne Zay
+bne Zdv
 orr r6,r6,#4
-Zay:
+Zdv:
 cmp r0,#113
-bne Zaz
+bne Zdw
 orr r6,r6,#8
-Zaz:
+Zdw:
 adds r5,#1
 cmp r5,#69
-blo Zav
-strb r6,[r11,#Zg]
+blo Zds
+strb r6,[r11,#Zh]
 ldrb r0,[r4,#69]
 subs r0,#97
 cmp r0,#7
-bhi Zb7
-ldrb r1,[r11,#Z1v]
+bhi Ze4
+ldrb r1,[r11,#Z26]
 cmp r1,#0
-bne Zb1
+bne Zdy
 adds r0,#0x20
-b Zb0
-Zb1:
+b Zdx
+Zdy:
 adds r0,#0x50
-Zb0:
-strb r0,[r11,#Zk]
-b Zb4
-Zb7:
+Zdx:
+strb r0,[r11,#Zl]
+b Ze1
+Ze4:
 movs r0,#0xFF
-strb r0,[r11,#Zk]
-Zb4:
+strb r0,[r11,#Zl]
+Ze1:
 movs r0,#1
-ldrb r1,[r11,#Zw]
+ldrb r1,[r11,#Z10]
 cmp r1,#0xFF
-beq Zba
-ldrb r1,[r11,#Zw+1]
+beq Ze7
+ldrb r1,[r11,#Z10+1]
 cmp r1,#0xFF
-beq Zba
+beq Ze7
 movs r0,#0
-Zba:
+Ze7:
 pop {r4-r7,pc}
 .align 2
-Z6g: .byte-17,-15,15,17,-16,-1,1,16
-Zar: .byte-33,-31,-18,-14,14,18,31,33
-Z5r: .byte 0x74,3,0x4,12,0x77,1,0x70,2,0x7,4,0x0,8
-Zcb: .hword 100,320,330,500,900,0
-Zbe: .byte 80,78,66,82,81,75,112,110,98,114,113,107,0
-Zbf: .byte 1,2,3,4,5,6,9,10,11,12,13,14
+Z8c: .byte-17,-15,15,17,-16,-1,1,16
+Zdf: .byte-33,-31,-18,-14,14,18,31,33
+Z7i: .byte 0x74,3,0x4,12,0x77,1,0x70,2,0x7,4,0x0,8
+Zgg: .hword 100,320,330,500,900,0
+Zec: .byte 80,78,66,82,81,75,112,110,98,114,113,107,0
+Zed: .byte 1,2,3,4,5,6,9,10,11,12,13,14
 .align 2
-Zc5:
+Zfu:
 .byte 0,0,0,0,0,0,0,0
 .byte 50,50,50,50,50,50,50,50
 .byte 10,10,20,30,30,20,10,10
@@ -1073,170 +1108,170 @@ Zc5:
 .byte 20,20,0,0,0,0,20,20
 .byte 20,30,10,0,0,10,30,20
 .ltorg
-Zfr:
+Zko:
 push {r4,lr}
-Zfs:
-bl Zbz
-ldr r3,=Zv
+Zkq:
+bl Zfe
+ldr r3,=Zz
 blx r3
 cmp r0,#0
-ble Zfs
+ble Zkq
 cmp r0,#44
-bgt Zfs
+bgt Zkq
 pop {r4,pc}
-Zbz:
+Zfe:
 push {r4,r5,lr}
-ldr r4,=Z1u
-Zcf:
+ldr r4,=Z25
+Zgk:
 ldr r5,[r4]
-tst r5,#Z3t
-beq Zce
-tst r5,#Z3w
-bne Zci
-b Zcj
-Zce:
-ldr r3,=Zu
+tst r5,#Z4r
+beq Zgj
+tst r5,#Z4u
+bne Zgn
+b Zgo
+Zgj:
+ldr r3,=Zy
 blx r3
 cmp r0,#0
-beq Zcj
-Zci:
+beq Zgo
+Zgn:
 ldr r0,[r4]
-bic r0,r0,#Z3v
+bic r0,r0,#Z4t
 str r0,[r4]
-ldr r3,=Z40
+ldr r3,=Z4y
 blx r3
-Zcj:
+Zgo:
 ldr r5,[r4]
-movw r0,#Z3t|Z3w
+movw r0,#Z4r|Z4u
 tst r5,r0
-beq Zcg
-tst r5,#Z3w
-bne Zcf
-bl Z9b
-ldr r3,=Z1g
+beq Zgl
+tst r5,#Z4u
+bne Zgk
+bl Zc1
+ldr r3,=Z1l
 blx r3
-ldr r3,=Z3y
+ldr r3,=Z4w
 blx r3
 ldr r0,[r4]
-orr r0,r0,#Z3w
+orr r0,r0,#Z4u
 str r0,[r4]
 movs r0,#0
-ldr r3,=Z1e
+ldr r3,=Z1j
 blx r3
-bl Zey
+bl Zjq
 ldr r0,[r4]
-orr r0,r0,#Z3s
+orr r0,r0,#Z4q
 str r0,[r4]
-ldr r3,=Z3x
+ldr r3,=Z4v
 blx r3
-b Zcf
-Zcg:
-tst r5,#Z3r
-beq Zch
+b Zgk
+Zgl:
+tst r5,#Z4p
+beq Zgm
 ldr r0,[r4]
-bic r0,r0,#Z3r
+bic r0,r0,#Z4p
 str r0,[r4]
-b Zcf
-Zch:
-tst r5,#Z3u
-beq Zcc
+b Zgk
+Zgm:
+tst r5,#Z4s
+beq Zgh
 ldr r0,[r4]
-bic r0,r0,#Z3u
+bic r0,r0,#Z4s
 str r0,[r4]
-bl Zey
-b Zcf
-Zcc:
+bl Zjq
+b Zgk
+Zgh:
 ldr r0,[r4]
-orr r0,r0,#Z3v
+orr r0,r0,#Z4t
 str r0,[r4]
-tst r0,#Z3s
-beq Zcd
-ldr r3,=Z1f
+tst r0,#Z4q
+beq Zgi
+ldr r3,=Z1k
 blx r3
-ldr r3,=Z1s
+ldr r3,=Z23
 blx r3
 ldr r0,[r4]
-bic r0,r0,#Z3s
+bic r0,r0,#Z4q
 str r0,[r4]
-bl Z7o
-bl Z9b
-Zcd:
+bl Z9s
+bl Zc1
+Zgi:
 ldr r0,[r4]
-bic r0,r0,#Z3w
+bic r0,r0,#Z4u
 str r0,[r4]
 pop {r4,r5,pc}
-Zey:
+Zjq:
 push {r4,lr}
 movs r0,#0
-ldr r3,=Z41
+ldr r3,=Z4z
 blx r3
 movs r0,#1
-ldr r3,=Z41
+ldr r3,=Z4z
 blx r3
 pop {r4,pc}
-Z9b:
-ldr r0,[r11,#Z4n]
+Zc1:
+ldr r0,[r11,#Z5q]
 movs r1,#240
-Z9d:
+Zc3:
 movs r2,#0
-Z9c:
+Zc2:
 ldrb r3,[r0,r2]
 mvn r3,r3
 strb r3,[r0,r2]
 adds r2,#1
 cmp r2,#50
-blt Z9c
+blt Zc2
 adds r0,#52
 subs r1,#1
-bne Z9d
-ldr r3,=Zo
+bne Zc3
+ldr r3,=Zp
 bx r3
-Z7o:
+Z9s:
 push {r4,lr}
-Z7l:
-ldr r3,=Zu
+Z9p:
+ldr r3,=Zy
 blx r3
 cmp r0,#0
-bne Z7k
-ldr r3,=Zv
+bne Z9o
+ldr r3,=Zz
 blx r3
-b Z7l
-Z7k:
+b Z9p
+Z9o:
 pop {r4,pc}
-Zat:
-ldr r3,=Zh
+Zdq:
+ldr r3,=Zi
 bx r3
-Zby:
+Zfc:
 push {r4,lr}
-ldr r3,=Zu
+ldr r3,=Zy
 blx r3
 cmp r0,#0
-bne Zbn
-ldr r3,=Zv
+bne Zf0
+ldr r3,=Zz
 blx r3
-cmp r0,#Z18
-beq Zbm
-Zbn:
-bl Zat
-ldr r1,[r11,#Z4x]
+cmp r0,#Z1c
+beq Zez
+Zf0:
+bl Zdq
+ldr r1,[r11,#Z6b]
 subs r0,r0,r1
 movw r1,#30000
 cmp r0,r1
-blo Zbl
-Zbm:
+blo Zey
+Zez:
 movs r0,#1
 str r0,[r11,#Z0]
-Zbl:
+Zey:
 pop {r4,pc}
 .ltorg
-Zbp:
+Zf3:
 cmp r0,#400
 it hs
 bxhs lr
 cmp r1,#240
 it hs
 bxhs lr
-ldr r3,[r11,#Z4n]
+ldr r3,[r11,#Z5q]
 movs r12,#52
 mla r3,r1,r12,r3
 movw r1,#399
@@ -1252,21 +1287,21 @@ bicne r0,r0,r1
 orreq r0,r0,r1
 strb r0,[r3]
 bx lr
-Z7i:
+Z9l:
 push {r4-r8,r10,lr}
 cmp r2,#0
-ble Z7q
+ble Z9v
 cmp r3,#0
-ble Z7q
+ble Z9v
 mov r4,r0
 mov r5,r1
 mov r6,r2
 add r7,r1,r3
-ldr r8,[r11,#Z4q]
-Z7x:
+ldr r8,[r11,#Z5t]
+Za6:
 cmp r5,r7
-bge Z7q
-ldr r0,[r11,#Z4n]
+bge Z9v
+ldr r0,[r11,#Z5q]
 movs r1,#52
 mla r0,r5,r1,r0
 movw r1,#399
@@ -1277,102 +1312,102 @@ movs r2,#1
 lsl r12,r2,r1
 mov r3,r6
 add r2,r4,r5
-Z7w:
+Za5:
 ldrb r0,[r10]
 cmp r8,#1
-beq Z7p
-blo Z7v
+beq Z9u
+blo Za4
 cmp r8,#2
-bne Z7r
+bne Z9w
 tst r2,#3
-beq Z7p
-Z7v:
+beq Z9u
+Za4:
 orr r0,r0,r12
-b Z7u
-Z7r:
+b Za3
+Z9w:
 tst r2,#1
-bne Z7s
-Z7p:
+bne Z9z
+Z9u:
 bic r0,r0,r12
-Z7u:
+Za3:
 strb r0,[r10]
-Z7s:
+Z9z:
 adds r2,#1
 lsrs r12,r12,#1
-bne Z7t
+bne Za2
 mov r12,#0x80
 sub r10,r10,#1
-Z7t:
+Za2:
 subs r3,#1
-bne Z7w
+bne Za5
 adds r5,#1
-b Z7x
-Z7q:
+b Za6
+Z9v:
 pop {r4-r8,r10,pc}
-Zds:
-str r0,[r11,#Z4q]
+Zih:
+str r0,[r11,#Z5t]
 bx lr
-Zck:
-str r12,[r11,#Z4q]
-b Z7i
-Zau:
+Zgp:
+str r12,[r11,#Z5t]
+b Z9l
+Zdr:
 push {r4-r7,lr}
 mov r4,r0
 mov r5,r1
 mov r6,r2
 mov r7,r3
-str r12,[r11,#Z4q]
+str r12,[r11,#Z5t]
 movs r3,#1
-bl Z7i
+bl Z9l
 mov r0,r4
 add r1,r5,r7
 subs r1,#1
 mov r2,r6
 movs r3,#1
-bl Z7i
+bl Z9l
 mov r0,r4
 mov r1,r5
 movs r2,#1
 mov r3,r7
-bl Z7i
+bl Z9l
 add r0,r4,r6
 subs r0,#1
 mov r1,r5
 movs r2,#1
 mov r3,r7
-bl Z7i
+bl Z9l
 pop {r4-r7,pc}
-Z6z:
+Z8z:
 push {r4-r8,r10,lr}
 mov r4,r0
 mov r5,r1
 mov r6,r2
 mov r7,r3
-Z6k:
+Z8g:
 cmp r7,#0
-beq Z6i
+beq Z8e
 ldr r10,[r6],#4
 mov r8,r4
-Z6h:
+Z8d:
 cmp r10,#0
-beq Z6j
+beq Z8f
 tst r10,#1
-beq Z6l
+beq Z8h
 mov r0,r8
 mov r1,r5
-ldr r2,[r11,#Z4q]
-bl Zbp
-Z6l:
+ldr r2,[r11,#Z5t]
+bl Zf3
+Z8h:
 lsr r10,r10,#1
 add r8,r8,#1
-b Z6h
-Z6j:
+b Z8d
+Z8f:
 adds r5,#1
 subs r7,#1
-b Z6k
-Z6i:
+b Z8g
+Z8e:
 pop {r4-r8,r10,pc}
-Z72:
+Z93:
 push {r4-r6,lr}
 mov r4,r0
 mov r5,r1
@@ -1382,59 +1417,59 @@ movs r1,#1
 cmp r0,#0
 it ne
 movne r1,#0
-str r1,[r11,#Z4q]
+str r1,[r11,#Z5t]
 and r0,r6,#7
 subs r0,#1
 movs r1,#104
 mul r0,r0,r1
-ldr r2,=Zq
+ldr r2,=Zr
 add r2,r0
-ldr r0,[r11,#Z48]
+ldr r0,[r11,#Z56]
 add r2,r0
 subs r0,r4,#1
 subs r1,r5,#1
 movs r3,#26
-bl Z6z
+bl Z8z
 and r0,r6,#8
 movs r1,#0
 cmp r0,#0
 it ne
 movne r1,#1
-str r1,[r11,#Z4q]
+str r1,[r11,#Z5t]
 and r0,r6,#7
 subs r0,#1
 movs r1,#96
 mul r0,r0,r1
-ldr r2,=Z1w
+ldr r2,=Z27
 add r2,r0
-ldr r0,[r11,#Z48]
+ldr r0,[r11,#Z56]
 add r2,r0
 mov r0,r4
 mov r1,r5
 movs r3,#24
-bl Z6z
+bl Z8z
 pop {r4-r6,pc}
-Z5o:
-ldr r0,[r11,#Z4n]
+Z7a:
+ldr r0,[r11,#Z5q]
 movs r1,#240
 mvn r2,#0
-Z5q:
+Z7f:
 movs r3,#0
-Z5p:
+Z7e:
 strb r2,[r0,r3]
 adds r3,#1
 cmp r3,#50
-blt Z5p
+blt Z7e
 adds r0,#52
 subs r1,#1
-bne Z5q
+bne Z7f
 bx lr
-Zcl:
-ldr r3,=Zo
+Zgq:
+ldr r3,=Zp
 bx r3
-Zft:
+Zku:
 push {r4,lr}
-ldr r1,[r11,#Z4n]
+ldr r1,[r11,#Z5q]
 movs r2,#52
 mla r4,r0,r2,r1
 subs r4,#2
@@ -1443,12 +1478,12 @@ strb r1,[r4]
 rsb r1,r0,#240
 strb r1,[r4,#1]
 mov r0,r4
-ldr r3,=Z1h
+ldr r3,=Z1m
 blx r3
 movs r1,#0
 strb r1,[r4]
 pop {r4,pc}
-Zdr:
+Zie:
 push {r4,r5,lr}
 cmp r0,#0
 it lt
@@ -1458,48 +1493,48 @@ it gt
 movgt r1,#239
 mov r4,r0
 mov r5,r1
-Zdz:
+Zip:
 cmp r4,r5
-bgt Zdy
+bgt Zio
 mov r0,r4
-bl Zft
+bl Zku
 adds r4,#1
-b Zdz
-Zdy:
+b Zip
+Zio:
 pop {r4,r5,pc}
 .ltorg
-Z6x:
+Z8w:
 push {r4-r8,r10,lr}
 sub sp,sp,#12
 mov r4,r0
 mov r5,r1
 subs r2,#32
 cmp r2,#94
-bls Z6a
+bls Z84
 movs r2,#0
-Z6a:
-movs r0,#Zl
+Z84:
+movs r0,#Zm
 mul r2,r2,r0
 and r0,r3,#1
 str r0,[sp,#8]
-ldr r0,=Zn
+ldr r0,=Zo
 add r2,r0
-ldr r0,[r11,#Z48]
+ldr r0,[r11,#Z56]
 add r6,r2,r0
 lsr r8,r3,#1
 and r8,r8,#1
 tst r3,#4
-beq Z6c
+beq Z86
 movs r7,#2
-b Z66
-Z6c:
-movs r7,#Zl
-Z6e:
+b Z80
+Z86:
+movs r7,#Zm
+Z88:
 ldrb r10,[r6],#1
 cmp r8,#0
 it ne
-eorne r10,r10,#Zm
-ldr r0,[r11,#Z4n]
+eorne r10,r10,#Zn
+ldr r0,[r11,#Z5q]
 movs r1,#52
 mla r0,r5,r1,r0
 movw r1,#399
@@ -1508,8 +1543,8 @@ add r2,r0,r1,lsr #3
 and r1,r1,#7
 movs r3,#1
 lsl r12,r3,r1
-movs r3,#Zp
-Z6d:
+movs r3,#Zq
+Z87:
 ldrb r0,[r2]
 tst r10,#1
 ite ne
@@ -1518,101 +1553,102 @@ orreq r0,r0,r12
 strb r0,[r2]
 lsr r10,r10,#1
 lsrs r12,r12,#1
-bne Z6f
+bne Z89
 mov r12,#0x80
 subs r2,#1
-Z6f:
+Z89:
 subs r3,#1
-bne Z6d
+bne Z87
 adds r5,#1
 subs r7,#1
-bne Z6e
+bne Z88
 add sp,sp,#12
 pop {r4-r8,r10,pc}
-Z66:
-movs r0,#Zl
+Z80:
+movs r0,#Zm
 str r0,[sp]
-Z6b:
+Z85:
 ldrb r10,[r6],#1
 ldr r0,[sp,#8]
 cmp r0,#0
-beq Z67
+beq Z81
 orr r10,r10,r10,lsl #1
-and r10,r10,#Zm
-Z67:
+and r10,r10,#Zn
+Z81:
 movs r0,#0
 str r0,[sp,#4]
-Z68:
+Z82:
 ldr r0,[sp,#4]
-cmp r0,#Zp
-bge Z69
+cmp r0,#Zq
+bge Z83
 lsr r1,r10,r0
 and r1,r1,#1
 eor r1,r1,r8
-str r1,[r11,#Z4q]
+str r1,[r11,#Z5t]
 mul r0,r0,r7
 add r0,r4,r0
 mov r1,r5
 mov r2,r7
 mov r3,r7
-bl Z7i
+bl Z9l
 ldr r0,[sp,#4]
 adds r0,#1
 str r0,[sp,#4]
-b Z68
-Z69:
+b Z82
+Z83:
 add r5,r5,r7
 ldr r0,[sp]
 subs r0,#1
 str r0,[sp]
-bne Z6b
+bne Z85
 add sp,sp,#12
 pop {r4-r8,r10,pc}
-Z73:
+Z95:
 push {r4-r7,lr}
 mov r4,r0
 mov r5,r1
 mov r6,r2
 mov r7,r3
-Z76:
+Z98:
 ldrb r2,[r6],#1
 cmp r2,#0
-beq Z75
+beq Z97
 mov r0,r4
 mov r1,r5
 mov r3,r7
-bl Z6x
-adds r4,#Zp
+bl Z8w
+adds r4,#Zq
 tst r7,#4
 it ne
-addne r4,#Zp
-b Z76
-Z75:
+addne r4,#Zq
+b Z98
+Z97:
 mov r0,r4
 pop {r4-r7,pc}
-Zer:
-ldr r12,[r11,#Z48]
+Zjj:
+ldr r12,[r11,#Z56]
 add r2,r12
-b Z73
-Z5l:
-add r2,r11,#Z4a
-b Z73
-Zca:
-ldr r2,[r11,#Z48]
+b Z95
+Z74:
+add r2,r11,#Z58
+b Z95
+Zgf:
+ldr r2,[r11,#Z56]
 add r1,r2
-Zc2:
+Zg8:
+Zfr:
 ldrb r2,[r1],#1
 cmp r2,#0
-beq Zc1
+beq Zfq
 strb r2,[r0],#1
-b Zc2
-Zc1:
+b Zfr
+Zfq:
 strb r2,[r0]
 bx lr
-Zc7:
+Zgb:
 push {r4,lr}
 movs r2,#0
-Zbw:
+Zfa:
 movs r3,#10
 udiv r12,r1,r3
 mls r3,r12,r3,r1
@@ -1621,16 +1657,16 @@ push {r3}
 adds r2,#1
 mov r1,r12
 cmp r1,#0
-bne Zbw
-Zbx:
+bne Zfa
+Zfb:
 pop {r3}
 strb r3,[r0],#1
 subs r2,#1
-bne Zbx
+bne Zfb
 movs r3,#0
 strb r3,[r0]
 pop {r4,pc}
-Zc9:
+Zge:
 and r2,r1,#7
 adds r2,#97
 strb r2,[r0],#1
@@ -1640,7 +1676,7 @@ strb r2,[r0],#1
 movs r2,#0
 strb r2,[r0]
 bx lr
-Zc6:
+Zga:
 push {r4,r5,lr}
 mov r4,r1
 mov r5,r0
@@ -1648,85 +1684,85 @@ ubfx r0,r4,#16,#3
 and r1,r4,#0x7F
 ubfx r2,r4,#7,#7
 cmp r0,#6
-bne Zbu
+bne Zf8
 subs r3,r2,r1
 cmp r3,#2
-beq Zbv
+beq Zf9
 cmn r3,#2
-bne Zbu
-ldr r1,=Z38
-b Zbq
-Zbv:
-ldr r1,=Z37
-Zbq:
+bne Zf8
+ldr r1,=Z3v
+b Zf4
+Zf9:
+ldr r1,=Z3u
+Zf4:
 mov r0,r5
-bl Zca
-b Zbr
-Zbu:
+bl Zgf
+b Zf5
+Zf8:
 cmp r0,#1
-beq Zbt
-ldr r3,[r11,#Z48]
-ldr r12,=Z1p
+beq Zf7
+ldr r3,[r11,#Z56]
+ldr r12,=Z1z
 add r3,r12
 ldrb r3,[r3,r0]
 strb r3,[r5],#1
-Zbt:
+Zf7:
 mov r0,r5
 and r1,r4,#0x7F
-bl Zc9
+bl Zge
 movs r1,#45
 tst r4,#0x80000
 it ne
 movne r1,#120
 strb r1,[r0],#1
 ubfx r1,r4,#7,#7
-bl Zc9
+bl Zge
 ubfx r1,r4,#16,#3
 cmp r1,#1
-bne Zbr
+bne Zf5
 ubfx r1,r4,#11,#3
 cmp r1,#0
 it ne
 cmpne r1,#7
-bne Zbr
+bne Zf5
 movs r1,#61
 strb r1,[r0],#1
 movs r1,#81
 strb r1,[r0],#1
-Zbr:
+Zf5:
 tst r4,#0x100000
-beq Zbs
+beq Zf6
 movs r1,#43
 strb r1,[r0],#1
-Zbs:
+Zf6:
 movs r1,#0
 strb r1,[r0]
 pop {r4,r5,pc}
-Zc8:
+Zgd:
 push {r4,lr}
 movs r2,#43
 cmp r1,#0
-bge Zc4
+bge Zft
 movs r2,#45
 rsbs r1,r1,#0
-Zc4:
+Zft:
 strb r2,[r0],#1
 movw r2,#29000
 cmp r1,r2
-blt Zc3
+blt Zfs
 movs r2,#35
 strb r2,[r0],#1
-movw r2,#Z1j
+movw r2,#Z1q
 sub r1,r2,r1
 adds r1,#1
 lsrs r1,r1,#1
-bl Zc7
+bl Zgb
 pop {r4,pc}
-Zc3:
+Zfs:
 mov r4,r1
 movs r2,#100
 udiv r1,r4,r2
-bl Zc7
+bl Zgb
 movs r2,#46
 strb r2,[r0],#1
 movs r2,#100
@@ -1740,13 +1776,13 @@ movs r1,#0
 strb r1,[r0]
 pop {r4,pc}
 .ltorg
-Ze2:
-ldr r1,[r11,#Z4g]
+Zis:
+ldr r1,[r11,#Z5f]
 cmp r1,#0
 it ne
 rsbne r0,r0,#63
 and r1,r0,#7
-movs r2,#Z1x
+movs r2,#Z28
 mul r1,r1,r2
 adds r1,#Ze
 lsrs r0,r0,#3
@@ -1756,27 +1792,27 @@ mov r2,r0
 mov r0,r1
 mov r1,r2
 bx lr
-Zf0:
+Zjs:
 lsr r1,r0,#3
 and r0,r0,#7
 orr r0,r0,r1,lsl #4
 bx lr
-Z7y:
+Za7:
 lsr r1,r0,#4
 and r0,r0,#7
 orr r0,r0,r1,lsl #3
 bx lr
-Z5s:
-ldr r0,[r11,#Z4c]
-ldr r1,[r11,#Z4g]
+Z7j:
+ldr r0,[r11,#Z5b]
+ldr r1,[r11,#Z5f]
 cmp r1,#0
 it ne
 rsbne r0,r0,#63
 bx lr
-Zco:
+Zgt:
 push {r4-r8,lr}
 mov r4,r0
-bl Ze2
+bl Zis
 mov r5,r0
 mov r6,r1
 lsr r0,r4,#3
@@ -1785,127 +1821,127 @@ and r12,r0,#1
 lsl r12,r12,#1
 mov r0,r5
 mov r1,r6
-movs r2,#Z1x
-movs r3,#Z1x
-bl Zck
+movs r2,#Z28
+movs r3,#Z28
+bl Zgp
 mov r0,r4
-bl Zf0
+bl Zjs
 ldrb r7,[r11,r0]
-ldr r0,[r11,#Z4h]
+ldr r0,[r11,#Z5i]
 cmp r0,r4
-beq Zcx
+beq Zhj
 cmp r7,#0
-beq Zcx
+beq Zhj
 adds r0,r5,#2
 adds r1,r6,#2
 mov r2,r7
-bl Z72
-Zcx:
-ldr r8,[r11,#Z4m]
+bl Z93
+Zhj:
+ldr r8,[r11,#Z5p]
 cmp r8,#0
-beq Zcw
+beq Zhi
 and r0,r8,#0x7F
-bl Z7y
+bl Za7
 cmp r0,r4
-beq Zcs
+beq Zhe
 ubfx r0,r8,#7,#7
-bl Z7y
+bl Za7
 cmp r0,r4
-bne Zcw
-Zcs:
+bne Zhi
+Zhe:
 mov r0,r5
 mov r1,r6
-bl Z6y
-Zcw:
-ldr r0,[r11,#Z4j]
+bl Z8x
+Zhi:
+ldr r0,[r11,#Z5k]
 cmp r0,#0
-beq Zcz
-ldr r8,[r11,#Z4i]
+beq Zhl
+ldr r8,[r11,#Z5j]
 and r0,r8,#0x7F
-bl Z7y
+bl Za7
 cmp r0,r4
-beq Zcv
+beq Zhh
 ubfx r0,r8,#7,#7
-bl Z7y
+bl Za7
 cmp r0,r4
-bne Zcz
-Zcv:
+bne Zhl
+Zhh:
 adds r0,r5,#1
 adds r1,r6,#1
-movs r2,#Z1x-2
-movs r3,#Z1x-2
+movs r2,#Z28-2
+movs r3,#Z28-2
 movs r12,#3
-bl Zau
+bl Zdr
 adds r0,r5,#2
 adds r1,r6,#2
-movs r2,#Z1x-4
-movs r3,#Z1x-4
+movs r2,#Z28-4
+movs r3,#Z28-4
 movs r12,#3
-bl Zau
-Zcz:
-ldr r0,[r11,#Z4y]
+bl Zdr
+Zhl:
+ldr r0,[r11,#Z6c]
 cmp r4,#32
-blt Zd0
-ldr r0,[r11,#Z4z]
-Zd0:
+blt Zhm
+ldr r0,[r11,#Z6d]
+Zhm:
 and r1,r4,#31
 lsr r0,r0,r1
 tst r0,#1
-beq Zcy
+beq Zhk
 cmp r7,#0
-bne Zd1
+bne Zhn
 adds r0,r5,#11
 adds r1,r6,#12
 movs r2,#6
 movs r3,#4
 movs r12,#1
-bl Zck
+bl Zgp
 adds r0,r5,#12
 adds r1,r6,#11
 movs r2,#4
 movs r3,#6
 movs r12,#1
-bl Zck
-b Zcy
-Zd1:
+bl Zgp
+b Zhk
+Zhn:
 mov r0,r5
 mov r1,r6
-bl Z74
-Zcy:
-ldr r0,[r11,#Z4v]
+bl Z96
+Zhk:
+ldr r0,[r11,#Z67]
 cmp r0,r4
-bne Zct
+bne Zhf
 mov r0,r5
 mov r1,r6
-movs r2,#Z1x
-movs r3,#Z1x
+movs r2,#Z28
+movs r3,#Z28
 movs r12,#1
-bl Zau
+bl Zdr
 adds r0,r5,#3
 adds r1,r6,#3
-movs r2,#Z1x-6
-movs r3,#Z1x-6
+movs r2,#Z28-6
+movs r3,#Z28-6
 movs r12,#1
-bl Zau
-Zct:
-bl Z5s
+bl Zdr
+Zhf:
+bl Z7j
 cmp r0,r4
-bne Zcu
+bne Zhg
 movs r7,#0
-Zcr:
+Zhd:
 add r0,r5,r7
 add r1,r6,r7
-rsb r2,r7,#Z1x/2
+rsb r2,r7,#Z28/2
 lsl r2,r2,#1
 mov r3,r2
 movs r12,#1
-bl Zau
+bl Zdr
 adds r7,#1
 cmp r7,#3
-blt Zcr
-Zcu:
+blt Zhd
+Zhg:
 pop {r4-r8,pc}
-Z6y:
+Z8x:
 push {r4,r5,lr}
 mov r4,r0
 mov r5,r1
@@ -1914,119 +1950,119 @@ adds r1,r5,#1
 movs r2,#7
 movs r3,#3
 movs r12,#1
-bl Zck
+bl Zgp
 adds r0,r4,#1
 adds r1,r5,#1
 movs r2,#3
 movs r3,#7
 movs r12,#1
-bl Zck
-add r0,r4,#Z1x-8
+bl Zgp
+add r0,r4,#Z28-8
 adds r1,r5,#1
 movs r2,#7
 movs r3,#3
 movs r12,#1
-bl Zck
-add r0,r4,#Z1x-4
+bl Zgp
+add r0,r4,#Z28-4
 adds r1,r5,#1
 movs r2,#3
 movs r3,#7
 movs r12,#1
-bl Zck
+bl Zgp
 adds r0,r4,#1
-add r1,r5,#Z1x-4
+add r1,r5,#Z28-4
 movs r2,#7
 movs r3,#3
 movs r12,#1
-bl Zck
+bl Zgp
 adds r0,r4,#1
-add r1,r5,#Z1x-8
+add r1,r5,#Z28-8
 movs r2,#3
 movs r3,#7
 movs r12,#1
-bl Zck
-add r0,r4,#Z1x-8
-add r1,r5,#Z1x-4
+bl Zgp
+add r0,r4,#Z28-8
+add r1,r5,#Z28-4
 movs r2,#7
 movs r3,#3
 movs r12,#1
-bl Zck
-add r0,r4,#Z1x-4
-add r1,r5,#Z1x-8
+bl Zgp
+add r0,r4,#Z28-4
+add r1,r5,#Z28-8
 movs r2,#3
 movs r3,#7
 movs r12,#1
-bl Zck
+bl Zgp
 pop {r4,r5,pc}
-Z74:
+Z96:
 push {r4-r6,lr}
 mov r4,r0
 mov r5,r1
 movs r6,#0
-Z77:
+Z99:
 rsb r2,r6,#7
 mov r0,r4
 add r1,r5,r6
 movs r3,#1
 movs r12,#1
-bl Zck
+bl Zgp
 rsb r2,r6,#7
-add r0,r4,#Z1x
+add r0,r4,#Z28
 subs r0,r0,r2
 add r1,r5,r6
 movs r3,#1
 movs r12,#1
-bl Zck
+bl Zgp
 rsb r2,r6,#7
 mov r0,r4
-add r1,r5,#Z1x-1
+add r1,r5,#Z28-1
 subs r1,r1,r6
 movs r3,#1
 movs r12,#1
-bl Zck
+bl Zgp
 rsb r2,r6,#7
-add r0,r4,#Z1x
+add r0,r4,#Z28
 subs r0,r0,r2
-add r1,r5,#Z1x-1
+add r1,r5,#Z28-1
 subs r1,r1,r6
 movs r3,#1
 movs r12,#1
-bl Zck
+bl Zgp
 adds r6,#1
 cmp r6,#7
-blt Z77
+blt Z99
 pop {r4-r6,pc}
-Zcn:
+Zgs:
 push {r4,lr}
 mov r4,r0
-bl Zco
+bl Zgt
 mov r0,r4
-bl Ze2
+bl Zis
 mov r0,r1
-add r1,r1,#Z1x-1
-bl Zdr
+add r1,r1,#Z28-1
+bl Zie
 pop {r4,pc}
-Z6w:
+Z8v:
 push {r4,lr}
 movs r0,#Ze-2
 movs r1,#Zf-2
-movs r2,#8*Z1x+4
-movs r3,#8*Z1x+4
+movs r2,#8*Z28+4
+movs r3,#8*Z28+4
 movs r12,#0
-bl Zck
+bl Zgp
 movs r0,#Ze-2
 movs r1,#Zf-2
-movs r2,#8*Z1x+4
-movs r3,#8*Z1x+4
+movs r2,#8*Z28+4
+movs r3,#8*Z28+4
 movs r12,#1
-bl Zau
+bl Zdr
 movs r4,#0
-Z65:
+Z7z:
 mov r0,r4
-bl Zco
+bl Zgt
 adds r4,#1
 cmp r4,#64
-blt Z65
+blt Z7z
 pop {r4,pc}
 .ltorg
 .equ Z2,0
@@ -2040,14 +2076,14 @@ pop {r4,pc}
 .equ Z7,32
 .equ Za,36
 .equ Z5,40
-Ze0:
+Ziq:
 push {r4-r8,lr}
 sub sp,sp,#48
 str r0,[sp,#Z2]
-str r3,[r11,#Z4h]
+str r3,[r11,#Z5i]
 mov r4,r2
 mov r0,r1
-bl Ze2
+bl Zis
 adds r0,#2
 adds r1,#2
 str r0,[sp,#Z8]
@@ -2055,15 +2091,15 @@ str r1,[sp,#Zb]
 str r0,[sp,#Z3]
 str r1,[sp,#Z4]
 mov r0,r4
-bl Ze2
+bl Zis
 adds r0,#2
 adds r1,#2
 str r0,[sp,#Z9]
 str r1,[sp,#Zc]
-bl Zat
+bl Zdq
 str r0,[sp,#Z6]
-Zdp:
-bl Zat
+Zic:
+bl Zdq
 ldr r1,[sp,#Z6]
 subs r0,r0,r1
 movw r1,#Z1
@@ -2092,14 +2128,14 @@ add r0,r0,r1,asr #8
 str r0,[sp,#Za]
 ldr r0,[sp,#Z3]
 ldr r1,[sp,#Z4]
-bl Zcp
+bl Zgu
 ldr r0,[sp,#Z7]
 ldr r1,[sp,#Za]
-bl Zcp
+bl Zgu
 ldr r0,[sp,#Z7]
 ldr r1,[sp,#Za]
 ldr r2,[sp,#Z2]
-bl Z72
+bl Z93
 ldr r0,[sp,#Z4]
 ldr r1,[sp,#Za]
 cmp r0,r1
@@ -2111,7 +2147,7 @@ movlt r5,r1
 movge r5,r0
 subs r0,r4,#1
 adds r1,r5,#24
-bl Zdr
+bl Zie
 ldr r0,[sp,#Z7]
 str r0,[sp,#Z3]
 ldr r0,[sp,#Za]
@@ -2119,16 +2155,16 @@ str r0,[sp,#Z4]
 ldr r0,[sp,#Z5]
 movw r1,#Z1
 cmp r0,r1
-blo Zdp
+blo Zic
 mvn r0,#0
-str r0,[r11,#Z4h]
+str r0,[r11,#Z5i]
 add sp,sp,#48
 pop {r4-r8,pc}
-Zcp:
+Zgu:
 push {r4-r8,lr}
 subs r0,#1+Ze
 subs r1,#1+Zf
-movs r2,#Z1x
+movs r2,#Z28
 udiv r4,r0,r2
 adds r0,#25
 udiv r5,r0,r2
@@ -2141,250 +2177,255 @@ movgt r5,#7
 cmp r7,#7
 it gt
 movgt r7,#7
-Zd5:
+Zhr:
 cmp r6,r7
-bgt Zd3
+bgt Zhp
 mov r8,r4
-Zd2:
+Zho:
 cmp r8,r5
-bgt Zd4
+bgt Zhq
 add r0,r8,r6,lsl #3
-ldr r1,[r11,#Z4g]
+ldr r1,[r11,#Z5f]
 cmp r1,#0
 it ne
 rsbne r0,r0,#63
-bl Zco
+bl Zgt
 add r8,r8,#1
-b Zd2
-Zd4:
+b Zho
+Zhq:
 adds r6,#1
-b Zd5
-Zd3:
+b Zhr
+Zhp:
 pop {r4-r8,pc}
 .ltorg
-Zem:
-ldr r0,[r11,#Z4r]
+Zje:
+ldr r0,[r11,#Z5u]
 cmp r0,#1
-bne Ze3
+bne Zit
+ldr r2,=Z4e
+bx lr
+Zit:
+cmp r0,#2
+bne Ziu
+ldr r2,=Z36
+bx lr
+Ziu:
+cmp r0,#3
+bne Ziv
 ldr r2,=Z3f
 bx lr
-Ze3:
-cmp r0,#2
-bne Ze4
-ldr r2,=Z2q
-bx lr
-Ze4:
-cmp r0,#3
-bne Ze5
-ldr r2,=Z2t
-bx lr
-Ze5:
+Ziv:
 cmp r0,#4
-bne Ze6
+bne Ziw
+ldr r2,=Z3j
+bx lr
+Ziw:
+ldrb r1,[r11,#Z26]
+ldr r3,[r11,#Z5o]
+ldr r0,[r11,#Z6a]
+cmp r0,#3
+bne Zix
 ldr r2,=Z33
 bx lr
-Ze6:
-ldrb r1,[r11,#Z1v]
-ldr r3,[r11,#Z4l]
-ldr r0,[r11,#Z4w]
-cmp r0,#3
-bne Ze7
-ldr r2,=Z2n
-bx lr
-Ze7:
+Zix:
 cmp r0,#4
-bne Ze8
-ldr r2,=Z3g
+bne Ziy
+ldr r2,=Z4g
 bx lr
-Ze8:
+Ziy:
 cmp r3,#16
-beq Zeh
+beq Zj9
 cmp r0,#2
-bne Ze9
-ldr r2,=Z3k
+bne Ziz
+ldr r2,=Z4j
 cmp r1,r3
 it eq
-ldreq r2,=Z34
+ldreq r2,=Z3k
 bx lr
-Ze9:
+Ziz:
 cmp r0,#1
-bne Zea
-ldr r2,=Z2h
+bne Zj0
+ldr r2,=Z2x
 cmp r1,r3
 it eq
-ldreq r2,=Z2k
+ldreq r2,=Z30
 bx lr
-Zea:
-ldr r2,=Z2p
+Zj0:
+ldr r2,=Z35
 cmp r1,r3
 it eq
-ldreq r2,=Z3p
+ldreq r2,=Z4n
 bx lr
-Zeh:
+Zj9:
 cmp r0,#2
-bne Zeg
-ldr r2,=Z2e
+bne Zj8
+ldr r2,=Z2u
 cmp r1,#0
 it ne
-ldrne r2,=Z3m
+ldrne r2,=Z4l
 bx lr
-Zeg:
+Zj8:
 cmp r0,#1
-bne Zef
-ldr r2,=Z2j
+bne Zj7
+ldr r2,=Z2z
 cmp r1,#0
 it ne
-ldrne r2,=Z2i
+ldrne r2,=Z2y
 bx lr
-Zef:
-ldr r2,=Z3l
+Zj7:
+ldr r2,=Z4k
 cmp r1,#0
 it ne
-ldrne r2,=Z2d
+ldrne r2,=Z2t
 bx lr
 .ltorg
-Z71:
+Z92:
+ldr r0,[r11,#Z61]
+cmp r0,#0
+bne Z94
 push {r4-r8,lr}
-movs r0,#Z1r
+movs r0,#Z21
 movs r1,#0
-movs r2,#400-Z1r
+movs r2,#400-Z21
 movs r3,#240
 movs r12,#0
-bl Zck
-movs r0,#Z1q
+bl Zgp
+movs r0,#Z20
 movs r1,#2
-ldr r2,=Z2l
+ldr r2,=Z31
 movs r3,#5
-bl Zer
-add r0,r11,#Z4a
-ldr r2,[r11,#Z4l]
-cmp r2,#16
-bne Z6u
-ldr r1,=Z3h
-bl Zca
-b Z6r
-Z6u:
-ldr r1,=Z3o
-bl Zca
-ldr r1,=Z3j
-ldr r2,[r11,#Z4l]
-cmp r2,#0
-it ne
-ldrne r1,=Z2c
-bl Zca
-ldr r1,=Z35
-bl Zca
-ldr r1,[r11,#Z4o]
-bl Zc7
-Z6r:
-movs r0,#Z1q
+bl Zjj
+add r0,r11,#Z58
+ldr r1,=Z4i
+bl Zgf
+add r1,r11,#Z6g
+bl Zg8
+movs r0,#Z20
 movs r1,#34
 movs r3,#0
-bl Z5l
-bl Zem
-movs r0,#Z1q
-movs r1,#51
+bl Z74
+add r0,r11,#Z58
+ldr r1,=Z2s
+bl Zgf
+add r1,r11,#Zg
+bl Zg8
+movs r0,#Z20
+movs r1,#49
 movs r3,#0
-bl Zer
-ldr r4,[r11,#Z4t]
+bl Z74
+bl Zje
+movs r0,#Z20
+movs r1,#66
+movs r3,#0
+bl Zjj
+movs r0,#84
+movs r1,#4
+bl Z91
+Z8p:
+ldr r4,[r11,#Z5k]
+cmp r4,#0
+beq Z8r
+movs r0,#Z20
+movs r1,#148
+ldr r2,=Z3c
+movs r3,#0
+bl Zjj
+movs r5,#0
+Z8q:
+add r0,r11,#Z58
+adds r1,r5,#1
+bl Zgb
+movs r1,#46
+strb r1,[r0],#1
+movs r1,#32
+strb r1,[r0],#1
+mov r8,r0
+add r0,r11,#Z5j
+ldr r0,[r0,r5,lsl #2]
+bl Zd5
+mov r1,r0
+mov r0,r8
+bl Zga
+movs r1,#32
+strb r1,[r0],#1
+add r1,r11,#Z5l
+ldr r1,[r1,r5,lsl #2]
+bl Zgd
+movs r0,#Z20
+movs r1,#15
+mul r1,r5,r1
+adds r1,#163
+movs r3,#0
+bl Z74
+adds r5,#1
+cmp r5,r4
+blt Z8q
+Z8r:
+movs r0,#Z20
+movs r1,#210
+ldr r2,=Z3g
+movs r3,#0
+bl Zjj
+movs r0,#Z20
+movs r1,#225
+ldr r2,=Z3h
+movs r3,#0
+bl Zjj
+pop {r4-r8,pc}
+.ltorg
+Z91:
+push {r4-r8,r10,lr}
+mov r6,r0
+mov r10,r1
+ldr r4,[r11,#Z5x]
 adds r0,r4,#1
 lsrs r5,r0,#1
-subs r5,#5
+subs r5,r5,r10
 it lt
 movlt r5,#0
 lsl r7,r5,#1
 mov r0,r7
-bl Z94
-movs r6,#69
-Z6t:
+bl Zbh
+Z8k:
 cmp r7,r4
-bge Z6o
-add r0,r11,#Z4a
+bge Z8i
+add r0,r11,#Z58
 lsr r1,r7,#1
 adds r1,#1
-bl Zc7
+bl Zgb
 movs r1,#46
 strb r1,[r0],#1
 movs r1,#32
 strb r1,[r0],#1
 mov r8,r0
 mov r0,r7
-bl Z78
+bl Z9a
 mov r1,r0
 mov r0,r8
-bl Zc6
+bl Zga
 mov r8,r0
 adds r7,#1
 cmp r7,r4
-bge Z6s
+bge Z8j
 movs r1,#32
 strb r1,[r8],#1
 mov r0,r7
-bl Z78
+bl Z9a
 mov r1,r0
 mov r0,r8
-bl Zc6
+bl Zga
 adds r7,#1
-Z6s:
-movs r0,#Z1q
+Z8j:
+movs r0,#Z20
 mov r1,r6
 movs r3,#0
-bl Z5l
+bl Z74
 adds r6,#15
-b Z6t
-Z6o:
-ldr r4,[r11,#Z4j]
-cmp r4,#0
-beq Z6q
-movs r0,#Z1q
-movs r1,#146
-ldr r2,=Z2s
-movs r3,#0
-bl Zer
-movs r5,#0
-Z6p:
-add r0,r11,#Z4a
-adds r1,r5,#1
-bl Zc7
-movs r1,#46
-strb r1,[r0],#1
-movs r1,#32
-strb r1,[r0],#1
-mov r8,r0
-add r0,r11,#Z4i
-ldr r0,[r0,r5,lsl #2]
-bl Zam
-mov r1,r0
-mov r0,r8
-bl Zc6
-movs r1,#32
-strb r1,[r0],#1
-add r1,r11,#Z4k
-ldr r1,[r1,r5,lsl #2]
-bl Zc8
-movs r0,#Z1q
-movs r1,#15
-mul r1,r5,r1
-adds r1,#161
-movs r3,#0
-bl Z5l
-adds r5,#1
-cmp r5,r4
-blt Z6p
-Z6q:
-movs r0,#Z1q
-movs r1,#210
-ldr r2,=Z2u
-movs r3,#0
-bl Zer
-movs r0,#Z1q
-movs r1,#225
-ldr r2,=Z2v
-movs r3,#0
-bl Zer
-pop {r4-r8,pc}
+b Z8k
+Z8i:
+pop {r4-r8,r10,pc}
 .ltorg
-Zam:
+Zd5:
 push {r4,lr}
 mov r4,r0
 and r1,r4,#0x7F
@@ -2394,976 +2435,2321 @@ orr r4,r4,r2,lsl #16
 ubfx r1,r0,#7,#7
 ldrb r3,[r11,r1]
 cmp r3,#0
-bne Za9
+bne Zcs
 cmp r2,#1
-bne Zaa
+bne Zct
 and r3,r0,#7
 and r1,r1,#7
 cmp r1,r3
-beq Zaa
-Za9:
+beq Zct
+Zcs:
 orr r4,r4,#0x80000
-Zaa:
+Zct:
 mov r0,r4
 pop {r4,pc}
 .ltorg
-Z6v:
+Z8u:
 push {r4,lr}
-bl Z5o
-bl Z6w
-bl Z71
-bl Zcl
+bl Z7a
+bl Z8v
+bl Z92
+bl Zgq
 pop {r4,pc}
-Zcm:
+Zgr:
 push {r4,lr}
-bl Z71
-bl Zcl
+bl Z92
+bl Zgq
 pop {r4,pc}
-Zez:
+Zjr:
 push {r4-r6,lr}
-Zf1:
-bl Z5o
-movs r0,#200-Z45/2
+Zjv:
+bl Z7a
+movs r0,#200-Z53/2
 movs r1,#6
-ldr r2,=Z43
-ldr r3,[r11,#Z48]
+ldr r2,=Z51
+ldr r3,[r11,#Z56]
 add r2,r3
-movs r3,#Z44
+movs r3,#Z52
 movs r12,#1
-str r12,[r11,#Z4q]
-bl Z70
+str r12,[r11,#Z5t]
+bl Z90
 movs r0,#200-101
 movs r1,#48
-ldr r2,=Z2g
+ldr r2,=Z2w
 movs r3,#1
-bl Zer
+bl Zjj
 movs r0,#86
 movs r1,#74
-movs r2,#8*Z1x+4
-movs r3,#Z1x+4
+movs r2,#8*Z28+4
+movs r3,#Z28+4
 movs r12,#1
-bl Zau
+bl Zdr
 movs r4,#0
-Zfd:
-movs r0,#Z1x
+Zka:
+movs r0,#Z28
 mul r5,r4,r0
 adds r5,#88
 and r12,r4,#1
 lsl r12,r12,#1
 mov r0,r5
 movs r1,#76
-movs r2,#Z1x
-movs r3,#Z1x
-bl Zck
-ldr r0,[r11,#Z48]
-ldr r1,=Z47
+movs r2,#Z28
+movs r3,#Z28
+bl Zgp
+ldr r0,[r11,#Z56]
+ldr r1,=Z55
 add r0,r1
 ldrb r2,[r0,r4]
 adds r0,r5,#2
 movs r1,#78
-bl Z72
+bl Z93
 adds r4,#1
 cmp r4,#8
-blt Zfd
+blt Zka
 movs r0,#60
-movs r1,#116
-ldr r2,=Z39
+movs r1,#110
+ldr r2,=Z41
 movs r3,#0
-bl Zer
-ldr r4,[r11,#Z4s]
+bl Zjj
+ldr r4,[r11,#Z5w]
 movs r0,#130
-movs r1,#116
-ldr r2,=Z29
+movs r1,#110
+ldr r2,=Z2m
 movs r3,#2
 cmp r4,#0
 it ne
 movne r3,#0
-bl Zer
+bl Zjj
 movs r0,#188
-movs r1,#116
-ldr r2,=Z2a
+movs r1,#110
+ldr r2,=Z2n
 movs r3,#2
 cmp r4,#8
 it ne
 movne r3,#0
-bl Zer
+bl Zjj
 movs r0,#246
-movs r1,#116
-ldr r2,=Z2b
+movs r1,#110
+ldr r2,=Z2o
 movs r3,#2
 cmp r4,#16
 it ne
 movne r3,#0
-bl Zer
+bl Zjj
 movs r0,#60
-movs r1,#136
-ldr r2,=Z2w
+movs r1,#125
+ldr r2,=Z3i
 movs r3,#0
-bl Zer
+bl Zjj
 movs r0,#130
-movs r1,#136
-ldr r2,[r11,#Z4o]
+movs r1,#125
+ldr r2,[r11,#Z5r]
 adds r2,#48
 movs r3,#2
-bl Z6x
+bl Z8w
 movs r0,#148
-movs r1,#136
-ldr r2,=Z3a
+movs r1,#125
+ldr r2,=Z42
 movs r3,#0
-bl Zer
-movs r5,#160
-ldr r0,[r11,#Z4u]
+bl Zjj
+add r0,r11,#Z58
+ldr r1,=Z2p
+cmp r4,#16
+it eq
+ldreq r1,=Z2q
+bl Zgf
+ldr r1,[r11,#Z68]
+bl Zgc
+movs r0,#60
+movs r1,#140
+movs r3,#0
+bl Z74
+movs r5,#157
+cmp r4,#16
+bne Zju
+add r0,r11,#Z58
+ldr r1,=Z2r
+bl Zgf
+ldr r1,[r11,#Z69]
+bl Zgc
+movs r0,#60
+movs r1,#155
+movs r3,#0
+bl Z74
+movs r5,#172
+Zju:
+ldr r0,[r11,#Z66]
 cmp r0,#0
-beq Zf9
+beq Zk7
 movs r0,#60
 mov r1,r5
-ldr r2,=Z2m
+ldr r2,=Z32
 movs r3,#0
-bl Zer
-adds r5,#16
+bl Zjj
+adds r5,#15
 movs r0,#60
 mov r1,r5
-ldr r2,=Z36
+ldr r2,=Z3p
 movs r3,#0
-bl Zer
-b Zfc
-Zf9:
+bl Zjj
+b Zjy
+Zk7:
 movs r0,#60
 mov r1,r5
-ldr r2,=Z3d
+ldr r2,=Z4c
 movs r3,#0
-bl Zer
-Zfc:
-adds r5,#16
+bl Zjj
+Zjy:
+adds r5,#15
 movs r0,#60
 mov r1,r5
-ldr r2,=Z3b
+ldr r2,=Z3e
 movs r3,#0
-bl Zer
-movs r0,#200-122
-movs r1,#218
-ldr r2,=Z2r
+bl Zjj
+adds r5,#15
+movs r0,#60
+mov r1,r5
+ldr r2,=Z45
 movs r3,#0
-bl Zer
-bl Zcl
-Zf7:
-bl Zfr
-cmp r0,#Z18
-beq Zfb
-cmp r0,#Z17
-beq Zf2
-cmp r0,#Z19
-beq Zf3
-cmp r0,#Zx
-bne Zf4
+bl Zjj
+bl Zgq
+Zk5:
+bl Zko
+cmp r0,#Z1c
+beq Zk9
+cmp r0,#Z1b
+beq Zjw
+cmp r0,#Z1d
+beq Zjx
+cmp r0,#Z1e
+bne Zjz
+bl Zbm
+b Zjv
+Zjz:
+cmp r0,#Z11
+bne Zk0
 movs r1,#0
-str r1,[r11,#Z4s]
-b Zf1
-Zf4:
-cmp r0,#Zy
-bne Zf5
+str r1,[r11,#Z5w]
+b Zjv
+Zk0:
+cmp r0,#Z12
+bne Zk1
 movs r1,#8
-str r1,[r11,#Z4s]
-b Zf1
-Zf5:
-cmp r0,#Zz
-bne Zf8
+str r1,[r11,#Z5w]
+b Zjv
+Zk1:
+cmp r0,#Z13
+bne Zk2
 movs r1,#16
-str r1,[r11,#Z4s]
-b Zf1
-Zf8:
-ldr r1,[r11,#Z4o]
+str r1,[r11,#Z5w]
+b Zjv
+Zk2:
 cmp r0,#Z14
+bne Zk3
+movs r0,#1
+bl Zeg
+b Zjv
+Zk3:
+cmp r0,#Z15
+bne Zk6
+ldr r1,[r11,#Z5w]
+cmp r1,#16
+bne Zk5
+movs r0,#2
+bl Zeg
+b Zjv
+Zk6:
+ldr r1,[r11,#Z5r]
+cmp r0,#Z18
 it ne
-cmpne r0,#Z1d
-bne Zf6
+cmpne r0,#Z1i
+bne Zk4
 cmp r1,#5
 it lt
 addlt r1,#1
-str r1,[r11,#Z4o]
-b Zf1
-Zf6:
-cmp r0,#Z1c
+str r1,[r11,#Z5r]
+b Zjv
+Zk4:
+cmp r0,#Z1h
 it ne
-cmpne r0,#Z16
-bne Zf7
+cmpne r0,#Z1a
+bne Zk5
 cmp r1,#1
 it gt
 subgt r1,#1
-str r1,[r11,#Z4o]
-b Zf1
-Zf2:
-ldr r0,[r11,#Z4u]
+str r1,[r11,#Z5r]
+b Zjv
+Zjw:
+ldr r0,[r11,#Z66]
 cmp r0,#0
-beq Zfa
+beq Zk8
 movs r0,#2
 pop {r4-r6,pc}
-Zf3:
-ldr r0,[r11,#Z4u]
+Zjx:
+ldr r0,[r11,#Z66]
 cmp r0,#0
-beq Zf7
-Zfa:
+beq Zk5
+Zk8:
 movs r0,#1
 pop {r4-r6,pc}
-Zfb:
+Zk9:
 movs r0,#0
 pop {r4-r6,pc}
-Z70:
+Z90:
 push {r4-r8,lr}
 mov r4,r0
 mov r5,r1
 mov r6,r2
 mov r7,r3
-Z6m:
+Z8l:
 movs r8,#0
-Z6n:
+Z8m:
 add r0,r4,r8,lsl #5
 mov r1,r5
 add r2,r6,r8,lsl #2
 movs r3,#1
-bl Z6z
+bl Z8z
 add r8,r8,#1
-cmp r8,#Z46
-blt Z6n
+cmp r8,#Z54
+blt Z8m
 adds r5,#1
-add r6,r6,#Z46*4
+add r6,r6,#Z54*4
 subs r7,#1
-bne Z6m
+bne Z8l
 pop {r4-r8,pc}
 .ltorg
-Zas:
+Zdp:
 push {r4,lr}
-ldr r0,[r11,#Z4s]
-str r0,[r11,#Z4l]
-bl Zek
-bl Zcq
+ldr r0,[r11,#Z5w]
+str r0,[r11,#Z5o]
+bl Zjc
+bl Zgw
+bl Zig
+bl Zif
 pop {r4,pc}
-Zek:
+Zjc:
 push {r4,lr}
-ldr r1,=Z3e
-ldr r0,[r11,#Z48]
+ldr r1,=Z4d
+ldr r0,[r11,#Z56]
 add r1,r0
-add r0,r11,#Z42
+add r0,r11,#Z50
 movs r2,#70
-Ze1:
+Zir:
 ldrb r3,[r1],#1
 strb r3,[r0],#1
 subs r2,#1
-bne Ze1
-bl Zbc
+bne Zir
+bl Ze9
 pop {r4,pc}
-Z94:
+Zbh:
 push {r4,r5,lr}
 mov r4,r0
-bl Zek
+bl Zjc
 movs r5,#0
-Z96:
+Zbj:
 cmp r5,r4
-bge Z95
-add r0,r11,#Zr
+bge Zbi
+add r0,r11,#Zs
 ldrh r0,[r0,r5,lsl #1]
-bl Za8
+bl Zcr
 adds r5,#1
-b Z96
-Z95:
+b Zbj
+Zbi:
 pop {r4,r5,pc}
-Z78:
+Z9a:
 push {r4,lr}
-add r1,r11,#Zr
+add r1,r11,#Zs
 ldrh r0,[r1,r0,lsl #1]
 mov r4,r0
-bl Zam
+bl Zd5
 mov r1,r4
 mov r4,r0
 mov r0,r1
-bl Za8
-bl Z9a
+bl Zcr
+bl Zc0
 cmp r0,#0
 it ne
 orrne r4,r4,#0x100000
 mov r0,r4
 pop {r4,pc}
-Zcq:
-add r0,r11,#Z1m
-str r0,[r11,#Z1n]
+Zgw:
+add r0,r11,#Z1t
+str r0,[r11,#Z1u]
 movs r0,#0
-str r0,[r11,#Z4t]
-str r0,[r11,#Z4m]
-str r0,[r11,#Z4j]
-str r0,[r11,#Z4y]
-str r0,[r11,#Z4z]
-str r0,[r11,#Z4f]
-str r0,[r11,#Z4r]
+str r0,[r11,#Z5x]
+str r0,[r11,#Z5p]
+str r0,[r11,#Z5k]
+str r0,[r11,#Z6c]
+str r0,[r11,#Z6d]
+str r0,[r11,#Z5e]
+str r0,[r11,#Z5u]
 mvn r0,#0
-str r0,[r11,#Z4v]
-str r0,[r11,#Z4h]
-ldr r1,[r11,#Z4l]
+str r0,[r11,#Z67]
+str r0,[r11,#Z5i]
+ldr r1,[r11,#Z5o]
 movs r0,#0
 movs r2,#52
 cmp r1,#8
 itt eq
 moveq r0,#1
 moveq r2,#51
-str r0,[r11,#Z4g]
-str r2,[r11,#Z4c]
+str r0,[r11,#Z5f]
+str r2,[r11,#Z5b]
 bx lr
-Z8n:
+Zb0:
 push {r4,lr}
-bl Zel
-ldr r1,[r11,#Z4t]
-movw r2,#Zs
+bl Zjd
+ldr r1,[r11,#Z5x]
+movw r2,#Zt
 cmp r1,r2
-blt Z97
+blt Zbk
 cmp r0,#2
 it lt
 movlt r0,#4
-Z97:
-str r0,[r11,#Z4w]
+Zbk:
+str r0,[r11,#Z6a]
 pop {r4,pc}
-Zaq:
-ldr r1,[r11,#Z4l]
+Zdc:
+ldr r1,[r11,#Z5o]
 movs r0,#1
 cmp r1,#16
 it eq
 bxeq lr
-ldrb r2,[r11,#Z1v]
+ldrb r2,[r11,#Z26]
 cmp r1,r2
 it ne
 movne r0,#0
 bx lr
-Z8m:
+Zaz:
 push {r4-r8,lr}
-Z90:
-bl Z8n
-bl Z6v
-Z92:
-ldr r0,[r11,#Z4w]
+Zbd:
+bl Zb0
+bl Z8u
+Zbf:
+ldr r0,[r11,#Z6a]
 cmp r0,#2
-bge Z8p
-bl Zaq
+bge Zb2
+bl Zdc
 cmp r0,#0
-bne Z8p
+bne Zb2
 movs r0,#1
-str r0,[r11,#Z4r]
-bl Zcm
-bl Zex
+str r0,[r11,#Z5u]
+bl Zgr
+bl Zjp
 movs r1,#0
-str r1,[r11,#Z4r]
+str r1,[r11,#Z5u]
 cmp r0,#0
-beq Z90
-bl Zbo
-b Z90
-Z8p:
-bl Zfr
+beq Zbd
+bl Zf1
+b Zbd
+Zb2:
+bl Zko
 mov r4,r0
-cmp r4,#Z18
-bne Z91
-ldr r0,[r11,#Z4f]
+cmp r4,#Z1c
+bne Zbe
+ldr r0,[r11,#Z5e]
 cmp r0,#0
-bne Z8y
+bne Zbb
 movs r0,#1
-str r0,[r11,#Z4f]
+str r0,[r11,#Z5e]
 movs r0,#2
-str r0,[r11,#Z4r]
-bl Zcm
-b Z8p
-Z91:
-ldr r0,[r11,#Z4f]
-ldr r1,[r11,#Z4r]
+str r0,[r11,#Z5u]
+bl Zgr
+b Zb2
+Zbe:
+ldr r0,[r11,#Z5e]
+ldr r1,[r11,#Z5u]
 orrs r0,r0,r1
-beq Z8r
+beq Zb4
 movs r0,#0
-str r0,[r11,#Z4f]
-str r0,[r11,#Z4r]
-bl Zcm
-Z8r:
-cmp r4,#Z1b
-bne Z8x
-ldr r0,[r11,#Z4g]
+str r0,[r11,#Z5e]
+str r0,[r11,#Z5u]
+bl Zgr
+Zb4:
+cmp r4,#Z1f
+bne Zba
+ldr r0,[r11,#Z5f]
 eor r0,r0,#1
-str r0,[r11,#Z4g]
-ldr r0,[r11,#Z4c]
+str r0,[r11,#Z5f]
+ldr r0,[r11,#Z5b]
 rsb r0,r0,#63
-str r0,[r11,#Z4c]
-bl Z6v
-b Z8p
-Z8x:
-cmp r4,#Z1a
+str r0,[r11,#Z5b]
+bl Z8u
+b Zb2
+Zba:
+cmp r4,#Z1e
 it ne
-cmpne r4,#Z15
-bne Z8s
-ldr r0,[r11,#Z4v]
+cmpne r4,#Z19
+bne Zb5
+ldr r0,[r11,#Z67]
 cmp r0,#0
-blt Z93
-bl Zfo
-b Z8p
-Z93:
-bl Zeo
-b Z90
-Z8s:
-cmp r4,#Z19
+blt Zbg
+bl Zkl
+b Zb2
+Zbg:
+bl Zjg
+b Zbd
+Zb5:
+cmp r4,#Z1d
 it ne
-cmpne r4,#Z14
-bne Z8v
-ldr r0,[r11,#Z4w]
+cmpne r4,#Z18
+bne Zb8
+ldr r0,[r11,#Z6a]
 cmp r0,#2
-bge Z8p
+bge Zb2
 movs r0,#4
-str r0,[r11,#Z4r]
-bl Zcm
-bl Zen
+str r0,[r11,#Z5u]
+bl Zgr
+bl Zjf
 movs r0,#0
-str r0,[r11,#Z4r]
-bl Z6v
-b Z8p
-Z8v:
-ldr r0,[r11,#Z4w]
+str r0,[r11,#Z5u]
+bl Z8u
+b Zb2
+Zb8:
+ldr r0,[r11,#Z6a]
 cmp r0,#2
-bge Z8p
-ldr r5,[r11,#Z4c]
+bge Zb2
+ldr r5,[r11,#Z5b]
 mov r6,r5
-cmp r4,#Z13
+cmp r4,#Z17
 it ne
-cmpne r4,#Z1d
-bne Z8q
+cmpne r4,#Z1i
+bne Zb3
 cmp r5,#8
 it ge
 subge r6,#8
-b Z8z
-Z8q:
-cmp r4,#Zy
+b Zbc
+Zb3:
+cmp r4,#Z12
 it ne
-cmpne r4,#Z16
-bne Z8t
+cmpne r4,#Z1a
+bne Zb6
 cmp r5,#56
 it lt
 addlt r6,#8
-b Z8z
-Z8t:
-cmp r4,#Z10
-bne Z8w
+b Zbc
+Zb6:
+cmp r4,#Z14
+bne Zb9
 ands r0,r5,#7
 it ne
 subne r6,#1
-b Z8z
-Z8w:
-cmp r4,#Z12
-bne Z8u
+b Zbc
+Zb9:
+cmp r4,#Z16
+bne Zb7
 and r0,r5,#7
 cmp r0,#7
 it lt
 addlt r6,#1
-b Z8z
-Z8u:
-cmp r4,#Z11
+b Zbc
+Zb7:
+cmp r4,#Z15
 it ne
-cmpne r4,#Z17
-bne Z8p
-bl Zbg
+cmpne r4,#Z1b
+bne Zb2
+bl Zef
 cmp r0,#0
-beq Z8p
-b Z90
-Z8z:
+beq Zb2
+b Zbd
+Zbc:
 cmp r6,r5
-beq Z8p
-str r6,[r11,#Z4c]
-ldr r0,[r11,#Z4g]
+beq Zb2
+str r6,[r11,#Z5b]
+ldr r0,[r11,#Z5f]
 cmp r0,#0
 it ne
 rsbne r5,r5,#63
 mov r0,r5
-bl Zcn
-bl Z5s
-bl Zcn
-b Z8p
-Z8y:
+bl Zgs
+bl Z7j
+bl Zgs
+b Zb2
+Zbb:
 pop {r4-r8,pc}
 .ltorg
-Zfo:
+Zkl:
 push {r4,lr}
 mvn r0,#0
-str r0,[r11,#Z4v]
+str r0,[r11,#Z67]
 movs r0,#0
-str r0,[r11,#Z4y]
-str r0,[r11,#Z4z]
-bl Z6w
-bl Zcl
+str r0,[r11,#Z6c]
+str r0,[r11,#Z6d]
+bl Z8v
+bl Zgq
 pop {r4,pc}
-Zbg:
+Zef:
 push {r4-r6,lr}
-bl Z5s
+bl Z7j
 mov r4,r0
-bl Zf0
+bl Zjs
 mov r5,r0
 ldrb r0,[r11,r5]
 cmp r0,#0
-beq Zbk
+beq Zev
 and r0,r0,#8
-ldrb r1,[r11,#Z1v]
+ldrb r1,[r11,#Z26]
 cmp r0,r1
-bne Zbk
-str r4,[r11,#Z4v]
+bne Zev
+str r4,[r11,#Z67]
 mov r0,r4
-bl Zep
-bl Z6w
-bl Zcl
+bl Zjh
+bl Z8v
+bl Zgq
 movs r0,#0
 pop {r4-r6,pc}
-Zbk:
-ldr r6,[r11,#Z4v]
+Zev:
+ldr r6,[r11,#Z67]
 cmp r6,#0
-blt Zbj
-ldr r0,[r11,#Z4y]
+blt Zeq
+ldr r0,[r11,#Z6c]
 cmp r4,#32
-blt Zbh
-ldr r0,[r11,#Z4z]
-Zbh:
+blt Zeh
+ldr r0,[r11,#Z6d]
+Zeh:
 and r1,r4,#31
 lsr r0,r0,r1
 tst r0,#1
-beq Zbi
+beq Zen
 mov r0,r6
-bl Zf0
+bl Zjs
 orr r0,r0,r5,lsl #7
-bl Zbo
+bl Zf1
 movs r0,#1
 pop {r4-r6,pc}
-Zbi:
+Zen:
 movs r0,#3
-str r0,[r11,#Z4r]
-bl Zcm
-Zbj:
+str r0,[r11,#Z5u]
+bl Zgr
+Zeq:
 movs r0,#0
 pop {r4-r6,pc}
-Zep:
+Zjh:
 push {r4-r8,lr}
-bl Zf0
+bl Zjs
 mov r8,r0
 movs r0,#0
-str r0,[r11,#Z4y]
-str r0,[r11,#Z4z]
-ldr r4,[r11,#Z1n]
+str r0,[r11,#Z6c]
+str r0,[r11,#Z6d]
+ldr r4,[r11,#Z1u]
 mov r0,r4
 movs r1,#0
-bl Z8o
+bl Zb1
 mov r5,r0
-Zet:
+Zjl:
 cmp r4,r5
-bhs Zes
+bhs Zjk
 ldrh r6,[r4]
 adds r4,#2
 and r0,r6,#0x7F
 cmp r0,r8
-bne Zet
+bne Zjl
 mov r0,r6
-bl Za8
+bl Zcr
 mov r7,r0
-bl Z99
+bl Zbz
 cmp r0,#0
-bne Zeu
+bne Zjm
 lsr r0,r6,#7
-bl Z7y
+bl Za7
 movs r1,#1
 and r2,r0,#31
 lsls r1,r2
-add r2,r11,#Z4y
+add r2,r11,#Z6c
 cmp r0,#32
 it ge
 addge r2,#4
 ldr r3,[r2]
 orrs r3,r1
 str r3,[r2]
-Zeu:
+Zjm:
 mov r0,r6
 mov r1,r7
-bl Zfn
-b Zet
-Zes:
+bl Zkk
+b Zjl
+Zjk:
 pop {r4-r8,pc}
-Zbo:
+Zf1:
 push {r4-r7,lr}
 mov r4,r0
 and r0,r4,#0x7F
-bl Z7y
+bl Za7
 mov r6,r0
 lsr r0,r4,#7
-bl Z7y
+bl Za7
 mov r7,r0
-bl Z5n
-str r6,[r11,#Z4h]
-bl Z6w
-bl Zcl
+bl Z79
+str r6,[r11,#Z5i]
+bl Z8v
+bl Zgq
 and r0,r4,#0x7F
 ldrb r0,[r11,r0]
 mov r1,r6
 mov r2,r7
 mov r3,r6
-bl Ze0
+bl Ziq
 mov r0,r4
-bl Za8
-ldr r0,[r11,#Z4t]
-add r1,r11,#Zr
+bl Zcr
+ldr r0,[r11,#Z5x]
+add r1,r11,#Zs
 strh r4,[r1,r0,lsl #1]
 adds r0,#1
-str r0,[r11,#Z4t]
-str r4,[r11,#Z4m]
-bl Z5n
+str r0,[r11,#Z5x]
+str r4,[r11,#Z5p]
+bl Z79
 pop {r4-r7,pc}
-Z5n:
+Z79:
 movs r0,#0
-str r0,[r11,#Z4j]
-str r0,[r11,#Z4y]
-str r0,[r11,#Z4z]
+str r0,[r11,#Z5k]
+str r0,[r11,#Z6c]
+str r0,[r11,#Z6d]
 mvn r0,#0
-str r0,[r11,#Z4v]
+str r0,[r11,#Z67]
 bx lr
-Zeo:
+Zjg:
 push {r4,lr}
-bl Zfl
+bl Zki
 cmp r0,#0
-beq Zeq
-bl Zaq
+beq Zji
+bl Zdc
 cmp r0,#0
-bne Zeq
-bl Zfl
-Zeq:
+bne Zji
+bl Zki
+Zji:
 pop {r4,pc}
-Zfl:
+Zki:
 push {r4-r7,lr}
-ldr r4,[r11,#Z4t]
+ldr r4,[r11,#Z5x]
 cmp r4,#0
-beq Zfq
+beq Zkn
 subs r4,#1
-str r4,[r11,#Z4t]
-add r1,r11,#Zr
+str r4,[r11,#Z5x]
+add r1,r11,#Zs
 ldrh r5,[r1,r4,lsl #1]
 mov r0,r4
-bl Z94
+bl Zbh
 and r0,r5,#0x7F
-bl Z7y
+bl Za7
 mov r6,r0
 lsr r0,r5,#7
-bl Z7y
+bl Za7
 mov r7,r0
 and r0,r5,#0x7F
 ldrb r0,[r11,r0]
 mov r1,r7
 mov r2,r6
 mov r3,r6
-bl Ze0
+bl Ziq
 movs r0,#0
 cmp r4,#0
-beq Zfp
-add r1,r11,#Zr
+beq Zkm
+add r1,r11,#Zs
 subs r2,r4,#1
 ldrh r0,[r1,r2,lsl #1]
-Zfp:
-str r0,[r11,#Z4m]
-bl Z5n
+Zkm:
+str r0,[r11,#Z5p]
+bl Z79
 movs r0,#1
 pop {r4-r7,pc}
-Zfq:
+Zkn:
 movs r0,#0
 pop {r4-r7,pc}
 .ltorg
-Zex:
+Zjp:
 push {r4-r6,lr}
-bl Zat
-str r0,[r11,#Z4x]
+bl Zdq
+str r0,[r11,#Z6b]
 movs r0,#0
 str r0,[r11,#Z0]
 str r0,[r11,#Zd]
-str r0,[r11,#Z49]
-str r0,[r11,#Z1o]
-add r0,r11,#Z1m
-str r0,[r11,#Z1n]
-ldr r4,[r11,#Z4o]
+str r0,[r11,#Z57]
+str r0,[r11,#Z1w]
+add r0,r11,#Z1t
+str r0,[r11,#Z1u]
+ldr r4,[r11,#Z5r]
 movs r5,#1
-Zew:
+Zjo:
 mov r0,r5
-ldr r1,=-Zt
-ldr r2,=Zt
+ldr r1,=-Zw
+ldr r2,=Zw
 movs r3,#0
-bl Zdq
+bl Zid
 ldr r0,[r11,#Z0]
 cmp r0,#0
-bne Zev
+bne Zjn
 ldr r0,[r11,#Zd]
-str r0,[r11,#Z49]
-bl Zat
-ldr r1,[r11,#Z4x]
+str r0,[r11,#Z57]
+bl Zdq
+ldr r1,[r11,#Z6b]
 subs r0,r0,r1
 movw r1,#8000
 cmp r0,r1
-bhi Zev
+bhi Zjn
 adds r5,#1
 cmp r5,r4
-ble Zew
-Zev:
-bl Z7o
-ldr r0,[r11,#Z49]
+ble Zjo
+Zjn:
+bl Z9s
+ldr r0,[r11,#Z57]
 cmp r0,#0
 it eq
 ldreq r0,[r11,#Zd]
 pop {r4-r6,pc}
-Zen:
+Zjf:
 push {r4-r8,r10,lr}
-bl Zat
-str r0,[r11,#Z4x]
+bl Zdq
+str r0,[r11,#Z6b]
 movs r0,#0
 str r0,[r11,#Z0]
-str r0,[r11,#Z4j]
-str r0,[r11,#Z1o]
-add r4,r11,#Z1m
+str r0,[r11,#Z5k]
+str r0,[r11,#Z1w]
+add r4,r11,#Z1t
 mov r0,r4
 movs r1,#0
-bl Z8o
+bl Zb1
 mov r5,r0
-str r5,[r11,#Z1n]
-Zdu:
+str r5,[r11,#Z1u]
+Zij:
 cmp r4,r5
-bhs Zdt
+bhs Zii
 ldrh r6,[r4]
 adds r4,#2
 mov r0,r6
-bl Za8
+bl Zcr
 mov r7,r0
-bl Z99
+bl Zbz
 cmp r0,#0
-bne Zdw
-ldr r10,=-Zt
-ldr r0,[r11,#Z4j]
+bne Zil
+ldr r10,=-Zw
+ldr r0,[r11,#Z5k]
 cmp r0,#3
-blt Zdv
-ldr r10,[r11,#Z4k+8]
-Zdv:
+blt Zik
+ldr r10,[r11,#Z5l+8]
+Zik:
 movs r0,#2
-ldr r1,=-Zt
+ldr r1,=-Zw
 rsbs r2,r10,#0
 movs r3,#1
-bl Zdq
+bl Zid
 rsbs r8,r0,#0
 mov r0,r6
 mov r1,r7
-bl Zfn
+bl Zkk
 ldr r0,[r11,#Z0]
 cmp r0,#0
-bne Zdt
+bne Zii
 cmp r8,r10
-ble Zdu
+ble Zij
 mov r0,r6
 mov r1,r8
-bl Z52
-b Zdu
-Zdw:
+bl Z6h
+b Zij
+Zil:
 mov r0,r6
 mov r1,r7
-bl Zfn
-b Zdu
-Zdt:
-add r0,r11,#Z1m
-str r0,[r11,#Z1n]
-bl Z7o
+bl Zkk
+b Zij
+Zii:
+add r0,r11,#Z1t
+str r0,[r11,#Z1u]
+bl Z9s
 pop {r4-r8,r10,pc}
-Z52:
+Z6h:
 push {r4-r6,lr}
-ldr r4,[r11,#Z4j]
+ldr r4,[r11,#Z5k]
 cmp r4,#3
 it lt
 addlt r4,#1
-str r4,[r11,#Z4j]
+str r4,[r11,#Z5k]
 subs r4,#1
-Z53:
+Z6j:
 cmp r4,#0
-beq Z54
-add r2,r11,#Z4k
+beq Z6k
+add r2,r11,#Z5l
 subs r3,r4,#1
 ldr r5,[r2,r3,lsl #2]
 cmp r1,r5
-ble Z54
+ble Z6k
 str r5,[r2,r4,lsl #2]
-add r2,r11,#Z4i
+add r2,r11,#Z5j
 ldr r5,[r2,r3,lsl #2]
 str r5,[r2,r4,lsl #2]
 subs r4,#1
-b Z53
-Z54:
-add r2,r11,#Z4k
+b Z6j
+Z6k:
+add r2,r11,#Z5l
 str r1,[r2,r4,lsl #2]
-add r2,r11,#Z4i
+add r2,r11,#Z5j
 str r0,[r2,r4,lsl #2]
 pop {r4-r6,pc}
 .ltorg
-Z2l:      .asciz "Chess"
-Z2g:         .asciz "by Gery Vessere & Claude Code"
-Z39:     .asciz "Play as"
-Z29:         .asciz "1 White"
-Z2a:         .asciz "2 Black"
-Z2b:         .asciz "3 Two players"
-Z2w:      .asciz "Level"
-Z3a:  .asciz "+ / -"
-Z3d:      .asciz "ENTER   start a game"
-Z3b:       .asciz "EXIT    quit"
-Z2r:       .asciz "In game: F1 hints  F2 undo  F3 flip"
-Z3o:        .asciz "You: "
-Z3j:      .asciz "White"
-Z2c:      .asciz "Black"
-Z35:         .asciz "  Level "
-Z3h:        .asciz "Two players"
-Z3f:      .asciz "Thinking..."
-Z2q:       .asciz "EXIT again to leave"
-Z2t:    .asciz "Not a legal move"
-Z33:    .asciz "Looking for moves..."
-Z3k:        .asciz "Checkmate, you win!"
-Z34:       .asciz "Checkmate, I win"
-Z3m:      .asciz "Mate, White wins!"
-Z2e:      .asciz "Mate, Black wins!"
-Z2n:       .asciz "Stalemate, draw"
-Z3g:    .asciz "Draw: game too long"
-Z2h:      .asciz "Check!"
-Z2k:   .asciz "Check! Your move"
-Z2j:     .asciz "Check! White moves"
-Z2i:     .asciz "Check! Black moves"
-Z3p:   .asciz "Your move"
-Z3l:      .asciz "White to move"
-Z2d:      .asciz "Black to move"
-Z2p:      .asciz ""
-Z2s:      .asciz "Suggestions"
-Z2u:      .asciz "F1 hint  F2 undo"
-Z2v:      .asciz "F3 flip  EXIT menu"
-Z37:         .asciz "O-O"
-Z38:        .asciz "O-O-O"
-Z3e:   .asciz "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNRwKQkq-"
-Z1p: .byte 32,80,78,66,82,81,75,32
-Z47: .byte 4,2,3,5,6,3,2,4
+Z31:      .asciz "Chess"
+Z2w:         .asciz "by Gery Vessere & Claude Code"
+Z41:     .asciz "Play as"
+Z2m:         .asciz "1 White"
+Z2n:         .asciz "2 Black"
+Z2o:         .asciz "3 Two players"
+Z3i:      .asciz "Level"
+Z42:  .asciz "+ / -"
+Z4c:      .asciz "ENTER   start a game"
+Z45:       .asciz "EXIT    quit"
+Z3e:    .asciz "F2      past games"
+Z2p:    .asciz "4 Player: "
+Z2q:     .asciz "4 White: "
+Z2r:     .asciz "5 Black: "
+Z4i:     .asciz "White: "
+Z2s:     .asciz "Black: "
+Z4e:      .asciz "Thinking..."
+Z36:       .asciz "EXIT again to leave"
+Z3f:    .asciz "Not a legal move"
+Z3j:    .asciz "Looking for moves..."
+Z4j:        .asciz "Checkmate, you win!"
+Z3k:       .asciz "Checkmate, I win"
+Z4l:      .asciz "Mate, White wins!"
+Z2u:      .asciz "Mate, Black wins!"
+Z33:       .asciz "Stalemate, draw"
+Z4g:    .asciz "Draw: game too long"
+Z2x:      .asciz "Check!"
+Z30:   .asciz "Check! Your move"
+Z2z:     .asciz "Check! White moves"
+Z2y:     .asciz "Check! Black moves"
+Z4n:   .asciz "Your move"
+Z4k:      .asciz "White to move"
+Z2t:      .asciz "Black to move"
+Z35:      .asciz ""
+Z3c:      .asciz "Suggestions"
+Z3g:      .asciz "F1 hint  F2 undo"
+Z3h:      .asciz "F3 flip  EXIT menu"
+Z3u:         .asciz "O-O"
+Z3v:        .asciz "O-O-O"
+Z4d:   .asciz "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNRwKQkq-"
+Z1z: .byte 32,80,78,66,82,81,75,32
+Z55: .byte 4,2,3,5,6,3,2,4
 .align 2
-Za0:
-push {r4-r8,lr}
+@  texts like { "Gery" "Sam" }, most recently chosen first. While the
+Zce:
+push {r4-r6,lr}
 movs r0,#0
-str r0,[r11,#Z4u]
+str r0,[r11,#Z5y]
+str r0,[r11,#Z5z]
 rpl Depth
 mov r4,r0
-ldr r0,=Z1y
-ldr r1,[r11,#Z48]
+ldr r0,=Z2d
+ldr r1,[r11,#Z56]
 add r0,r1
-movs r1,#Z1z-Z1y
+movs r1,#Z2e-Z2d
 rpl Evaluate
 cmp r0,#0
-bne Z9g
+bne Zck
 rpl Depth
 cmp r0,r4
-ble Z9g
-movw r0,#Z51-Zr+8
-str r0,[r11,#Z50]
-add r0,r11,#Zr-8
-add r1,r11,#Z50
+ble Zck
+add r0,r11,#Z6e
+rpl PopInteger
+cmp r0,#0
+bne Zck
+ldr r5,[r11,#Z6e]
+cmp r5,#200
+bhi Zck
+subs r6,r5,#1
+Zcj:
+cmp r6,#0
+blt Zcg
+cmp r6,#Z1y
+bge Zch
+add r0,r11,#Z1x
+add r0,r0,r6,lsl #4
+movs r1,#15
+bl Zfd
+b Zci
+Zch:
+add r0,r11,#Z58
+movs r1,#0
+bl Zfd
+Zci:
+subs r6,#1
+b Zcj
+Zcg:
+cmp r5,#Z1y
+it gt
+movgt r5,#Z1y
+str r5,[r11,#Z5y]
+Zck:
+ldr r1,[r11,#Z5y]
+mvn r0,#0
+cmp r1,#0
+it gt
+movgt r0,#0
+str r0,[r11,#Z68]
+mvn r0,#0
+cmp r1,#1
+it gt
+movgt r0,#1
+str r0,[r11,#Z69]
+pop {r4-r6,pc}
+Zf2:
+push {r4,r5,lr}
+ldr r0,[r11,#Z5z]
+cmp r0,#0
+bne Zfg
+movs r0,#0
+rpl PushInteger
+pop {r4,r5,pc}
+Zfg:
+ldr r5,[r11,#Z5y]
+movs r4,#0
+Zfh:
+cmp r4,r5
+bge Zfi
+add r0,r11,#Z1x
+add r0,r0,r4,lsl #4
+bl Zg6
+adds r4,#1
+b Zfh
+Zfi:
+add r0,r11,#Z58
+mov r1,r5
+bl Zgb
+ldr r1,=Z4f
+bl Zgf
+add r1,r11,#Z58
+sub r1,r0,r1
+add r0,r11,#Z58
+rpl Evaluate
+pop {r4,r5,pc}
+Zfd:
+push {r4,r5,lr}
+mov r4,r0
+mov r5,r1
+str r1,[r11,#Z6e]
+add r1,r11,#Z6e
 rpl PopText
 cmp r0,#0
-bne Z9g
-ldr r5,[r11,#Z50]
-movw r0,#Z51-Zr+8
+bne Zee
+ldr r1,[r11,#Z6e]
+cmp r1,r5
+it hi
+movhi r1,r5
+movs r2,#0
+strb r2,[r4,r1]
+Zee:
+pop {r4,r5,pc}
+Z7h:
+mov r1,r0
+Z7g:
+ldrb r2,[r1],#1
+cmp r2,#0
+bne Z7g
+sub r0,r1,r0
+subs r0,#1
+bx lr
+Zg6:
+push {r4,lr}
+mov r4,r0
+bl Z7h
+mov r1,r0
+mov r0,r4
+rpl PushText
+pop {r4,pc}
+Z7b:
+ldr r2,[r1]
+ldr r3,[r1,#4]
+str r2,[r0]
+str r3,[r0,#4]
+ldr r2,[r1,#8]
+ldr r3,[r1,#12]
+str r2,[r0,#8]
+str r3,[r0,#12]
+bx lr
+Zib:
+Zj1:
+ldrb r2,[r0],#1
+ldrb r3,[r1],#1
+cmp r2,r3
+bne Zj2
+cmp r2,#0
+bne Zj1
+movs r0,#1
+bx lr
+Zj2:
+movs r0,#0
+bx lr
+Zgc:
+cmp r1,#0
+blt Zff
+add r2,r11,#Z1x
+add r1,r2,r1,lsl #4
+b Zg8
+Zff:
+ldr r1,=Z3b
+b Zgf
+Zig:
+push {r4,lr}
+ldr r4,[r11,#Z5o]
+cmp r4,#16
+bne Zim
+add r0,r11,#Z6g
+ldr r1,[r11,#Z68]
+bl Zgc
+add r0,r11,#Zg
+ldr r1,[r11,#Z69]
+bl Zgc
+pop {r4,pc}
+Zim:
+add r0,r11,#Z6g
+cmp r4,#0
+it ne
+addne r0,r11,#Zg
+ldr r1,[r11,#Z68]
+bl Zgc
+add r0,r11,#Zg
+cmp r4,#0
+it ne
+addne r0,r11,#Z6g
+bl Zg9
+pop {r4,pc}
+Zg9:
+push {r4,lr}
+ldr r1,=Z3l
+bl Zgf
+ldr r1,[r11,#Z5r]
+bl Zgb
+pop {r4,pc}
+Zif:
+push {r4,lr}
+add r0,r11,#Z64
+add r1,r11,#Z65
+ldr r3,=Z22
+blx r3
+add r4,r11,#Z5g
+add r0,r11,#Z65
+ldrh r1,[r0]
+movs r2,#100
+udiv r1,r1,r2
+mov r0,r4
+bl Zg7
+add r1,r11,#Z65
+ldrh r1,[r1]
+movs r2,#100
+udiv r3,r1,r2
+mls r1,r3,r2,r1
+bl Zg7
+movs r1,#45
+strb r1,[r0],#1
+add r1,r11,#Z65
+ldrb r1,[r1,#2]
+bl Zg7
+movs r1,#45
+strb r1,[r0],#1
+add r1,r11,#Z65
+ldrb r1,[r1,#3]
+bl Zg7
+movs r1,#32
+strb r1,[r0],#1
+add r1,r11,#Z64
+ldrb r1,[r1]
+bl Zg7
+movs r1,#58
+strb r1,[r0],#1
+add r1,r11,#Z64
+ldrb r1,[r1,#1]
+bl Zg7
+pop {r4,pc}
+Zg7:
+movs r2,#10
+udiv r3,r1,r2
+mls r1,r3,r2,r1
+adds r3,#48
+strb r3,[r0],#1
+adds r1,#48
+strb r1,[r0],#1
+movs r1,#0
+strb r1,[r0]
+bx lr
+.ltorg
+Zfo:
+push {r4,r5,lr}
+mov r4,r0
+add r0,r11,#Z58
+add r1,r11,#Z1x
+add r1,r1,r4,lsl #4
+bl Z7b
+mov r5,r4
+Zfl:
+cmp r5,#0
+beq Zfk
+add r0,r11,#Z1x
+add r0,r0,r5,lsl #4
+sub r1,r0,#16
+bl Z7b
+subs r5,#1
+b Zfl
+Zfk:
+add r0,r11,#Z1x
+add r1,r11,#Z58
+bl Z7b
+add r0,r11,#Z68
+bl Zfj
+add r0,r11,#Z68
+adds r0,#4
+bl Zfj
+movs r0,#1
+str r0,[r11,#Z5z]
+pop {r4,r5,pc}
+Zfj:
+ldr r1,[r0]
+cmp r1,r4
+beq Zfn
+cmp r1,#0
+blt Zfm
+cmp r1,r4
+bgt Zfm
+adds r1,#1
+str r1,[r0]
+bx lr
+Zfn:
+movs r1,#0
+str r1,[r0]
+Zfm:
+bx lr
+Z8a:
+push {r4-r6,lr}
+mov r4,r0
+ldr r6,[r11,#Z5y]
+mov r5,r4
+Z8s:
+adds r0,r5,#1
+cmp r0,r6
+bge Z8n
+add r0,r11,#Z1x
+add r0,r0,r5,lsl #4
+add r1,r0,#16
+bl Z7b
+adds r5,#1
+b Z8s
+Z8n:
+subs r6,#1
+str r6,[r11,#Z5y]
+add r0,r11,#Z68
+bl Z8o
+add r0,r11,#Z68
+adds r0,#4
+bl Z8o
+movs r0,#1
+str r0,[r11,#Z5z]
+pop {r4-r6,pc}
+Z8o:
+ldr r1,[r0]
+cmp r1,r4
+bne Z8t
+mvn r1,#0
+str r1,[r0]
+bx lr
+Z8t:
+it gt
+subgt r1,#1
+str r1,[r0]
+bx lr
+Z6i:
+push {r4-r6,lr}
+mov r4,r0
+movs r5,#0
+Z6n:
+ldr r0,[r11,#Z5y]
 cmp r5,r0
-bgt Z9g
-add r6,r11,#Zr-8
-ldr r1,=Z3c
-ldr r0,[r11,#Z48]
+bge Z6o
+add r0,r11,#Z1x
+add r0,r0,r5,lsl #4
+add r1,r11,#Z5v
+bl Zib
+cmp r0,#0
+bne Z6l
+adds r5,#1
+b Z6n
+Z6o:
+ldr r5,[r11,#Z5y]
+cmp r5,#Z1y
+blt Z6p
+movs r5,#Z1y-1
+ldr r0,[r11,#Z68]
+cmp r0,r5
+itt eq
+mvneq r0,#0
+streq r0,[r11,#Z68]
+ldr r0,[r11,#Z69]
+cmp r0,r5
+itt eq
+mvneq r0,#0
+streq r0,[r11,#Z69]
+b Z6m
+Z6p:
+adds r0,r5,#1
+str r0,[r11,#Z5y]
+Z6m:
+add r0,r11,#Z1x
+add r0,r0,r5,lsl #4
+add r1,r11,#Z5v
+bl Z7b
+Z6l:
+str r5,[r4]
+mov r0,r5
+bl Zfo
+pop {r4-r6,pc}
+Zeg:
+push {r4-r8,r10,lr}
+mov r7,r0
+add r4,r11,#Z68
+cmp r7,#2
+it eq
+addeq r4,#4
+ldr r6,[r4]
+cmp r6,#0
+it lt
+ldrlt r6,[r11,#Z5y]
+Zel:
+ldr r5,[r11,#Z5y]
+adds r5,#2
+cmp r6,r5
+it ge
+subge r6,r5,#1
+bl Z7a
+ldr r2,=Z3z
+ldr r0,[r11,#Z5w]
+cmp r0,#16
+it ne
+ldrne r2,=Z40
+cmp r7,#2
+it eq
+ldreq r2,=Z3x
+movs r0,#20
+movs r1,#4
+movs r3,#5
+bl Zjj
+movs r8,#0
+movs r10,#40
+Zeu:
+cmp r8,r5
+bge Zem
+cmp r8,r6
+bne Zew
+movs r0,#40
+mov r1,r10
+movw r2,#320
+movs r3,#Zm
+movs r12,#1
+bl Zgp
+Zew:
+add r0,r11,#Z58
+ldr r1,[r11,#Z5y]
+cmp r8,r1
+bgt Zep
+mov r1,r8
+ldr r2,[r11,#Z5y]
+cmp r1,r2
+it eq
+mvneq r1,#0
+bl Zgc
+b Zet
+Zep:
+ldr r1,=Z3r
+bl Zgf
+Zet:
+movs r0,#48
+mov r1,r10
+movs r3,#0
+cmp r8,r6
+it eq
+moveq r3,#2
+bl Z74
+adds r8,#1
+adds r10,#15
+b Zeu
+Zem:
+movs r0,#20
+movs r1,#226
+ldr r2,=Z3y
+movs r3,#0
+bl Zjj
+bl Zgq
+Zeo:
+bl Zko
+cmp r0,#Z1c
+beq Zej
+cmp r0,#Z17
+it ne
+cmpne r0,#Z1i
+bne Zek
+cmp r6,#0
+it gt
+subgt r6,#1
+b Zel
+Zek:
+cmp r0,#Z12
+it ne
+cmpne r0,#Z1a
+bne Zei
+subs r1,r5,#1
+cmp r6,r1
+it lt
+addlt r6,#1
+b Zel
+Zei:
+cmp r0,#Z19
+bne Zer
+ldr r1,[r11,#Z5y]
+cmp r6,r1
+bge Zeo
+mov r0,r6
+bl Z8a
+b Zel
+Zer:
+cmp r0,#Z15
+it ne
+cmpne r0,#Z1b
+bne Zeo
+ldr r1,[r11,#Z5y]
+cmp r6,r1
+blt Zes
+bgt Zex
+mvn r0,#0
+str r0,[r4]
+b Zej
+Zes:
+str r6,[r4]
+mov r0,r6
+bl Zfo
+b Zej
+Zex:
+bl Zde
+cmp r0,#0
+beq Zel
+mov r0,r4
+bl Z6i
+Zej:
+pop {r4-r8,r10,pc}
+.ltorg
+Zde:
+push {r4,r5,lr}
+movs r4,#0
+strb r4,[r11,#Z5v]
+movs r0,#1
+str r0,[r11,#Z59]
+Zdl:
+bl Z7a
+movs r0,#20
+movs r1,#10
+ldr r2,=Z3q
+movs r3,#5
+bl Zjj
+movs r0,#50
+movs r1,#64
+movw r2,#300
+movs r3,#40
+movs r12,#1
+bl Zdr
+add r0,r11,#Z58
+add r1,r11,#Z5v
+bl Zg8
+movs r1,#95
+strb r1,[r0],#1
+movs r1,#0
+strb r1,[r0]
+movs r0,#60
+movs r1,#70
+movs r3,#4
+bl Z74
+movs r0,#20
+movs r1,#130
+ldr r2,=Z3m
+movs r3,#0
+bl Zjj
+movs r0,#20
+movs r1,#148
+ldr r2,=Z3n
+movs r3,#0
+bl Zjj
+movs r0,#20
+movs r1,#166
+ldr r2,=Z3o
+movs r3,#0
+bl Zjj
+bl Zgq
+Zdm:
+bl Zko
+mov r5,r0
+cmp r5,#Z1c
+beq Zdj
+cmp r5,#Z1b
+bne Zdi
+cmp r4,#0
+beq Zdm
+movs r0,#1
+pop {r4,r5,pc}
+Zdi:
+cmp r5,#Z19
+bne Zdo
+cmp r4,#0
+beq Zdm
+subs r4,#1
+add r0,r11,#Z5v
+movs r1,#0
+strb r1,[r0,r4]
+bl Zdh
+b Zdl
+Zdo:
+cmp r5,#Z1g
+bne Zdk
+ldr r0,[r11,#Z59]
+eor r0,r0,#1
+str r0,[r11,#Z59]
+b Zdm
+Zdk:
+cmp r5,#36
+bhi Zdm
+ldr r0,=Zx
+ldr r1,[r11,#Z56]
+add r0,r1
+add r0,r0,r5
+subs r0,#1
+ldrb r1,[r0]
+cmp r1,#0
+beq Zdm
+cmp r4,#Z1v
+bge Zdm
+cmp r1,#32
+bne Zdn
+cmp r4,#0
+beq Zdm
+b Zdg
+Zdn:
+ldr r0,[r11,#Z59]
+cmp r0,#0
+it eq
+addeq r1,#32
+Zdg:
+add r0,r11,#Z5v
+strb r1,[r0,r4]
+adds r4,#1
+movs r1,#0
+strb r1,[r0,r4]
+bl Zdh
+b Zdl
+Zdj:
+movs r0,#0
+pop {r4,r5,pc}
+Zdh:
+movs r0,#1
+cmp r4,#0
+beq Zdd
+add r1,r11,#Z5v
+add r1,r1,r4
+subs r1,#1
+ldrb r1,[r1]
+cmp r1,#32
+it ne
+movne r0,#0
+Zdd:
+str r0,[r11,#Z59]
+bx lr
+.ltorg
+Zx:
+.byte 65,66,67,68,69,70
+.byte 71,72,73,74,75,76
+.byte 0,77,78,79,0
+.byte 0,80,81,82,83
+.byte 0,84,85,86,87
+.byte 0,88,89,90,0
+.byte 0,0,0,32
+Z2d:      .ascii "IFERR 'ChessPlayers' RCL Explode THEN DROP 0 END"
+Z2e:
+Z4f:     .asciz " ToList"
+Z3b:      .asciz "Guest"
+Z3l:    .asciz "Chess level "
+Z3z:      .asciz "White player"
+Z3x:      .asciz "Black player"
+Z40:    .asciz "Who plays?"
+Z3r:  .asciz "+ New player"
+Z3y:   .asciz "ENTER choose  BSP delete  EXIT back"
+Z3q:    .asciz "New player"
+Z3m:  .asciz "Letters are on the keys, as in ALPHA"
+Z3n:  .asciz "R/S space    SHIFT capital or small"
+Z3o:  .asciz "BSP erase    ENTER done   EXIT cancel"
+.align 2
+@  for example { "2026-12-04 13:56" "Gery" "Chess level 2" "1-0" "dT<L" },
+Z7d:
+push {r4,lr}
+movs r0,#0
+str r0,[r11,#Z5n]
+rpl Depth
+mov r4,r0
+ldr r0,=Z29
+ldr r1,[r11,#Z56]
+add r0,r1
+movs r1,#Z2a-Z29
+rpl Evaluate
+cmp r0,#0
+bne Z78
+rpl Depth
+cmp r0,r4
+ble Z78
+add r0,r11,#Z6e
+rpl PopInteger
+cmp r0,#0
+bne Z78
+ldr r0,[r11,#Z6e]
+str r0,[r11,#Z5n]
+Z78:
+pop {r4,pc}
+Z9k:
+push {r4-r6,lr}
+mov r4,r0
+mov r5,r1
+rpl Depth
+mov r6,r0
+add r0,r11,#Z58
+ldr r2,[r11,#Z5n]
+cmp r4,r2
+bge Z9y
+ldr r1,=Z3a
+bl Zgf
+adds r1,r4,#1
+b Za0
+Z9y:
+ldr r1,=Z37
+cmp r5,#2
+it eq
+ldreq r1,=Z39
+bl Zgf
+ldr r2,[r11,#Z5n]
+sub r1,r4,r2
+adds r1,#1
+Za0:
+bl Zgb
+ldr r1,=Z38
+bl Zgf
+add r1,r11,#Z58
+sub r1,r0,r1
+add r0,r11,#Z58
+rpl Evaluate
+rpl Depth
+sub r4,r0,r6
+cmp r4,#5
+beq Za1
+Z9x:
+cmp r4,#0
+ble Z9t
+ldr r0,=Z2b
+ldr r1,[r11,#Z56]
+add r0,r1
+movs r1,#4
+rpl Evaluate
+subs r4,#1
+b Z9x
+Z9t:
+movs r0,#0
+pop {r4-r6,pc}
+Za1:
+movs r0,#1
+pop {r4-r6,pc}
+Z9m:
+push {r4-r7,lr}
+mov r4,r0
+str r4,[r11,#Z5h]
+bl Zjt
+mov r7,r0
+add r5,r4,#Zu
+cmp r5,r7
+it gt
+movgt r5,r7
+add r6,r11,#Zv
+Zaa:
+cmp r4,r5
+bge Za9
+sub r0,r7,r4
+subs r0,#1
+movs r1,#1
+bl Z9k
+cmp r0,#0
+beq Za8
+mov r0,r6
+movs r1,#0
+bl Zfd
+add r0,r6,#52
+movs r1,#11
+bl Zfd
+add r0,r6,#36
+movs r1,#15
+bl Zfd
+add r0,r6,#20
+movs r1,#15
+bl Zfd
+mov r0,r6
+movs r1,#16
+bl Zfd
+b Zab
+Za8:
+movs r0,#63
+strb r0,[r6]
+movs r0,#0
+strb r0,[r6,#1]
+strb r0,[r6,#20]
+strb r0,[r6,#36]
+strb r0,[r6,#52]
+Zab:
+adds r4,#1
+adds r6,#64
+b Zaa
+Za9:
+pop {r4-r7,pc}
+Zjt:
+ldr r0,[r11,#Z5n]
+ldr r1,[r11,#Z5s]
+add r0,r0,r1
+bx lr
+Zbm:
+push {r4-r7,lr}
+bl Z7d
+bl Zjt
+mov r4,r0
+cmp r4,#0
+bne Zby
+bl Z7a
+movs r0,#20
+movs r1,#100
+ldr r2,=Z3s
+movs r3,#5
+bl Zjj
+movs r0,#20
+movs r1,#150
+ldr r2,=Z44
+movs r3,#0
+bl Zjj
+bl Zgq
+bl Zko
+pop {r4-r7,pc}
+Zby:
+movs r0,#0
+str r0,[r11,#Z5m]
+mvn r0,#0
+str r0,[r11,#Z5h]
+Zbp:
+ldr r0,[r11,#Z5m]
+movs r1,#Zu
+udiv r5,r0,r1
+mul r5,r5,r1
+ldr r0,[r11,#Z5h]
+cmp r0,r5
+beq Zbs
+mov r0,r5
+bl Z9m
+Zbs:
+bl Z7a
+add r0,r11,#Z58
+ldr r1,=Z3w
+bl Zgf
+mov r1,r4
+bl Zgb
+movs r1,#41
+strb r1,[r0],#1
+movs r1,#0
+strb r1,[r0]
+movs r0,#4
+movs r1,#4
+movs r3,#0
+bl Z74
+mov r6,r5
+movs r7,#24
+Zbw:
+add r0,r5,#Zu
+cmp r6,r0
+bge Zbq
+cmp r6,r4
+bge Zbq
+mov r0,r6
+mov r1,r7
+bl Z8y
+adds r6,#1
+adds r7,#15
+b Zbw
+Zbq:
+movs r0,#4
+movs r1,#226
+ldr r2,=Z3d
+movs r3,#0
+bl Zjj
+bl Zgq
+Zbr:
+bl Zko
+ldr r1,[r11,#Z5m]
+cmp r0,#Z1c
+beq Zbn
+cmp r0,#Z17
+it ne
+cmpne r0,#Z1i
+bne Zbo
+cmp r1,#0
+it gt
+subgt r1,#1
+b Zbx
+Zbo:
+cmp r0,#Z12
+it ne
+cmpne r0,#Z1a
+bne Zbu
+subs r2,r4,#1
+cmp r1,r2
+it lt
+addlt r1,#1
+b Zbx
+Zbu:
+cmp r0,#Z14
+bne Zbt
+subs r1,#Zu
+cmp r1,#0
+it lt
+movlt r1,#0
+b Zbx
+Zbt:
+cmp r0,#Z16
+bne Zbv
+adds r1,#Zu
+subs r2,r4,#1
+cmp r1,r2
+it gt
+movgt r1,r2
+b Zbx
+Zbv:
+cmp r0,#Z15
+it ne
+cmpne r0,#Z1b
+bne Zbr
+sub r0,r4,r1
+subs r0,#1
+bl Zgv
+mvn r0,#0
+str r0,[r11,#Z5h]
+b Zbp
+Zbx:
+str r1,[r11,#Z5m]
+b Zbp
+Zbn:
+pop {r4-r7,pc}
+Z8y:
+push {r4-r6,lr}
+mov r5,r1
+ldr r2,[r11,#Z5h]
+sub r2,r0,r2
+add r4,r11,#Zv
+add r4,r4,r2,lsl #6
+movs r6,#0
+ldr r1,[r11,#Z5m]
+cmp r0,r1
+bne Z8b
+movs r6,#2
+movs r0,#0
+mov r1,r5
+movw r2,#400
+movs r3,#Zm
+movs r12,#1
+bl Zgp
+Z8b:
+movs r0,#2
+mov r1,r5
+mov r2,r4
+mov r3,r6
+bl Z95
+movs r0,#121
+mov r1,r5
+add r2,r4,#20
+mov r3,r6
+bl Z95
+movs r0,#219
+mov r1,r5
+add r2,r4,#36
+mov r3,r6
+bl Z95
+movw r0,#317
+mov r1,r5
+add r2,r4,#52
+mov r3,r6
+bl Z95
+pop {r4-r6,pc}
+.ltorg
+Zgv:
+push {r4-r6,lr}
+mov r4,r0
+ldr r5,[r11,#Z66]
+cmp r5,#0
+beq Zh2
+bl Z75
+Zh2:
+mov r0,r4
+movs r1,#1
+cmp r5,#0
+it ne
+movne r1,#2
+bl Z9k
+cmp r0,#0
+beq Zha
+add r0,r11,#Zs
+movw r1,#Zt*2
+bl Zfd
+ldr r6,[r11,#Z6e]
+movw r0,#Zt*2
+cmp r6,r0
+it gt
+movgt r6,r0
+add r0,r11,#Z62
+movs r1,#15
+bl Zfd
+add r0,r11,#Zg
+movs r1,#15
+bl Zfd
+add r0,r11,#Z6g
+movs r1,#15
+bl Zfd
+add r0,r11,#Z5g
+movs r1,#16
+bl Zfd
+movs r0,#16
+str r0,[r11,#Z5o]
+bl Zjc
+bl Zgw
+mov r0,r6
+bl Zcd
+ldr r0,[r11,#Z5x]
+str r0,[r11,#Z63]
+movs r0,#1
+str r0,[r11,#Z61]
+mvn r0,#0
+str r0,[r11,#Z5b]
+bl Zhb
+Zh0:
+bl Z8u
+Zh6:
+bl Zko
+mov r4,r0
+cmp r4,#Z1c
+beq Zh8
+cmp r4,#Z16
+bne Zgz
+bl Zh9
+b Zh0
+Zgz:
+cmp r4,#Z14
+bne Zh5
+bl Zki
+b Zh0
+Zh5:
+cmp r4,#Z17
+it ne
+cmpne r4,#Z1i
+bne Zh1
+bl Zhb
+b Zh0
+Zh1:
+cmp r4,#Z12
+it ne
+cmpne r4,#Z1a
+bne Zh3
+ldr r0,[r11,#Z63]
+bl Zbh
+ldr r0,[r11,#Z63]
+str r0,[r11,#Z5x]
+movs r1,#0
+cmp r0,#0
+beq Zh7
+add r1,r11,#Zs
+subs r0,#1
+ldrh r1,[r1,r0,lsl #1]
+Zh7:
+str r1,[r11,#Z5p]
+b Zh0
+Zh3:
+cmp r4,#Z1f
+bne Zgy
+ldr r0,[r11,#Z5f]
+eor r0,r0,#1
+str r0,[r11,#Z5f]
+b Zh0
+Zgy:
+cmp r4,#Z15
+it ne
+cmpne r4,#Z1b
+bne Zh6
+Zgx:
+ldr r0,[r11,#Z5x]
+ldr r1,[r11,#Z63]
+cmp r0,r1
+bge Zh0
+bl Zh9
+bl Z8u
+ldr r0,[r11,#Z5x]
+ldr r1,[r11,#Z63]
+cmp r0,r1
+bge Zh6
+movw r0,#900
+bl Zkp
+cmp r0,#0
+beq Zgx
+b Zh0
+Zh8:
+movs r0,#0
+str r0,[r11,#Z61]
+Zha:
+cmp r5,#0
+beq Zh4
+bl Zea
+pop {r4-r6,pc}
+Zh4:
+bl Zdp
+pop {r4-r6,pc}
+Zhb:
+push {r4,lr}
+movs r0,#0
+bl Zbh
+movs r0,#0
+str r0,[r11,#Z5x]
+str r0,[r11,#Z5p]
+pop {r4,pc}
+Zh9:
+push {r4,lr}
+ldr r0,[r11,#Z5x]
+ldr r1,[r11,#Z63]
+cmp r0,r1
+bge Zhc
+add r1,r11,#Zs
+ldrh r0,[r1,r0,lsl #1]
+bl Zf1
+Zhc:
+pop {r4,pc}
+Zkp:
+push {r4,lr}
+mov r4,r0
+Zks:
+ldr r3,=Zy
+blx r3
+cmp r0,#0
+beq Zkr
+cmp r4,#0
+ble Zkt
+movs r0,#20
+ldr r3,=Z4x
+blx r3
+subs r4,#20
+b Zks
+Zkr:
+ldr r3,=Zz
+blx r3
+movs r0,#1
+pop {r4,pc}
+Zkt:
+movs r0,#0
+pop {r4,pc}
+.ltorg
+Z94:
+push {r4,lr}
+movs r0,#Z21
+movs r1,#0
+movs r2,#400-Z21
+movs r3,#240
+movs r12,#0
+bl Zgp
+movs r0,#Z20
+movs r1,#2
+ldr r2,=Z46
+movs r3,#5
+bl Zjj
+movs r0,#Z20
+movs r1,#34
+add r2,r11,#Z5g
+movs r3,#0
+bl Z95
+add r0,r11,#Z58
+ldr r1,=Z4i
+bl Zgf
+add r1,r11,#Z6g
+bl Zg8
+movs r0,#Z20
+movs r1,#49
+movs r3,#0
+bl Z74
+add r0,r11,#Z58
+ldr r1,=Z2s
+bl Zgf
+add r1,r11,#Zg
+bl Zg8
+movs r0,#Z20
+movs r1,#64
+movs r3,#0
+bl Z74
+add r0,r11,#Z58
+ldr r1,=Z47
+bl Zgf
+add r1,r11,#Z62
+bl Zg8
+movs r0,#Z20
+movs r1,#79
+movs r3,#0
+bl Z74
+add r0,r11,#Z58
+ldr r1,=Z43
+bl Zgf
+ldr r1,[r11,#Z5x]
+bl Zgb
+ldr r1,=Z3t
+bl Zgf
+ldr r1,[r11,#Z63]
+bl Zgb
+movs r0,#Z20
+movs r1,#94
+movs r3,#0
+bl Z74
+movs r0,#112
+movs r1,#5
+bl Z91
+movs r0,#Z20
+movs r1,#195
+ldr r2,=Z48
+movs r3,#0
+bl Zjj
+movs r0,#Z20
+movs r1,#210
+ldr r2,=Z49
+movs r3,#0
+bl Zjj
+movs r0,#Z20
+movs r1,#225
+ldr r2,=Z4a
+movs r3,#0
+bl Zjj
+pop {r4,pc}
+.ltorg
+Z29:      .ascii "IFERR 'ChessGames' RCL Size THEN DROP 0 END"
+Z2a:
+Z2b:       .ascii "DROP"
+Z3a:   .asciz "IFERR 'ChessGames' RCL "
+Z37:      .asciz "IFERR DUP "
+Z39:     .asciz "IFERR OVER "
+Z38:      .asciz " Get Explode DROP THEN END"
+Z3s:    .asciz "No games yet"
+Z44:   .asciz "Press a key"
+Z3w:  .asciz "Past games ("
+Z3d:   .asciz "ENTER replay   4 6 page   EXIT back"
+Z46:     .asciz "Replay"
+Z47:    .asciz "Result: "
+Z43:        .asciz "Ply "
+Z3t:         .asciz " of "
+Z48:     .asciz "4 6 back, next"
+Z49:     .asciz "8 2 start, end"
+Z4a:     .asciz "5 play  EXIT list"
+.align 2
+Zcb:
+push {r4,lr}
+movs r0,#0
+str r0,[r11,#Z66]
+rpl Depth
+mov r4,r0
+ldr r0,=Z2c
+ldr r1,[r11,#Z56]
+add r0,r1
+movs r1,#Z2f-Z2c
+rpl Evaluate
+cmp r0,#0
+bne Zc6
+rpl Depth
+cmp r0,r4
+ble Zc6
+bl Zea
+Zc6:
+pop {r4,pc}
+Zea:
+push {r4-r8,lr}
+add r0,r11,#Z1o
+movw r1,#Z1p
+bl Zfd
+cmp r0,#0
+bne Zfw
+ldr r5,[r11,#Z6e]
+movw r0,#Z1p
+cmp r5,r0
+bgt Zfw
+add r6,r11,#Z1o
+ldr r1,=Z4b
+ldr r0,[r11,#Z56]
 add r1,r0
 movs r2,#0
-Z9i:
+Zfy:
 ldrb r0,[r6,r2]
 ldrb r3,[r1,r2]
 cmp r0,r3
-bne Z9l
+bne Zg1
 adds r2,#1
-cmp r2,#6
-blt Z9i
+cmp r2,#5
+blt Zfy
 cmp r5,#9
-blt Z9g
+blt Zfw
 ldrb r0,[r6,#6]
-bl Zdx
+bl Zin
 ldrb r0,[r6,#7]
 ldrb r1,[r6,#8]
-bl Z9e
+bl Zc4
+ldrb r0,[r6,#5]
+cmp r0,#51
+beq Zg5
+bl Zig
+bl Zif
 movs r7,#9
-Z9k:
-adds r0,r7,#2
-cmp r0,r5
-bgt Z9h
-ldrb r0,[r6,r7]
-subs r0,#48
-cmp r0,#63
-bhi Z9h
-bl Zf0
-mov r8,r0
-adds r0,r7,#1
-ldrb r0,[r6,r0]
-subs r0,#48
-cmp r0,#63
-bhi Z9h
-bl Zf0
-orr r0,r8,r0,lsl #7
-bl Za1
-cmp r0,#0
-beq Z9h
-adds r7,#2
-b Z9k
-Z9l:
+b Zg0
+Zg5:
+cmp r5,#25
+blt Zfw
+add r0,r11,#Z5g
+movs r1,#0
+Zfv:
+adds r2,r1,#9
+ldrb r2,[r6,r2]
+strb r2,[r0,r1]
+adds r1,#1
+cmp r1,#16
+blt Zfv
+movs r2,#0
+strb r2,[r0,r1]
+add r0,r6,#25
+add r1,r11,#Z6g
+add r2,r6,r5
+bl Z7c
+add r1,r11,#Zg
+add r2,r6,r5
+bl Z7c
+sub r7,r0,r6
+Zg0:
+subs r4,r5,r7
+add r0,r11,#Zs
+add r1,r6,r7
+mov r2,r4
+bl Zd6
+mov r0,r4
+bl Zcd
+b Zfx
+Zg1:
 cmp r5,#77
-blt Z9g
-ldr r1,=Z3e
-ldr r0,[r11,#Z48]
+blt Zfw
+ldr r1,=Z4d
+ldr r0,[r11,#Z56]
 add r1,r0
 movs r2,#0
-Z9o:
+Zg4:
 ldrb r0,[r6,r2]
 ldrb r3,[r1,r2]
 cmp r0,r3
-bne Z9g
+bne Zfw
 adds r2,#1
 cmp r2,#70
-blt Z9o
-Z9n:
+blt Zg4
+Zg3:
 ldrb r0,[r6,r2]
 cmp r2,#73
-blt Z9m
+blt Zg2
 cmp r0,#48
-bne Z9g
-Z9m:
+bne Zfw
+Zg2:
 adds r2,#1
 cmp r2,#77
-blt Z9n
+blt Zg3
 ldrb r0,[r6,#70]
-bl Zdx
+bl Zin
 ldrb r0,[r6,#71]
 ldrb r1,[r6,#72]
-bl Z9e
+bl Zc4
+bl Zig
+bl Zif
 movs r7,#77
-Z9j:
+Zfz:
 adds r0,r7,#4
 cmp r0,r5
-bgt Z9h
+bgt Zfx
 add r0,r6,r7
-bl Zbd
+bl Zeb
 mov r8,r0
 cmp r8,#0
-blt Z9h
+blt Zfx
 add r0,r6,r7
 adds r0,#2
-bl Zbd
+bl Zeb
 cmp r0,#0
-blt Z9h
+blt Zfx
 orr r0,r8,r0,lsl #7
-bl Za1
+bl Zcc
 cmp r0,#0
-beq Z9h
+beq Zfx
 adds r7,#4
-b Z9j
-Z9h:
-bl Z8n
-bl Zfm
-Z9g:
+b Zfz
+Zfx:
+bl Zb0
+bl Zkj
+Zfw:
 pop {r4-r8,pc}
-Zdx:
+Z7c:
+push {r4,lr}
+movs r4,#0
+Z77:
+cmp r0,r2
+bhs Z76
+ldrb r3,[r0],#1
+cmp r3,#124
+beq Z76
+cmp r4,#15
+bge Z77
+strb r3,[r1,r4]
+adds r4,#1
+b Z77
+Z76:
+movs r3,#0
+strb r3,[r1,r4]
+pop {r4,pc}
+Zd6:
+cmp r2,#0
+it le
+bxle lr
+Zdb:
+subs r2,#1
+ldrb r3,[r1,r2]
+strb r3,[r0,r2]
+bne Zdb
+bx lr
+Zcd:
+push {r4-r6,lr}
+mov r5,r0
+movs r4,#0
+Zcm:
+adds r0,r4,#2
+cmp r0,r5
+bgt Zcl
+add r1,r11,#Zs
+ldrb r0,[r1,r4]
+subs r0,#48
+cmp r0,#63
+bhi Zcl
+bl Zjs
+mov r6,r0
+add r1,r11,#Zs
+adds r2,r4,#1
+ldrb r0,[r1,r2]
+subs r0,#48
+cmp r0,#63
+bhi Zcl
+bl Zjs
+orr r0,r6,r0,lsl #7
+bl Zcc
+cmp r0,#0
+beq Zcl
+adds r4,#2
+b Zcm
+Zcl:
+pop {r4-r6,pc}
+.ltorg
+Zin:
 push {r4,lr}
 movs r1,#0
 cmp r0,#98
@@ -3372,180 +4758,180 @@ moveq r1,#8
 cmp r0,#50
 it eq
 moveq r1,#16
-str r1,[r11,#Z4l]
-str r1,[r11,#Z4s]
-bl Zek
-bl Zcq
+str r1,[r11,#Z5o]
+str r1,[r11,#Z5w]
+bl Zjc
+bl Zgw
 pop {r4,pc}
-Z9e:
+Zc4:
 subs r0,#48
 cmp r0,#1
-blt Z9f
+blt Zc5
 cmp r0,#5
-bgt Z9f
-str r0,[r11,#Z4o]
-Z9f:
+bgt Zc5
+str r0,[r11,#Z5r]
+Zc5:
 subs r1,#48
 and r1,r1,#1
-str r1,[r11,#Z4g]
+str r1,[r11,#Z5f]
 bx lr
-Za1:
+Zcc:
 push {r4,lr}
-ldr r1,[r11,#Z4t]
-movw r2,#Zs
+ldr r1,[r11,#Z5x]
+movw r2,#Zt
 cmp r1,r2
-bge Z9z
-bl Z7j
+bge Zca
+bl Z9n
 cmp r0,#0
-beq Z9z
+beq Zca
 mov r4,r0
-bl Za8
-ldr r0,[r11,#Z4t]
-add r1,r11,#Zr
+bl Zcr
+ldr r0,[r11,#Z5x]
+add r1,r11,#Zs
 strh r4,[r1,r0,lsl #1]
 adds r0,#1
-str r0,[r11,#Z4t]
-str r4,[r11,#Z4m]
+str r0,[r11,#Z5x]
+str r4,[r11,#Z5p]
 movs r0,#1
 pop {r4,pc}
-Z9z:
+Zca:
 movs r0,#0
 pop {r4,pc}
-Zbd:
+Zeb:
 ldrb r1,[r0]
 subs r1,#97
 cmp r1,#7
-bhi Zc0
+bhi Zfp
 ldrb r2,[r0,#1]
 rsb r2,r2,#56
 cmp r2,#7
-bhi Zc0
+bhi Zfp
 orr r0,r1,r2,lsl #4
 bx lr
-Zc0:
+Zfp:
 mvn r0,#0
 bx lr
-Z7j:
+Z9n:
 push {r4-r8,lr}
 mov r8,r0
-ldr r4,[r11,#Z1n]
+ldr r4,[r11,#Z1u]
 mov r0,r4
 movs r1,#0
-bl Z8o
+bl Zb1
 mov r5,r0
 movs r6,#0
-Z7n:
+Z9r:
 cmp r4,r5
-bhs Z7m
+bhs Z9q
 ldrh r0,[r4]
 adds r4,#2
 cmp r0,r8
-bne Z7n
-bl Za8
+bne Z9r
+bl Zcr
 mov r7,r0
-bl Z99
+bl Zbz
 mov r6,r0
 mov r0,r8
 mov r1,r7
-bl Zfn
+bl Zkk
 cmp r6,#0
 ite eq
 moveq r6,r8
 movne r6,#0
-Z7m:
+Z9q:
 mov r0,r6
 pop {r4-r8,pc}
-Zfm:
+Zkj:
 movs r2,#0
-ldr r0,[r11,#Z4w]
+ldr r0,[r11,#Z6a]
 cmp r0,#2
-bge Zfe
-ldr r0,[r11,#Z4t]
+bge Zkb
+ldr r0,[r11,#Z5x]
 cmp r0,#0
 it ne
 movne r2,#1
-Zfe:
-str r2,[r11,#Z4u]
+Zkb:
+str r2,[r11,#Z66]
 bx lr
 .ltorg
-Z5t:
+Z7k:
 movs r0,#0
-str r0,[r11,#Z4e]
-str r0,[r11,#Z4d]
+str r0,[r11,#Z5d]
+str r0,[r11,#Z5c]
 bx lr
-Z5u:
+Z7l:
 push {r4,lr}
-ldr r1,[r11,#Z4e]
-add r2,r11,#Z1t
+ldr r1,[r11,#Z5d]
+add r2,r11,#Z24
 strb r0,[r2,r1]
 adds r1,#1
-str r1,[r11,#Z4e]
-cmp r1,#Zi
-blt Z5z
-bl Z5w
-Z5z:
+str r1,[r11,#Z5d]
+cmp r1,#Zj
+blt Z7r
+bl Z7n
+Z7r:
 pop {r4,pc}
-Z5y:
+Z7q:
 push {r4,lr}
 mov r4,r0
-Z64:
+Z7y:
 ldrb r0,[r4],#1
 cmp r0,#0
-beq Z63
-bl Z5u
-b Z64
-Z63:
+beq Z7x
+bl Z7l
+b Z7y
+Z7x:
 pop {r4,pc}
-Z5x:
-ldr r1,[r11,#Z48]
+Z7o:
+ldr r1,[r11,#Z56]
 add r0,r1
-b Z5y
-Z5w:
+b Z7q
+Z7n:
 push {r4,lr}
-ldr r1,[r11,#Z4e]
+ldr r1,[r11,#Z5d]
 cmp r1,#0
-beq Z61
-add r0,r11,#Z1t
+beq Z7t
+add r0,r11,#Z24
 rpl PushText
-ldr r0,[r11,#Z4d]
+ldr r0,[r11,#Z5c]
 cmp r0,#0
-beq Z62
-bl Z7h
-Z62:
-ldr r0,[r11,#Z4d]
+beq Z7u
+bl Z9j
+Z7u:
+ldr r0,[r11,#Z5c]
 adds r0,#1
-str r0,[r11,#Z4d]
+str r0,[r11,#Z5c]
 movs r0,#0
-str r0,[r11,#Z4e]
-Z61:
+str r0,[r11,#Z5d]
+Z7t:
 pop {r4,pc}
-Z5v:
+Z7m:
 push {r4,lr}
-bl Z5w
-ldr r0,[r11,#Z4d]
+bl Z7n
+ldr r0,[r11,#Z5c]
 cmp r0,#0
-bne Z60
-add r0,r11,#Z1t
+bne Z7s
+add r0,r11,#Z24
 movs r1,#0
 rpl PushText
-Z60:
+Z7s:
 movs r0,#0
 pop {r4,pc}
-Z7h:
+Z9j:
 push {r4,lr}
-ldr r0,=Z20
-ldr r1,[r11,#Z48]
+ldr r0,=Z2k
+ldr r1,[r11,#Z56]
 add r0,r1
 movs r1,#1
 rpl Evaluate
 pop {r4,pc}
 .ltorg
-Z5m:
+Z75:
 push {r4-r6,lr}
-bl Z5t
-ldr r0,=Z3c
-bl Z5x
-ldr r1,[r11,#Z4l]
+bl Z7k
+ldr r0,=Z4b
+bl Z7o
+ldr r1,[r11,#Z5o]
 movs r0,#119
 cmp r1,#8
 it eq
@@ -3553,173 +4939,121 @@ moveq r0,#98
 cmp r1,#16
 it eq
 moveq r0,#50
-bl Z5u
-ldr r0,[r11,#Z4o]
+bl Z7l
+ldr r0,[r11,#Z5r]
 adds r0,#48
-bl Z5u
-ldr r0,[r11,#Z4g]
+bl Z7l
+ldr r0,[r11,#Z5f]
 adds r0,#48
-bl Z5u
-ldr r4,[r11,#Z4t]
+bl Z7l
+add r0,r11,#Z5g
+bl Z7q
+add r0,r11,#Z6g
+bl Z7q
+movs r0,#124
+bl Z7l
+add r0,r11,#Zg
+bl Z7q
+movs r0,#124
+bl Z7l
+bl Z7p
+bl Z7m
+pop {r4-r6,pc}
+Z7p:
+push {r4-r6,lr}
+ldr r4,[r11,#Z5x]
 movs r5,#0
-Z5k:
+Z7w:
 cmp r5,r4
-bge Z5j
-add r0,r11,#Zr
+bge Z7v
+add r0,r11,#Zs
 ldrh r6,[r0,r5,lsl #1]
 and r0,r6,#0x7F
-bl Z7y
+bl Za7
 adds r0,#48
-bl Z5u
+bl Z7l
 lsr r0,r6,#7
-bl Z7y
+bl Za7
 adds r0,#48
-bl Z5u
+bl Z7l
 adds r5,#1
-b Z5k
-Z5j:
-bl Z5v
+b Z7w
+Z7v:
 pop {r4-r6,pc}
-Za3:
-push {r4-r8,lr}
-ldr r0,[r11,#Z4t]
+Zcf:
+push {r4,lr}
+ldr r0,[r11,#Z5x]
 cmp r0,#0
-beq Z9q
-bl Z5t
-ldr r4,[r11,#Z4l]
-cmp r4,#16
-bne Z9x
-ldr r0,=Z2x
-bl Z5x
-b Z9w
-Z9x:
-ldr r0,=Z31
-bl Z5x
-cmp r4,#0
-bne Z9y
-ldr r0,=Z32
-bl Z5x
-ldr r0,=Z2y
-bl Z5x
-bl Za2
-b Z9w
-Z9y:
-bl Za2
-ldr r0,=Z2y
-bl Z5x
-ldr r0,=Z32
-bl Z5x
-Z9w:
-ldr r0,=Z30
-bl Z5x
-ldr r1,[r11,#Z4w]
-ldr r0,=Z3i
+beq Zc7
+rpl Depth
+mov r4,r0
+add r0,r11,#Z5g
+bl Zg6
+add r0,r11,#Z6g
+bl Zg6
+add r0,r11,#Zg
+bl Zg6
+ldr r1,[r11,#Z6a]
+ldr r0,=Z4h
 cmp r1,#2
-blt Z9v
-ldr r0,=Z2o
-bne Z9v
-ldrb r2,[r11,#Z1v]
-ldr r0,=Z3n
+blt Zc9
+ldr r0,=Z34
+bne Zc9
+ldrb r2,[r11,#Z26]
+ldr r0,=Z4m
 cmp r2,#0
 it eq
-ldreq r0,=Z2f
-Z9v:
-bl Z5x
-movs r0,#10
-bl Z5u
-movs r0,#0
-bl Z94
-ldr r4,[r11,#Z4t]
-movs r5,#0
-Z9t:
-cmp r5,r4
-bge Z9r
-tst r5,#1
-bne Z9p
-cmp r5,#0
-beq Z9u
-movs r0,#12
-udiv r1,r5,r0
-mls r1,r1,r0,r5
-movs r0,#32
-cmp r1,#0
-it eq
-moveq r0,#10
-bl Z5u
-Z9u:
-add r0,r11,#Z4a
-lsr r1,r5,#1
-adds r1,#1
-bl Zc7
-movs r1,#46
-strb r1,[r0],#1
-movs r1,#0
-strb r1,[r0]
-add r0,r11,#Z4a
-bl Z5y
-Z9p:
-movs r0,#32
-bl Z5u
-mov r0,r5
-bl Z78
-mov r1,r0
-add r0,r11,#Z4a
-bl Zc6
-add r0,r11,#Z4a
-bl Z5y
-adds r5,#1
-b Z9t
-Z9r:
-movs r0,#10
-bl Z5u
-movs r0,#10
-bl Z5u
-bl Z5v
-ldr r0,[r11,#Z4p]
-cmp r0,#0
-beq Z9s
-bl Z7h
-Z9s:
-movs r0,#1
-str r0,[r11,#Z4p]
-Z9q:
-pop {r4-r8,pc}
-Za2:
-push {r4,lr}
-ldr r0,=Z2z
-bl Z5x
-ldr r0,[r11,#Z4o]
-adds r0,#48
-bl Z5u
+ldreq r0,=Z2v
+Zc9:
+ldr r1,[r11,#Z56]
+add r0,r1
+bl Zg6
+bl Z7k
+bl Z7p
+bl Z7m
+rpl Depth
+sub r0,r0,r4
+cmp r0,#5
+bne Zc7
+ldr r0,=Z2g
+movs r1,#Z2h-Z2g
+ldr r2,[r11,#Z5s]
+cmp r2,#0
+beq Zc8
+ldr r0,=Z2i
+movs r1,#Z2j-Z2i
+Zc8:
+ldr r2,[r11,#Z56]
+add r0,r2
+rpl Evaluate
+ldr r0,[r11,#Z5s]
+adds r0,#1
+str r0,[r11,#Z5s]
+Zc7:
 pop {r4,pc}
 .ltorg
-Z1y:       .ascii "IFERR 'ChessGame' RCL THEN DROP END"
-Z1z:
-Z25:       .ascii "'ChessGame' STO"
-Z28:
-Z26:    .ascii "'ChessGame' STO IFERR 'ChessLog' RCL SWAP + THEN DROP END 'ChessLog' STO"
-Z27:
-Z21:      .ascii "IFERR 'ChessGame' PURGE THEN DROP END"
-Z24:
-Z22:   .ascii "IFERR 'ChessGame' PURGE THEN DROP END IFERR 'ChessLog' RCL SWAP + THEN DROP END 'ChessLog' STO"
-Z23:
-Z20:       .ascii "+"
-Z3c:    .asciz "CHESS2"
-Z2m:   .asciz "ENTER   continue your game"
-Z36:    .asciz "F1      start a new game"
-Z2x:      .asciz "White and Black: two players"
-Z31:       .asciz "White: "
-Z2y:       .asciz "  Black: "
-Z32:     .asciz "You"
-Z2z:   .asciz "Chess level "
-Z30:     .asciz "  Result: "
-Z3n:       .asciz "1-0"
-Z2f:       .asciz "0-1"
-Z2o:      .asciz "1/2-1/2"
-Z3i:      .asciz "* (unfinished)"
+Z2c:       .ascii "IFERR 'ChessGame' RCL THEN DROP END"
+Z2f:
+Z2g:       .ascii "5 ToList 1 ToList"
+Z2h:
+Z2i:       .ascii "5 ToList 1 ToList +"
+Z2j:
+Z2l:       .ascii "IF DUP 0 == THEN DROP IFERR 'ChessGame' PURGE THEN DROP END "
+.ascii "ELSE 'ChessGame' STO END "
+.ascii "IF DUP 0 == THEN DROP ELSE 'ChessPlayers' STO END "
+.ascii "IF DUP 0 == THEN DROP ELSE "
+.asciz "IFERR 'ChessGames' RCL SWAP + THEN DROP END 'ChessGames' STO END"
+Z2k:       .ascii "+"
+Z4b:    .asciz "CHESS3"
+Z32:   .asciz "ENTER   continue your game"
+Z3p:    .asciz "F1      start a new game"
+Z4m:       .asciz "1-0"
+Z2v:       .asciz "0-1"
+Z34:      .asciz "1/2-1/2"
+Z4h:      .asciz "*"
 .align 2
 .align 2
-Zn:
+Zo:
 .word 0x0,0x0,0x0,0x0,0xC0C0C0C,0xC0C0C,0xC0C,0x36363600
 .word 0x36,0x0,0x0,0x3F1E1E1E,0x1E3F1E1E,0x1E1E,0x1E0C0000,0x1C0E2D2D
 .word 0x1E2D2D2C,0xC,0xE1B3B36,0x361C0408,0x1B37,0x361C0000,0x361C3636,0x361B1B3B
@@ -3763,7 +5097,7 @@ Zn:
 .word 0xC0C060C,0x380C0C0C,0xC0C0C00,0xC0C0C0C,0xC0C0C0C,0xE000C0C,0x18181818,0x18183018
 .word 0xE181818,0x3D2F2200,0x11,0x0,0x0
 .align 2
-Z1w:
+Z27:
 .word 0x0,0x0,0x0,0x0,0x3C00,0x7E00,0xFF00,0xFF00
 .word 0xFF00,0x7E00,0x3C00,0xFF00,0xFF00,0x3C00,0x7E00,0x7E00
 .word 0xFF00,0x1FF80,0x3FFC0,0x7FFE0,0xFFFF0,0xFFFF0,0x0,0x0
@@ -3782,7 +5116,7 @@ Z1w:
 .word 0x1800,0x1800,0x7E00,0x7E00,0x1800,0x1800,0x799E0,0xFDBF0
 .word 0x1FDBF8,0x1FE7F8,0x1FFFF8,0x1FFFF8,0xFFFF0,0x7FFE0,0x3FFC0,0x1FF80
 .word 0x1FF80,0x3FFC0,0x7FFE0,0x7FFE0,0xFFFF0,0xFFFF0,0x0,0x0
-Zq:
+Zr:
 .word 0x0,0x0,0x0,0x0,0xFC00,0x1FE00,0x3FF00,0x3FF00
 .word 0x3FF00,0x3FF00,0x3FF00,0x3FF00,0x3FF00,0x3FF00,0x3FF00,0x1FE00
 .word 0x3FF00,0x7FF80,0xFFFC0,0x1FFFE0,0x3FFFF0,0x3FFFF0,0x3FFFF0,0x3FFFF0
@@ -3803,10 +5137,10 @@ Zq:
 .word 0x1FFFE0,0x3FFFF0,0x7FFFF8,0x7FFFF8,0x7FFFF8,0x7FFFF8,0x7FFFF8,0x7FFFF8
 .word 0x3FFFF0,0x1FFFE0,0xFFFC0,0xFFFC0,0x1FFFE0,0x1FFFE0,0x3FFFF0,0x3FFFF0
 .word 0x3FFFF0,0x3FFFF0,0x0,0x0
-.equ Z45,153
-.equ Z44,37
-.equ Z46,5
-Z43:
+.equ Z53,153
+.equ Z52,37
+.equ Z54,5
+Z51:
 .word 0x0,0x0,0x0,0x0,0x0
 .word 0x3FF0000,0x7FF80,0x0,0x0,0x0
 .word 0x3FFFE000,0x7FF80,0x0,0x0,0x0

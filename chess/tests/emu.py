@@ -17,7 +17,7 @@ SDB = 0x10002000 if MODEL == 'dm42' else 0x20000000
 FUNCS = {24: 'LCD_POWER_ON', 28: 'LCD_POWER_OFF', 228: 'RTC_WAKEUP_DELAY', 500: 'SYS_TIMER_DISABLE',
          528: 'SYS_CRITICAL_START', 532: 'SYS_CRITICAL_END', 536: 'SYS_SLEEP', 648: 'LCD_REFRESH_WAIT',
          32: 'LCD_WRITE_LINE', 40: 'LINE_ADDR', 44: 'CLEAR_BUF', 52: 'FORCED_REFRESH',
-         380: 'KEY_EMPTY', 392: 'KEY_POP', 516: 'SYS_DELAY', 524: 'CURRENT_MS', 592: 'READ_KEY'}
+         204: 'RTC_READ', 380: 'KEY_EMPTY', 392: 'KEY_POP', 516: 'SYS_DELAY', 524: 'CURRENT_MS', 592: 'READ_KEY'}
 CODE, FB, STACK_TOP = 0x20100000, 0x20180000, 0x20080000
 STUB0 = DMCP - 1
 
@@ -31,6 +31,9 @@ def symbols():
 
 API = ['Version','Depth','PushInteger','PopInteger','PushUnsigned','PushReal','PopReal','PushFloat','PopFloat','PushText','PopText','Evaluate','Error','Interrupted']
 TABLE, ASTUB = 0x30001000, 0x30000000
+
+class RplError(Exception):
+    pass
 
 class Game:
     def __init__(self, code=None, ms_step=7, rvars=None):
@@ -64,6 +67,8 @@ class Game:
         self.rpl = []
         self.rvars = {} if rvars is None else rvars
         self.rlog = []
+        self.rerrors = []
+        self.now = (2026, 12, 4, 13, 56)
 
     def api(self, mu, addr, size, ud):
         name = API[(addr - ASTUB) // 4]
@@ -79,12 +84,19 @@ class Game:
             v = self.rpl.pop(); assert isinstance(v, str)
             b = v.encode(); cap = struct.unpack('<I', mu.mem_read(r1, 4))[0]
             mu.mem_write(r0, b[:cap]); mu.mem_write(r1, struct.pack('<I', len(b)))
+        elif name == 'PopInteger':
+            v = self.rpl.pop(); assert isinstance(v, int), v
+            mu.mem_write(r0, struct.pack('<i', v))
         elif name == 'PushInteger':
             self.rpl.append(struct.unpack('<i', struct.pack('<I', r0))[0])
         elif name == 'Evaluate':
             src = bytes(mu.mem_read(r0, r1)).decode()
             self.rlog.append((src, where))
-            self.rpl_eval(src.split())
+            try:
+                self.rpl_eval(src.split())
+            except RplError as e:
+                self.rerrors.append((src, str(e)))
+                res = 1
         else:
             raise RuntimeError('unexpected API ' + name)
         mu.reg_write(UC_ARM_REG_R0, res)
@@ -127,9 +139,16 @@ class Game:
             pass
         elif name == 'SYS_DELAY':
             self.clock += r0
-            if not self.keys:          # Waiting for a key we don't have
+            if self.wake:              # Resumed here: the delay is over
+                self.wake = False
+            elif not self.keys:        # Waiting for a key we don't have
                 self.idle = True
                 mu.emu_stop()
+        elif name == 'RTC_READ':       # tm_t at r0, dt_t at r1
+            y, mo, d, h, mi = self.now
+            r1 = mu.reg_read(UC_ARM_REG_R1)
+            mu.mem_write(r0, bytes([h, mi, 0, 0, 0]))
+            mu.mem_write(r1, struct.pack('<HBB', y, mo, d))
         elif name == 'CURRENT_MS':
             if self.dirty:
                 self.snap()
@@ -137,37 +156,85 @@ class Game:
             res = self.clock
         mu.reg_write(UC_ARM_REG_R0, res & 0xFFFFFFFF)
 
+    # Tiny RPL, enough for what the game evaluates: names, integers, lists
+    # (Python lists), texts (str); RCL STO PURGE SWAP DUP OVER DROP + ==
+    # ToList Get Explode Size; IF THEN ELSE END and IFERR THEN END, nested.
+    # A failing command puts its arguments back (as DB48x does), then the
+    # error goes to the nearest IFERR, or out of Evaluate.
     def rpl_eval(self, toks):
-        # Tiny RPL: names, RCL STO PURGE SWAP + DROP, IFERR..THEN..END.
-        # On error the arguments of the failing command are put back.
         i = 0
         while i < len(toks):
             t = toks[i]
-            if t == 'IFERR':
-                j = toks.index('THEN', i); k = toks.index('END', j)
-                try:
-                    self.rpl_eval(toks[i+1:j])
-                except KeyError:
-                    self.rpl_eval(toks[j+1:k])
-                i = k + 1
+            if t in ('IF', 'IFERR'):
+                th, el, en = self.rpl_match(toks, i)
+                if t == 'IFERR':
+                    try:
+                        self.rpl_eval(toks[i + 1:th])
+                    except RplError:
+                        self.rpl_eval(toks[th + 1:en])
+                else:
+                    self.rpl_eval(toks[i + 1:th])
+                    c = self.rpl.pop()
+                    if c:
+                        self.rpl_eval(toks[th + 1:el if el else en])
+                    elif el:
+                        self.rpl_eval(toks[el + 1:en])
+                i = en + 1
                 continue
-            if t.startswith("'"): self.rpl.append(('name', t.strip("'")))
-            elif t == 'RCL':
-                n = self.rpl.pop()[1]
-                if n not in self.rvars: self.rpl.append(('name', n)); raise KeyError(n)
-                self.rpl.append(self.rvars[n])
-            elif t == 'STO':
-                n = self.rpl.pop()[1]; self.rvars[n] = self.rpl.pop()
-            elif t == 'PURGE':
-                n = self.rpl.pop()[1]
-                if n not in self.rvars: self.rpl.append(('name', n)); raise KeyError(n)
-                del self.rvars[n]
-            elif t == 'SWAP': self.rpl[-1], self.rpl[-2] = self.rpl[-2], self.rpl[-1]
-            elif t == '+':
-                y = self.rpl.pop(); x = self.rpl.pop(); assert isinstance(x, str) and isinstance(y, str); self.rpl.append(x + y)
-            elif t == 'DROP': self.rpl.pop()
-            else: raise RuntimeError('rpl: ' + t)
+            snap = list(self.rpl)
+            try:
+                self.rpl_cmd(t)
+            except (IndexError, KeyError, TypeError, AssertionError, ValueError) as e:
+                self.rpl = snap
+                raise RplError(f'{t}: {e!r}')
             i += 1
+
+    def rpl_match(self, toks, i):
+        depth, th, el = 0, None, None
+        for k in range(i + 1, len(toks)):
+            if toks[k] in ('IF', 'IFERR'): depth += 1
+            elif toks[k] == 'END':
+                if depth == 0: return th, el, k
+                depth -= 1
+            elif depth == 0 and toks[k] == 'THEN' and th is None: th = k
+            elif depth == 0 and toks[k] == 'ELSE': el = k
+        raise RplError('unmatched ' + toks[i])
+
+    def rpl_cmd(self, t):
+        st = self.rpl
+        if t.startswith("'"): st.append(('name', t.strip("'")))
+        elif t.lstrip('-').isdigit(): st.append(int(t))
+        elif t == 'RCL':
+            n = st.pop()[1]; st.append(self.rvars[n])
+        elif t == 'STO':
+            n = st.pop()[1]; self.rvars[n] = st.pop()
+        elif t == 'PURGE':
+            n = st.pop()[1]; del self.rvars[n]
+        elif t == 'SWAP': st[-1], st[-2] = st[-2], st[-1]
+        elif t == 'DUP': st.append(st[-1])
+        elif t == 'OVER': st.append(st[-2])
+        elif t == 'DROP': st.pop()
+        elif t == '+':
+            y = st.pop(); x = st.pop()
+            if not ((isinstance(x, str) and isinstance(y, str)) or
+                    (isinstance(x, list) and isinstance(y, list))):
+                raise TypeError('bad + arguments')
+            st.append(x + y)
+        elif t == '==':
+            y = st.pop(); x = st.pop()
+            st.append(1 if type(x) == type(y) and x == y else 0)
+        elif t == 'ToList':
+            n = st.pop(); assert isinstance(n, int) and 0 <= n <= len(st)
+            items = st[len(st) - n:]; del st[len(st) - n:]; st.append(items)
+        elif t == 'Get':
+            i = st.pop(); l = st.pop(); assert isinstance(l, list) and 1 <= i <= len(l)
+            st.append(l[i - 1])
+        elif t == 'Explode':
+            l = st.pop(); assert isinstance(l, list)
+            st.extend(l); st.append(len(l))
+        elif t == 'Size':
+            x = st.pop(); assert isinstance(x, (list, str)); st.append(len(x))
+        else: raise RplError('rpl: unknown ' + t)
 
     def snap(self):
         self.frames.append(self.image())

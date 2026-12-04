@@ -4,7 +4,7 @@
 set -e
 D=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$D/build"
-for f in head engine ui save data; do cat "$D/src/$f.s"; echo; done > "$D/Chess-source.s"
+for f in head engine ui players history save data; do cat "$D/src/$f.s"; echo; done > "$D/Chess-source.s"
 python3 "$D/tools/minify.py" "$D/Chess-source.s" "$D/Chess.txt"
 python3 "$D/tools/gnuprep.py" "$D/Chess-source.s" "$D/build/chess.s"
 arm-none-eabi-as -mthumb -o "$D/build/chess.o" "$D/build/chess.s"

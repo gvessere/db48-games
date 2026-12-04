@@ -41,7 +41,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SOURCES = ['head.s', 'engine.s', 'ui.s', 'save.s', 'data.s']
+SOURCES = ['head.s', 'engine.s', 'ui.s', 'players.s', 'history.s', 'save.s', 'data.s']
 
 # DB48x native API table, in order: entry n is at offset 4 * n from r9.
 # The source calls them with the pseudo-instruction  rpl Name.
@@ -154,7 +154,7 @@ def word_file(code, name, model):
         f'@ Load: "ChessBin.txt" RCL ASM \'{name}\' STO  Run: {name}. '
         f'For the {MODELS[model]["desc"]}.',
         '@ Needs the v3 firmware (runs from RPL memory). Unfinished game in '
-        'ChessGame, all games in ChessLog.',
+        'ChessGame, all games in ChessGames.',
     ]
     for i in range(0, len(words), 16):
         lines.append('.word ' + ','.join(f'0x{w:X}' for w in words[i:i + 16]))

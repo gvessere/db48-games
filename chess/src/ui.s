@@ -690,6 +690,8 @@ buf_at:                         @ Same with the text in U_BUF
 put_str:                        @ r1 = label of a text
         ldr r2, [r11, #U_BASE]
         add r1, r2
+@ put_cstr: the same with r1 = address of a text (not a label)
+put_cstr:
 ps_loop:
         ldrb r2, [r1], #1
         cmp r2, #0
@@ -1445,16 +1447,16 @@ st_t0:
 
 @ ----------------------------------------------------------------------------
 @  draw_panel: redraw the whole side panel in the screen buffer
-@  The move list is made by replaying the game: goto_ply puts the board
-@  at the first ply shown, then entry_step makes each move while it
-@  describes it (piece, capture, check), because those details depend on
-@  the position before and after the move. The history only keeps the
-@  moves themselves. When the list is done the board is back on the
-@  current position.
-@    r4 plies played    r5 first full move shown    r6 y    r7 ply
-@    r8 write pointer in U_BUF
+@    y = 2    the title          y = 34, 49   White: name, Black: name
+@    y = 66   the status line    y = 84       the last four full moves
+@    y = 148  suggestions        y = 210      the keys
+@  During a replay the panel is different: see draw_rpanel (history.s).
+@    r4 number of suggestions    r5 suggestion    r8 write pointer
 @ ----------------------------------------------------------------------------
 draw_panel:
+        ldr r0, [r11, #U_REPLAY]
+        cmp r0, #0
+        bne draw_rpanel
         push {r4-r8, lr}
         movs r0, #PX0           @ Clear the panel area
         movs r1, #0
@@ -1467,93 +1469,39 @@ draw_panel:
         ldr r2, =STR_CHESS
         movs r3, #5             @ Double size, extra bold
         bl text_at
-        add r0, r11, #U_BUF     @ You: White  Level 2, or Two players
-        ldr r2, [r11, #U_HUMAN]
-        cmp r2, #16
-        bne dp_you
-        ldr r1, =STR_TWO
+        add r0, r11, #U_BUF     @ White: name
+        ldr r1, =STR_WHITEC
         bl put_str
-        b dp_line2
-dp_you:
-        ldr r1, =STR_YOU
-        bl put_str
-        ldr r1, =STR_WHITE
-        ldr r2, [r11, #U_HUMAN]
-        cmp r2, #0
-        it ne
-        ldrne r1, =STR_BLACK
-        bl put_str
-        ldr r1, =STR_LV
-        bl put_str
-        ldr r1, [r11, #U_LEVEL]
-        bl put_num
-dp_line2:
+        add r1, r11, #W_NAME
+        bl put_cstr
         movs r0, #PX
         movs r1, #34
         movs r3, #0
         bl buf_at
-        bl status_text          @ Status
+        add r0, r11, #U_BUF     @ Black: name
+        ldr r1, =STR_BLACKC
+        bl put_str
+        add r1, r11, #B_NAME
+        bl put_cstr
         movs r0, #PX
-        movs r1, #51
-        movs r3, #0
-        bl text_at
-
-        @ Moves: the last five full moves, replayed from the start so
-        @ that each one is written as it was played. The replay ends
-        @ on the current position.
-        ldr r4, [r11, #U_NHIST] @ r4 = plies played
-        adds r0, r4, #1
-        lsrs r5, r0, #1         @ r5 = full moves
-        subs r5, #5
-        it lt
-        movlt r5, #0            @ r5 = first full move shown
-        lsl r7, r5, #1          @ r7 = ply
-        mov r0, r7
-        bl goto_ply             @ Board as it was before that ply
-        movs r6, #69            @ r6 = y
-dp_mloop:
-        cmp r7, r4
-        bge dp_hints            @ All shown
-        add r0, r11, #U_BUF     @ 12. Ng1-f3 Nb8-c6
-        lsr r1, r7, #1          @ Move number = ply / 2 + 1
-        adds r1, #1
-        bl put_num
-        movs r1, #46            @ .
-        strb r1, [r0], #1
-        movs r1, #32            @ space
-        strb r1, [r0], #1
-        mov r8, r0
-        mov r0, r7              @ White's move: describe it and play it
-        bl entry_step
-        mov r1, r0
-        mov r0, r8
-        bl put_move
-        mov r8, r0
-        adds r7, #1
-        cmp r7, r4
-        bge dp_mdraw            @ Black has not replied yet
-        movs r1, #32
-        strb r1, [r8], #1
-        mov r0, r7              @ Black's move
-        bl entry_step
-        mov r1, r0
-        mov r0, r8
-        bl put_move
-        adds r7, #1
-dp_mdraw:
-        movs r0, #PX
-        mov r1, r6
+        movs r1, #49
         movs r3, #0
         bl buf_at
-        adds r6, #15            @ Next line
-        b dp_mloop
+        bl status_text          @ Status
+        movs r0, #PX
+        movs r1, #66
+        movs r3, #0
+        bl text_at
+        movs r0, #84            @ Moves
+        movs r1, #4
+        bl draw_moves
 
 dp_hints:
         ldr r4, [r11, #U_HINTN] @ r4 = number of suggestions
         cmp r4, #0
         beq dp_keys
         movs r0, #PX
-        movs r1, #146
+        movs r1, #148
         ldr r2, =STR_HINTS
         movs r3, #0
         bl text_at
@@ -1579,9 +1527,9 @@ dp_hloop:
         ldr r1, [r1, r5, lsl #2]
         bl put_score
         movs r0, #PX
-        movs r1, #15            @ y = 161 + 15 * number
+        movs r1, #15            @ y = 163 + 15 * number
         mul r1, r5, r1
-        adds r1, #161
+        adds r1, #163
         movs r3, #0
         bl buf_at
         adds r5, #1
@@ -1599,6 +1547,72 @@ dp_keys:
         movs r3, #0
         bl text_at
         pop {r4-r8, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  draw_moves: r0 = y of the first line, r1 = number of lines: the last
+@  full moves up to the position shown (U_NHIST plies), one per line,
+@  like  12. Ng1-f3 Nb8-c6
+@  The list is made by replaying the game: goto_ply puts the board at
+@  the first ply shown, then entry_step makes each move while it
+@  describes it (piece, capture, check), because those details depend on
+@  the position before and after the move. The history only keeps the
+@  moves themselves. When the list is done the board is back on the
+@  position shown.
+@    r4 plies    r5 first full move shown    r6 y    r7 ply
+@    r8 write pointer in U_BUF    r10 lines
+@ ----------------------------------------------------------------------------
+draw_moves:
+        push {r4-r8, r10, lr}
+        mov r6, r0
+        mov r10, r1
+        ldr r4, [r11, #U_NHIST] @ r4 = plies played
+        adds r0, r4, #1
+        lsrs r5, r0, #1         @ r5 = full moves
+        subs r5, r5, r10
+        it lt
+        movlt r5, #0            @ r5 = first full move shown
+        lsl r7, r5, #1          @ r7 = ply
+        mov r0, r7
+        bl goto_ply             @ Board as it was before that ply
+dmv_loop:
+        cmp r7, r4
+        bge dmv_done            @ All shown
+        add r0, r11, #U_BUF     @ 12. Ng1-f3 Nb8-c6
+        lsr r1, r7, #1          @ Move number = ply / 2 + 1
+        adds r1, #1
+        bl put_num
+        movs r1, #46            @ .
+        strb r1, [r0], #1
+        movs r1, #32            @ space
+        strb r1, [r0], #1
+        mov r8, r0
+        mov r0, r7              @ White's move: describe it and play it
+        bl entry_step
+        mov r1, r0
+        mov r0, r8
+        bl put_move
+        mov r8, r0
+        adds r7, #1
+        cmp r7, r4
+        bge dmv_draw            @ Black has not replied yet
+        movs r1, #32
+        strb r1, [r8], #1
+        mov r0, r7              @ Black's move
+        bl entry_step
+        mov r1, r0
+        mov r0, r8
+        bl put_move
+        adds r7, #1
+dmv_draw:
+        movs r0, #PX
+        mov r1, r6
+        movs r3, #0
+        bl buf_at
+        adds r6, #15            @ Next line
+        b dmv_loop
+dmv_done:
+        pop {r4-r8, r10, pc}
         .ltorg
 
 @ ----------------------------------------------------------------------------
@@ -1652,11 +1666,18 @@ refresh_panel:
 @  Title screen -> r0 = 0 to quit, 1 for a new game, 2 to continue
 @ ============================================================================
 @  Layout: the word Chess, the credits, a rank of pieces as decoration,
-@  then the choices. The selected side and the level are shown white on
-@  black. ENTER continues the unfinished game if there is one (then F1
-@  starts a new one), otherwise it starts a new game.
+@  then the choices:
+@    y = 110  Play as  1 White  2 Black  3 Two players
+@    y = 125  Level n  + / -
+@    y = 140  4 Player: name   (two players: 4 White: name,
+@    y = 155                    5 Black: name)
+@    y = 172  ENTER, F1 (when a game is waiting), F2, EXIT
+@  The selected side and the level are shown white on black. ENTER
+@  continues the unfinished game if there is one (then F1 starts a new
+@  one), otherwise it starts a new game. F2 lists the past games.
 @  Keys: 1 2 3 choose the side (U_NEWSIDE 0, 8, 16), + - or the arrows
-@  change the level (1..5), each change redraws the screen.
+@  change the level (1..5), 4 and 5 choose the players. Each change
+@  redraws the screen.
 @    r4 side or counter    r5 x of a piece, or y of a line
 @ ----------------------------------------------------------------------------
 title_screen:
@@ -1707,13 +1728,13 @@ ts_rank:
         blt ts_rank
 
         movs r0, #60            @ Play as: 1 White  2 Black  3 Two players
-        movs r1, #116
+        movs r1, #110
         ldr r2, =STR_PLAYAS
         movs r3, #0
         bl text_at
         ldr r4, [r11, #U_NEWSIDE]
         movs r0, #130
-        movs r1, #116
+        movs r1, #110
         ldr r2, =STR_1W
         movs r3, #2             @ Flags 2 (white on black) if selected
         cmp r4, #0
@@ -1721,7 +1742,7 @@ ts_rank:
         movne r3, #0
         bl text_at
         movs r0, #188
-        movs r1, #116
+        movs r1, #110
         ldr r2, =STR_2B
         movs r3, #2
         cmp r4, #8
@@ -1729,7 +1750,7 @@ ts_rank:
         movne r3, #0
         bl text_at
         movs r0, #246
-        movs r1, #116
+        movs r1, #110
         ldr r2, =STR_3P
         movs r3, #2
         cmp r4, #16
@@ -1737,23 +1758,48 @@ ts_rank:
         movne r3, #0
         bl text_at
         movs r0, #60            @ Level
-        movs r1, #136
+        movs r1, #125
         ldr r2, =STR_LEVEL
         movs r3, #0
         bl text_at
         movs r0, #130           @ The level digit, white on black
-        movs r1, #136
+        movs r1, #125
         ldr r2, [r11, #U_LEVEL]
         adds r2, #48
         movs r3, #2
         bl draw_char
         movs r0, #148
-        movs r1, #136
+        movs r1, #125
         ldr r2, =STR_PLUSMINUS
         movs r3, #0
         bl text_at
-        movs r5, #160           @ ENTER, and F1 if a game is waiting
-        ldr r0, [r11, #U_SAVED]
+        add r0, r11, #U_BUF     @ Players: 4 Player: name, or
+        ldr r1, =STR_4PLAYER    @ 4 White: name and 5 Black: name
+        cmp r4, #16
+        it eq
+        ldreq r1, =STR_4WHITE
+        bl put_str
+        ldr r1, [r11, #U_SEL1]
+        bl put_player
+        movs r0, #60
+        movs r1, #140
+        movs r3, #0
+        bl buf_at
+        movs r5, #157           @ r5 = y of the next line
+        cmp r4, #16
+        bne ts_actions
+        add r0, r11, #U_BUF
+        ldr r1, =STR_5BLACK
+        bl put_str
+        ldr r1, [r11, #U_SEL2]
+        bl put_player
+        movs r0, #60
+        movs r1, #155
+        movs r3, #0
+        bl buf_at
+        movs r5, #172
+ts_actions:
+        ldr r0, [r11, #U_SAVED] @ ENTER, and F1 if a game is waiting
         cmp r0, #0
         beq ts_nosave
         movs r0, #60
@@ -1761,29 +1807,30 @@ ts_rank:
         ldr r2, =STR_CONTINUE
         movs r3, #0
         bl text_at
-        adds r5, #16
+        adds r5, #15
         movs r0, #60
         mov r1, r5
         ldr r2, =STR_NEWGAME
         movs r3, #0
         bl text_at
-        b ts_quitline
+        b ts_histline
 ts_nosave:
         movs r0, #60
         mov r1, r5
         ldr r2, =STR_START
         movs r3, #0
         bl text_at
-ts_quitline:
-        adds r5, #16
+ts_histline:
+        adds r5, #15
+        movs r0, #60
+        mov r1, r5
+        ldr r2, =STR_HISTORY
+        movs r3, #0
+        bl text_at
+        adds r5, #15
         movs r0, #60
         mov r1, r5
         ldr r2, =STR_QUIT
-        movs r3, #0
-        bl text_at
-        movs r0, #200 - 122     @ Key help at the bottom, centred
-        movs r1, #218
-        ldr r2, =STR_HELP
         movs r3, #0
         bl text_at
         bl refresh
@@ -1796,6 +1843,11 @@ ts_key:
         beq ts_enter
         cmp r0, #K_F1
         beq ts_f1
+        cmp r0, #K_F2           @ F2: the past games
+        bne ts_k1
+        bl history_screen
+        b ts_draw
+ts_k1:
         cmp r0, #K_1            @ 1: play White
         bne ts_k2
         movs r1, #0
@@ -1809,9 +1861,24 @@ ts_k2:
         b ts_draw
 ts_k3:
         cmp r0, #K_3            @ 3: two players
-        bne ts_kup
+        bne ts_k4
         movs r1, #16
         str r1, [r11, #U_NEWSIDE]
+        b ts_draw
+ts_k4:
+        cmp r0, #K_4            @ 4: choose the (White) player
+        bne ts_k5
+        movs r0, #1
+        bl pick_player
+        b ts_draw
+ts_k5:
+        cmp r0, #K_5            @ 5: choose the Black player
+        bne ts_kup
+        ldr r1, [r11, #U_NEWSIDE]
+        cmp r1, #16             @ (two players only)
+        bne ts_key
+        movs r0, #2
+        bl pick_player
         b ts_draw
 ts_kup:
         ldr r1, [r11, #U_LEVEL]
@@ -1891,13 +1958,16 @@ dmw_word:
 @  a millisecond even for a long game. This keeps the history at 2 bytes
 @  a move, so a whole game (HISTMAX plies) fits.
 
-@ new_game: a fresh game for the side chosen on the title screen
+@ new_game: a fresh game for the side and players chosen on the title
+@ screen, dated now
 new_game:
         push {r4, lr}
         ldr r0, [r11, #U_NEWSIDE]
         str r0, [r11, #U_HUMAN]
         bl start_position
         bl reset_state
+        bl set_game_names       @ Who plays (players.s)
+        bl set_game_date        @ and when it started
         pop {r4, pc}
 
 @ start_position: set up the board at the start of a game
@@ -2586,13 +2656,13 @@ STR_LEVEL:      .asciz "Level"
 STR_PLUSMINUS:  .asciz "+ / -"
 STR_START:      .asciz "ENTER   start a game"
 STR_QUIT:       .asciz "EXIT    quit"
-STR_HELP:       .asciz "In game: F1 hints  F2 undo  F3 flip"
-@ Panel, second line
-STR_YOU:        .asciz "You: "
-STR_WHITE:      .asciz "White"
-STR_BLACK:      .asciz "Black"
-STR_LV:         .asciz "  Level "
-STR_TWO:        .asciz "Two players"
+STR_HISTORY:    .asciz "F2      past games"
+STR_4PLAYER:    .asciz "4 Player: "
+STR_4WHITE:     .asciz "4 White: "
+STR_5BLACK:     .asciz "5 Black: "
+@ Panel: the players
+STR_WHITEC:     .asciz "White: "
+STR_BLACKC:     .asciz "Black: "
 @ Status line: messages
 STR_THINK:      .asciz "Thinking..."
 STR_EXIT:       .asciz "EXIT again to leave"
