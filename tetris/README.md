@@ -68,7 +68,7 @@ memory.
 
 | File | Size | What it is |
 |---|---|---|
-| `Tetris.48s` | 16 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
+| `Tetris.48s` | 16 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n; tested only on the DM42n) |
 | `Tetris-DM42.48s` | 16 KB | The same for the original DM42 |
 | `TETRIS.TXT` | 54 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
 | `TETRISB.TXT` | 23 KB | The assembled program as `.word` data for `ASM` (same program, loads faster) |
