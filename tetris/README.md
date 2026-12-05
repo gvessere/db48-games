@@ -13,16 +13,46 @@ its side (screen on the left, keys on the right).
 
 ## Requirements
 
-- DB48x with the native assembler (`ASM`) and the change that runs native
-  code from RPL memory (`firmware/db48x-arm-assembler-v3.patch` in the
-  DB48x project). Older builds copy the code into the small C heap, which
-  still works here as long as about 6 KB of it is free.
-- DM32 or DM42n (DMCP base `0x08000301`). For an original DM42, change the
-  `DMCP` line at the top of `TETRIS.TXT` to `0x08000201`.
+Tetris needs a DB48x build with the built-in ARM assembler (`ASM`) and
+native `Code` objects. Official DB48x releases don't have these yet. Use
+the unofficial build
+[**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
+from [gvessere/db48x](https://github.com/gvessere/db48x) (the
+[`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
+branch), which also runs native code straight from RPL memory. Earlier
+builds of the assembler copy the code into the small C heap, which still
+works for Tetris as long as about 6 KB of it is free.
+
+The posted firmware is for the **DM42n only** and has not been tested on
+other models. The game itself also runs on the DM32 (same DMCP base as the
+DM42n, `0x08000301`) and on the original DM42 (change the `DMCP` line at
+the top of `TETRIS.TXT` to `0x08000201`), but on those you would have to
+build the `built-in-assembler` branch yourself.
+
+### Installing the firmware (DM42n)
+
+1. Download `db50x-v0.10.0s.tgz` from the
+   [release page](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
+   and extract it.
+2. Connect the calculator over USB and choose **Activate USB disk** from the
+   DMCP menu.
+3. Copy everything from the archive to the root of the calculator's disk,
+   keeping the folders (`help/`, `config/`, `library/`, `state/`) and
+   `keymap.bin`.
+4. Eject the disk. From the DMCP menu, choose **Load QSPI from FAT** and
+   wait for **Flashing OK**.
+5. Choose **Load Program**, select `DB50X.PG5`, and check that it reports
+   the hash as OK and then **Loading OK**.
+
+The program and the QSPI file must come from the same release. If DB50X
+says **Incompatible build ID**, load both again from the archive. Save your
+state first: native code has no safety net, and a bug can freeze or reset
+the calculator.
 
 ## Install
 
-Copy one of the text files to the calculator's `DATA` folder, then
+Tetris is small enough to assemble from its source on the calculator. Copy
+one of the text files to the calculator's `DATA` folder, then
 
 ```
 "TETRIS.TXT" RCL ASM 'TETRIS' STO
