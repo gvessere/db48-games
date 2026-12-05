@@ -3,48 +3,83 @@
 by Gery Vessere & Claude Code
 
 A complete chess game in native ARM Thumb-2 code for the DB48x firmware on
-SwissMicros calculators, assembled on the calculator itself with `ASM`:
-engine, board graphics, sliding pieces, undo, move suggestions, two-player
-mode, player names, saved games, and a dated record of every game that you
-can browse and replay move by move. It can also be
-cross-compiled on a PC into a state file the calculator loads directly.
+SwissMicros calculators: engine, board graphics, sliding pieces, undo, move
+suggestions, two-player mode, player names, saved games, and a dated record
+of every game that you can browse and replay move by move. It is
+cross-compiled on a PC into a state file the calculator loads directly, or
+into a binary form that the calculator's `ASM` turns into the program.
 
 ![Title screen, player list, a game with suggestions, past games and a replay](screenshots.png)
 
 ## Requirements
 
-- DB48x with the native assembler and the **v3** change that runs native
-  code from RPL memory (`firmware/db48x-arm-assembler-v3.patch` in the
-  DB48x project). Older builds copy the code into the small C heap and stop
-  with "Out of memory".
-- DM32 or DM42n (DMCP base `0x08000301`). For an original DM42 use
-  `Chess-DM42.48s`, or `tools/cross.py --model dm42 --source` for the
-  other formats.
+Chess needs a DB48x build with the built-in ARM assembler (`ASM`), native
+`Code` objects, and the change that runs native code straight from RPL
+memory. Official DB48x releases don't have these yet. Use the unofficial
+build [**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
+from [gvessere/db48x](https://github.com/gvessere/db48x) (the
+[`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
+branch). Builds without the RPL-memory change copy the code into the small
+C heap and stop with "Out of memory".
+
+The posted firmware is for the **DM42n only** and has not been tested on
+other models. The game itself also has addresses for the DM32 (same DMCP
+base as the DM42n, `0x08000301`) and the original DM42 (`Chess-DM42.48s`,
+or `tools/cross.py --model dm42`), but on those you would have to build the
+`built-in-assembler` branch yourself.
+
+### Installing the firmware (DM42n)
+
+1. Download `db50x-v0.10.0s.tgz` from the
+   [release page](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
+   and extract it.
+2. Connect the calculator over USB and choose **Activate USB disk** from the
+   DMCP menu.
+3. Copy everything from the archive to the root of the calculator's disk,
+   keeping the folders (`help/`, `config/`, `library/`, `state/`) and
+   `keymap.bin`.
+4. Eject the disk. From the DMCP menu, choose **Load QSPI from FAT** and
+   wait for **Flashing OK**.
+5. Choose **Load Program**, select `DB50X.PG5`, and check that it reports
+   the hash as OK and then **Loading OK**.
+
+The program and the QSPI file must come from the same release. If DB50X
+says **Incompatible build ID**, load both again from the archive. Save your
+state first: native code has no safety net, and a bug can freeze or reset
+the calculator.
 
 ## Install
+
+**Chess is too big to assemble from its source on the calculator.** Even
+the compact source, `Chess.txt`, is too large for `ASM` to build. On the
+calculator it can only be built from its binary representation,
+`ChessBin.txt`, or loaded from the ready-made state file.
 
 The quickest way: copy `Chess.48s` (or `Chess-DM42.48s` for an original
 DM42) to the calculator's `STATE` folder, and load it with **Merge state**
 from the setup menu. Merging adds the `Chess` variable and keeps everything
 else. No `ASM` step, and nothing to purge afterwards.
 
-Or assemble on the calculator: copy one of the text files, then
+Or assemble the binary form on the calculator: copy `ChessBin.txt` to the
+`DATA` folder, then
 
 ```
-"Chess.txt" RCL ASM 'Chess' STO
+"ChessBin.txt" RCL ASM 'Chess' STO
 ```
 
-and purge the text file afterwards to free its memory.
+and purge `ChessBin.txt` afterwards to free its memory.
+
+Run the game with `Chess`.
 
 | File | Size | What it is |
 |---|---|---|
 | `Chess.48s` | 38 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
 | `Chess-DM42.48s` | 38 KB | The same for the original DM42 |
-| `ChessBin.txt` | 49 KB | The program as `.word` data for `ASM` |
-| `Chess.txt` | 69 KB | Compact assembler source for `ASM`: no comments, short names |
-| `Chess-source.s` | 233 KB | Full source with detailed comments, too big for the calculator; read and edit this one |
+| `ChessBin.txt` | 49 KB | The program as `.word` data: this is the file to give `ASM` on the calculator |
+| `Chess.txt` | 69 KB | Compact assembler source: no comments, short names. Too big to assemble on the calculator; used by the PC build to check the program |
+| `Chess-source.s` | 233 KB | Full source with detailed comments; read and edit this one |
 
-All of them give the same program. Run the game with `Chess`.
+All of them describe the same program.
 
 ## Playing
 
