@@ -73,7 +73,7 @@ Run the game with `Chess`.
 
 | File | Size | What it is |
 |---|---|---|
-| `Chess.48s` | 38 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
+| `Chess.48s` | 38 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n; tested only on the DM42n) |
 | `Chess-DM42.48s` | 38 KB | The same for the original DM42 |
 | `ChessBin.txt` | 49 KB | The program as `.word` data: this is the file to give `ASM` on the calculator |
 | `Chess.txt` | 69 KB | Compact assembler source: no comments, short names. Too big to assemble on the calculator; used by the PC build to check the program |

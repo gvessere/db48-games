@@ -51,7 +51,7 @@ API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
 
 MODELS = {
     'dm32': {'DMCP': '0x08000301', 'SDB': '0x20000000',
-             'desc': 'DM32 / DM42n'},
+             'desc': 'DM32 / DM42n', 'note': 'Tested only on the DM42n.'},
     'dm42': {'DMCP': '0x08000201', 'SDB': '0x10002000',
              'desc': 'original DM42'},
 }
@@ -137,7 +137,8 @@ def state_file(code, name, model):
     return (f'@ {name} for DB48x / DB50x by Gery Vessere & Claude Code\n'
             f'@ Machine code for the {MODELS[model]["desc"]}, '
             f'{len(code)} bytes.\n'
-            f'@ Use Merge state to add {name} to your variables, '
+            + (f'@ {MODELS[model]["note"]}\n' if 'note' in MODELS[model] else '')
+            + f'@ Use Merge state to add {name} to your variables, '
             f'then run {name}.\n'
             f'Code {hexdigits}\n'
             f"'{name}' STO\n")

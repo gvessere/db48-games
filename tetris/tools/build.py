@@ -56,10 +56,11 @@ assemble(src, binf)
 # State files: RPL source that DB48x runs on Merge state, a Code object
 # written as Code and hex digits, then 'TETRIS' STO. The original DM42 only
 # differs by the DMCP address.
-def state_file(code, desc, fname):
+def state_file(code, desc, fname, note=None):
     text = (f'@ Tetris for DB48x / DB50x by Gery Vessere & Claude Code\n'
             f'@ Machine code for the {desc}, {len(code)} bytes.\n'
-            f'@ Use Merge state to add TETRIS to your variables, then run TETRIS.\n'
+            + (f'@ {note}\n' if note else '')
+            + f'@ Use Merge state to add TETRIS to your variables, then run TETRIS.\n'
             f'Code {code.hex().upper()}\n'
             f"'TETRIS' STO\n")
     m = re.search(r'^Code[ \t\n]+([0-9A-Fa-f]+)(?=\s|$)', text, re.M)
@@ -84,5 +85,5 @@ head = '''@ TETRIS for DB50x, provided to you by Gery Vessere & Claude Code.
 '''
 open(os.path.join(TOP, 'TETRISB.TXT'), 'w').write(
     head + "\n".join(" .word " + ",".join(f"0x{x:X}" for x in w[i:i + 8]) for i in range(0, len(w), 8)) + "\n")
-state_file(open(binf, 'rb').read(), 'DM32 / DM42n', 'Tetris.48s')
+state_file(open(binf, 'rb').read(), 'DM32 / DM42n', 'Tetris.48s', 'Tested only on the DM42n.')
 print(f"TETRIS.TXT {len(src)} chars, program {os.path.getsize(binf)} bytes")
