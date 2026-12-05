@@ -27,8 +27,7 @@ The posted firmware is for the **DM42n only** and has not been tested on
 other models. The game itself also runs on the DM32 (same DMCP base as the
 DM42n, `0x08000301`) and on the original DM42 (`Tetris-DM42.48s`, or
 change the `DMCP` line at the top of `TETRIS.TXT` to `0x08000201`), but on
-those you would have to
-build the `built-in-assembler` branch yourself.
+those you would have to build the `built-in-assembler` branch yourself.
 
 ### Installing the firmware (DM42n)
 
