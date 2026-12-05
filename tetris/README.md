@@ -25,9 +25,9 @@ into the small C heap.
 
 The posted firmware is for the **DM42n only** and has not been tested on
 other models. The game itself also runs on the DM32 (same DMCP base as the
-DM42n, `0x08000301`) and on the original DM42 (change the `DMCP` line at
-the top of `TETRIS.TXT` to `0x08000201`), but on those you would have to
-build the `built-in-assembler` branch yourself.
+DM42n, `0x08000301`) and on the original DM42 (`Tetris-DM42.48s`, or
+change the `DMCP` line at the top of `TETRIS.TXT` to `0x08000201`), but on
+those you would have to build the `built-in-assembler` branch yourself.
 
 ### Installing the firmware (DM42n)
 
@@ -51,8 +51,13 @@ the calculator.
 
 ## Install
 
-Tetris is small enough to assemble from its source on the calculator. Copy
-one of the text files to the calculator's `DATA` folder, then
+The quickest way: copy `Tetris.48s` (or `Tetris-DM42.48s` for an original
+DM42) to the calculator's `STATE` folder, and load it with **Merge state**
+from the setup menu. Merging adds the `TETRIS` variable and keeps everything
+else. No `ASM` step, and nothing to purge afterwards.
+
+Or assemble it on the calculator: Tetris is small enough to build from its
+source. Copy one of the text files to the calculator's `DATA` folder, then
 
 ```
 "TETRIS.TXT" RCL ASM 'TETRIS' STO
@@ -63,6 +68,8 @@ memory.
 
 | File | Size | What it is |
 |---|---|---|
+| `Tetris.48s` | 16 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n) |
+| `Tetris-DM42.48s` | 16 KB | The same for the original DM42 |
 | `TETRIS.TXT` | 54 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
 | `TETRISB.TXT` | 23 KB | The assembled program as `.word` data for `ASM` (same program, loads faster) |
 | `Tetris-source.s` | 82 KB | The full source with its original layout; read and edit this one |
@@ -150,8 +157,8 @@ An older `TetrisBest` variable is read once if there is no `TetrisCfg` yet.
 
 `tools/gendata.py` makes `src/data.s` (tables, font, view layouts; it needs
 the HP48 font from the DB48x sources, path as its argument).
-`tools/build.py` makes `TETRIS.TXT`, `TETRISB.TXT` and `Tetris-source.s`
-from `src/`, and checks the program with GNU `as` (`arm-none-eabi-as`),
+`tools/build.py` makes `TETRIS.TXT`, `TETRISB.TXT`, `Tetris-source.s`,
+`Tetris.48s` and `Tetris-DM42.48s` from `src/`, and checks the program with GNU `as` (`arm-none-eabi-as`),
 which gives the same bytes as the calculator's `ASM` for this code.
 
 ```
