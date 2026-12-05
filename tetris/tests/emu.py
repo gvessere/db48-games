@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-# Run the Tetris program in a Cortex-M4 emulator (unicorn) with fake DMCP and
-# DB48x API calls: clock, keys, the screen buffer and an LCD that only shows
-# lines the code sends, so missed screen updates show up as stale lines.
+# Run hptris.bin in a Cortex-M4 emulator with fake DMCP and DB48x API calls.
 import struct, sys, random
 from unicorn import *
 from unicorn.arm_const import *
@@ -144,6 +142,8 @@ class Sim:
             self.advance()
             self.ret(int(self.t))
         elif off == 592:
+            self.t += 0.3                   # The scan happens a moment later
+            self.advance()                  # and sees keys pressed since
             r1 = uc.reg_read(UC_ARM_REG_R1)
             ks = sorted(self.held)[:2]
             if self.ghost and ks:           # Suspected DMCP behaviour: the
@@ -172,7 +172,15 @@ class Sim:
         elif i == 11:
             s = bytes(uc.mem_read(r0, r1)).decode()
             self.evals.append(s)
-            if 'RCL' in s:
+            if 'TetrisCfg' in s and 'RCL' in s:
+                cfg = getattr(self, 'cfg', None)
+                if cfg:
+                    self.stack.extend(cfg); self.stack.append(len(cfg))
+                else:
+                    self.stack.append(0)
+            elif 'TetrisCfg' in s and 'STO' in s:
+                self.cfg = [self.stack.pop() for _ in range(9)]     # e1 first
+            elif 'RCL' in s:
                 self.stack.append(self.best if self.best is not None else 0)
             elif 'STO' in s:
                 self.best = self.stack.pop()

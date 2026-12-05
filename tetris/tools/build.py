@@ -52,8 +52,9 @@ w = struct.unpack(f'<{len(b) // 4}I', b)
 head = '''@ TETRIS for DB50x, provided to you by Gery Vessere & Claude Code.
 @ The assembled program as data (source: TETRIS.TXT).
 @ Load: "TETRISB.TXT" RCL ASM 'TETRIS' STO   Run: TETRIS
-@ Press . to switch between the upright and turned views.
-@ Runs from RPL memory: the best score is stored only when you quit.
+@ Press . to switch between the upright and turned views; F1 on the
+@ start screen opens the setup (keys for each view, SRS or Classic, IRS).
+@ Settings and best score are stored in TetrisCfg when you quit.
 '''
 open(os.path.join(TOP, 'TETRISB.TXT'), 'w').write(
     head + "\n".join(" .word " + ",".join(f"0x{x:X}" for x in w[i:i + 8]) for i in range(0, len(w), 8)) + "\n")

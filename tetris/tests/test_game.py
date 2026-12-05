@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A whole session: switch views on the start screen and mid-drop, play with
-# random keys in both views, end the game, check the best score is stored
-# once on quit and that partial screen updates never leave stale lines.
+# random keys in both views, end the game, check the settings and best score
+# (TetrisCfg) are stored once on quit and that partial screen updates never leave stale lines.
 import os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *
@@ -9,7 +9,7 @@ BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tetris.bin')
 
 s = press(1500, 35) + press(2500, 35) + press(3000, 13)
 r = random.Random(9); t = 3500; view = 0
-up = [24, 26, 20, 25, 30, 13]          # 4 6 move, 8 rotate, 5 back, 2 soft, ENTER
+up = [24, 26, 20, 25, 30, 13]          # 4 6 move, 8 right, 5 left, 2 soft, ENTER
 turned = [19, 29, 24, 23, 13]          # 7 1 move, 4 rotate, down soft, ENTER
 while t < 40000:
     if r.random() < 0.08:
@@ -23,7 +23,7 @@ sim = Sim(s, maxtime=70000, binfile=BIN, best=0)
 res = sim.run()
 stores = [e for e in sim.evals if 'STO' in e]
 print(res, "| bad line headers", sim.hdr_bad, "| stale lines", getattr(sim, 'stale', 0),
-      "| best stored", sim.best, "| STO calls", len(stores))
+      "| best stored", (getattr(sim, "cfg", None) or [None])[0], "| STO calls", len(stores))
 ok = res.startswith('returned') and sim.hdr_bad == 0 and not getattr(sim, 'stale', 0) and len(stores) == 1
 print("PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)
