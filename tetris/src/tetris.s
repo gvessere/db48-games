@@ -3,10 +3,14 @@
 @ after HPTris on the HP48. Two views: upright, or turned 90 degrees
 @ (screen on the left, keys on the right). Press . to switch at any time.
 @ Load: "TETRIS.TXT" RCL ASM 'TETRIS' STO   Run: TETRIS
-@ Upright: 4 6 move, 8 or up rotate, 5 back, 2 or down soft drop
-@ Turned:  7 1 move, 4 rotate, down soft drop
-@ Both: ENTER or 0 hard drop, R/S pause, EXIT quit, + - start level.
-@ Best score: variable TetrisBest, saved when you quit.
+@ Keys can be changed for each view on the setup screen (F1 before a
+@ game). Upright: 4 6 move, 8 or up rotate right, 7 or 5 rotate left,
+@ 9 rotate 180, 2 or down soft drop. Turned: 7 1 move, 4 rotate right,
+@ 5 rotate left, 2 rotate 180, down soft drop. Both: ENTER or 0 hard
+@ drop, . view, R/S pause, EXIT quit, + - start level.
+@ Rotation: SRS (Tetris Guideline, with wall kicks and SRS+ 180 kicks) or
+@ Classic (NES); IRS: hold a rotate key as a piece appears to turn it.
+@ Settings and best score: variable TetrisCfg, saved when you quit.
 @ The code runs from RPL memory, so the only STO is the very last thing
 @ it does (a tail call to Evaluate). DM32/DM42n; DM42: DMCP = 0x08000201
 
@@ -25,6 +29,7 @@
 
         K_SIGMA = 1
         K_ENTER = 13
+        K_BSP   = 17
         K_UP    = 18
         K_7     = 19
         K_8     = 20
@@ -81,7 +86,11 @@
         VT_KSF2 = 64
         VT_PRIM = 66            @ Screen layout: rectangles,
         VT_TEXT = 68            @ and text
-        VT_SIZE = 72
+        VT_HX   = 70            @ Key help: center x, first line,
+        VT_HY   = 72
+        VT_HMOD = 74            @ 1 line or 2 lines per key, and
+        VT_HSTP = 76            @ the spacing of entries
+        VT_SIZE = 80
 
         @ Game state, on the stack, addressed through r11
         B_ID    = 0             @ 200 bytes: piece number in each cell
@@ -123,8 +132,23 @@
         S_Y0    = 536
         S_LBEST = 540           @ Best score in TetrisBest when we started
         S_KICK  = 544           @ Column tried by a wall kick
-        S_ABS   = 548           @ 48 halfwords: ms each key has been up
-        STATE   = 648
+        S_KUP   = 548           @ 48 halfwords: ms each key has been up
+        S_KACT  = 644           @ 48 bytes: 1 once a press was acted on
+        S_KEYS  = 692           @ 2 x 14 bytes: keys per view, 2 per action
+        S_RS    = 720           @ Rotation system: 0 SRS, 1 Classic
+        S_IRS   = 724           @ 1: initial rotation on
+        S_SEL   = 728           @ Line selected on the setup screen
+        S_KICKY = 732           @ Row tried by a wall kick
+        STATE   = 736
+
+        @ Actions, in the order of the key table
+        A_LEFT  = 0
+        A_RIGHT = 1
+        A_CW    = 2
+        A_CCW   = 3
+        A_180   = 4
+        A_SOFT  = 5
+        A_HARD  = 6
 
         push    {r4-r11, lr}
         mov     r9, r0
@@ -156,6 +180,8 @@ here:
         blx     r3
         mov     r10, r0                 @ r10 = screen line 0
         bl      load_best
+        bl      default_keys
+        bl      load_cfg
         ldr     r3, =CURRENT_MS
         blx     r3
         movw    r1, #0x9E37
@@ -199,8 +225,13 @@ ready:
         cmp     r0, #K_ENTER
         beq     play
         cmp     r0, #K_DOT
-        bne     ready_up
+        bne     ready_setup
         bl      toggle_view
+        b       ready
+ready_setup:
+        cmp     r0, #K_F1
+        bne     ready_up
+        bl      setup
         b       ready
 ready_up:
         ldr     r1, [r11, #S_START]
@@ -229,7 +260,7 @@ ready_set:
         b       ready
 
 play:
-        bl      keys_up
+        bl      keys_reset
         bl      spawn
         bl      draw_panels
         ldr     r3, =CURRENT_MS
@@ -246,21 +277,12 @@ game_loop:
         bls     events
         movs    r4, #100
 events:
-        ldr     r3, =KEY_EMPTY
-        blx     r3
-        cmp     r0, #0
-        bne     events_done
-        ldr     r3, =KEY_POP
-        blx     r3
-        bl      handle_key
+        mov     r0, r4
+        bl      input
         cmp     r0, #1
         beq     quit
         cmp     r0, #2
         beq     game_over
-        b       events
-events_done:
-        mov     r0, r4
-        bl      held_keys
         mov     r0, r4
         bl      gravity
         cmp     r0, #2
@@ -324,24 +346,38 @@ quit:
         ldr     r3, =CLEAR_BUF
         blx     r3
         bl      refresh
-        ldr     r0, [r11, #S_BEST]      @ New best score: save it last
-        ldr     r1, [r11, #S_LBEST]
-        cmp     r0, r1
-        ble     quit_done
+        movs    r4, #6                  @ Push the settings, last first:
+quit_push:                              @ 7 words of keys,
+        addw    r0, r11, #S_KEYS
+        ldr     r0, [r0, r4, lsl #2]
         rpl     PushInteger             @ Adds a temporary: the code stays put
         cmp     r0, #0
         bne     quit_error
-        adr     r0, src_save
-        movs    r1, #16                 @ Length of src_save
+        subs    r4, #1
+        bpl     quit_push
+        ldr     r0, [r11, #S_IRS]       @ the options,
+        ldr     r1, [r11, #S_RS]
+        orr     r0, r1, r0, lsl #1
+        rpl     PushInteger
+        cmp     r0, #0
+        bne     quit_error
+        ldr     r0, [r11, #S_BEST]      @ and the best score
+        rpl     PushInteger
+        cmp     r0, #0
+        bne     quit_error
+        adr     r0, src_cfgsave         @ Make them a list in TetrisCfg
+        movs    r1, #41                 @ Length of src_cfgsave
         ldr     ip, [r9, #Evaluate]
         add     sp, sp, #STATE
         pop     {r4-r11, lr}
         bx      ip                      @ STO moves this code: Evaluate returns
-quit_done:                              @ straight to the firmware
-        movs    r0, #0
-quit_error:
+quit_error:                             @ straight to the firmware
         add     sp, sp, #STATE
         pop     {r4-r11, pc}
+        .align  2
+src_cfgsave:
+        .ascii  "{ } 1 9 START SWAP + NEXT 'TetrisCfg' STO"
+        .align  2
         .ltorg
 
 @ ---------------------------------------------------------------------------
@@ -371,21 +407,25 @@ set_view:                               @ r0 = view: redraw everything for it
         bl      draw_panels
         pop     {r4, pc}
 
-draw_background:                        @ The screen layout of this view
-        push    {r4-r7, lr}
-        mov     r0, r10                 @ All white first
+clear_screen:                           @ The whole screen white
+        mov     r0, r10
         movs    r1, #240
         mvn     r2, #0
-dbg_line:
+cs_line:
         movs    r3, #50
         mov     ip, r0
-dbg_byte:
+cs_byte:
         strb    r2, [ip], #1
         subs    r3, #1
-        bne     dbg_byte
+        bne     cs_byte
         adds    r0, #52
         subs    r1, #1
-        bne     dbg_line
+        bne     cs_line
+        bx      lr
+
+draw_background:                        @ The screen layout of this view
+        push    {r4-r7, lr}
+        bl      clear_screen
         movs    r0, #0
         str     r0, [r11, #S_CLIP]
 
@@ -458,63 +498,57 @@ dbg_text:
         bic     r4, r4, #1              @ Records are halfword aligned
         b       dbg_text
 dbg_done:
+        bl      draw_keyhelp
         pop     {r4-r7, pc}
 
 @ ---------------------------------------------------------------------------
 @   Keys
 @ ---------------------------------------------------------------------------
-handle_key:                             @ r0 = key -> r0 = 0 go on, 1 quit,
-        push    {r4, r5, lr}            @ 2 game over
+handle_key:                             @ r0 = key pressed -> r0 = 0 go on,
+        push    {r4, r5, lr}            @ 1 quit, 2 game over
         mov     r4, r0
-        cmp     r4, #48                 @ A press only counts if the key
-        bhs     hk_new                  @ has been up for 60 ms; otherwise
-        add     r1, r11, #S_ABS         @ it is a repeat from the keyboard
-        ldrh    r1, [r1, r4, lsl #1]    @ buffer while the key is held
-        cmp     r1, #60
-        blo     hk_ok
-hk_new:
-        ldr     r5, [r11, #S_VP]
-        ldrh    r0, [r5, #VT_KL]
-        cmp     r4, r0
-        bne     hk_right
+        bl      key_action
+        cmp     r0, #0
+        blt     hk_fixed
+        cmp     r0, #A_LEFT
+        beq     hk_left
+        cmp     r0, #A_RIGHT
+        beq     hk_right
+        cmp     r0, #A_CW
+        beq     hk_cw
+        cmp     r0, #A_CCW
+        beq     hk_ccw
+        cmp     r0, #A_180
+        beq     hk_180
+        cmp     r0, #A_HARD
+        beq     hk_hard
+        b       hk_ok                   @ Soft drop works while held
+hk_left:
         mvn     r0, #0
         b       hk_shift
 hk_right:
-        ldrh    r0, [r5, #VT_KR]
-        cmp     r4, r0
-        bne     hk_rot
         movs    r0, #1
 hk_shift:
         bl      try_shift
         movs    r0, #170                @ Delay before auto-repeat
         str     r0, [r11, #S_DAS]
         b       hk_ok
-hk_rot:
-        ldrh    r0, [r5, #VT_KROT]
-        ldrh    r1, [r5, #VT_KRO2]
-        cmp     r4, r0
-        it      ne
-        cmpne   r4, r1
-        bne     hk_rotb
+hk_cw:
         movs    r0, #1
-        bl      try_rotate
-        b       hk_ok
-hk_rotb:
-        ldrh    r0, [r5, #VT_KBAK]
-        cmp     r4, r0
-        bne     hk_drop
+        b       hk_turn
+hk_ccw:
         movs    r0, #3
+        b       hk_turn
+hk_180:
+        movs    r0, #2
+hk_turn:
         bl      try_rotate
         b       hk_ok
-hk_drop:
-        cmp     r4, #K_ENTER
-        it      ne
-        cmpne   r4, #K_0
-        bne     hk_view
+hk_hard:
         bl      hard_drop
         bl      lock_piece
         pop     {r4, r5, pc}
-hk_view:
+hk_fixed:                               @ Keys that cannot be changed
         cmp     r4, #K_DOT
         bne     hk_exit
         bl      toggle_view
@@ -539,7 +573,7 @@ hk_pause_show:
         bl      toggle_view
         b       hk_pause_show
 hk_resume:
-        bl      keys_up
+        bl      keys_reset              @ The key that resumed does nothing
         movs    r0, #1
         str     r0, [r11, #S_FULL]
         ldr     r3, =CURRENT_MS
@@ -549,9 +583,53 @@ hk_ok:
         movs    r0, #0
         pop     {r4, r5, pc}
 
-held_keys:                              @ r0 = elapsed ms. Auto-repeat and
-        push    {r4-r8, lr}             @ soft drop from the keys held now
-        mov     r4, r0
+key_action:                             @ r0 = key -> r0 = action, or -1
+        cmp     r0, #0
+        ble     ka_none
+        ldr     r1, [r11, #S_VIEW]
+        movs    r2, #14
+        mul     r1, r1, r2
+        addw    r1, r1, #S_KEYS
+        add     r1, r11                 @ r1 = this view's key table
+        movs    r2, #0
+ka_loop:
+        ldrb    r3, [r1, r2]
+        cmp     r3, r0
+        beq     ka_found
+        adds    r2, #1
+        cmp     r2, #14
+        blt     ka_loop
+ka_none:
+        mvn     r0, #0
+        bx      lr
+ka_found:
+        lsrs    r0, r2, #1              @ Two keys per action
+        bx      lr
+
+input:                                  @ r0 = elapsed ms -> r0 = 0 go on,
+        push    {r4-r8, lr}             @ 1 quit, 2 game over
+        mov     r4, r0                  @ Each press acts once, whether the
+        addw    r5, r11, #S_KACT        @ key buffer or the scan of the keys
+        addw    r6, r11, #S_KUP         @ held sees it first. A key counts as
+in_queue:                               @ released after 30 ms up, so a scan
+        ldr     r3, =KEY_EMPTY          @ that misses a held key now and then
+        blx     r3                      @ does not make it act again
+        cmp     r0, #0
+        bne     in_scan
+        ldr     r3, =KEY_POP
+        blx     r3
+        cmp     r0, #0                  @ 0 is a release
+        ble     in_queue
+        cmp     r0, #48
+        bhs     in_queue
+        ldrb    r1, [r5, r0]
+        cmp     r1, #0
+        bne     in_queue                @ Already acted on
+        bl      in_press
+        cmp     r0, #0
+        bne     in_ret
+        b       in_queue
+in_scan:
         movs    r0, #0
         str     r0, [r11, #S_K1]
         str     r0, [r11, #S_K2]
@@ -559,81 +637,110 @@ held_keys:                              @ r0 = elapsed ms. Auto-repeat and
         add     r1, r11, #S_K2
         ldr     r3, =READ_KEY
         blx     r3
-        add     r0, r11, #S_ABS         @ Every key: time since last seen
-        movs    r1, #48
-        movw    r2, #60000
-hk_age:
-        ldrh    r3, [r0]
-        add     r3, r4
-        cmp     r3, r2                  @ Stop counting at 60 s
-        bls     hk_aged
-        mov     r3, r2
-hk_aged:
-        strh    r3, [r0], #2
-        subs    r1, #1
-        bne     hk_age
-        add     r0, r11, #S_ABS         @ Keys held now: zero
-        movs    r3, #0
-        ldr     r1, [r11, #S_K1]
-        cmp     r1, #48
-        it      lo
-        strhlo  r3, [r0, r1, lsl #1]
-        ldr     r2, [r11, #S_K2]
-        cmp     r2, #48
-        it      lo
-        strhlo  r3, [r0, r2, lsl #1]
-        ldr     r7, [r11, #S_VP]
+        movs    r7, #1                  @ r7 = key
+in_key:
+        ldr     r0, [r11, #S_K1]
+        cmp     r0, r7
+        beq     in_down
+        ldr     r0, [r11, #S_K2]
+        cmp     r0, r7
+        beq     in_down
+        ldrh    r0, [r6, r7, lsl #1]    @ Up: count the time
+        add     r0, r4
+        movw    r1, #60000
+        cmp     r0, r1
+        bls     in_up_store
+        mov     r0, r1
+in_up_store:
+        strh    r0, [r6, r7, lsl #1]
+        cmp     r0, #30
+        blo     in_next
+        movs    r0, #0                  @ Released: the next press counts
+        strb    r0, [r5, r7]
+        b       in_next
+in_down:
+        movs    r0, #0
+        strh    r0, [r6, r7, lsl #1]
+        ldrb    r0, [r5, r7]
+        cmp     r0, #0
+        bne     in_next
+        mov     r0, r7                  @ A press the buffer did not report
+        bl      in_press
+        cmp     r0, #0
+        bne     in_ret
+in_next:
+        adds    r7, #1
+        cmp     r7, #48
+        blt     in_key
+        mov     r0, r4
+        bl      in_held
+        movs    r0, #0
+in_ret:
+        pop     {r4-r8, pc}
+
+in_press:                               @ r0 = key: mark it, then act
+        push    {r4, lr}
+        addw    r1, r11, #S_KACT
+        movs    r2, #1
+        strb    r2, [r1, r0]
+        addw    r1, r11, #S_KUP
+        movs    r2, #0
+        strh    r2, [r1, r0, lsl #1]
+        bl      handle_key
+        pop     {r4, pc}
+
+in_held:                                @ r0 = elapsed ms. Auto-repeat and
+        push    {r4-r6, lr}             @ soft drop from the keys held now
+        mov     r4, r0
         movs    r5, #0                  @ r5 = direction
         movs    r6, #0                  @ r6 = soft drop
-        ldrh    r3, [r7, #VT_KL]
-        cmp     r1, r3
-        it      ne
-        cmpne   r2, r3
-        it      eq
-        subeq   r5, #1
-        ldrh    r3, [r7, #VT_KR]
-        cmp     r1, r3
-        it      ne
-        cmpne   r2, r3
-        it      eq
-        addeq   r5, #1
-        ldrh    r3, [r7, #VT_KSFT]
-        cmp     r1, r3
-        it      ne
-        cmpne   r2, r3
-        it      eq
-        moveq   r6, #1
-        ldrh    r3, [r7, #VT_KSF2]
-        cmp     r1, r3
-        it      ne
-        cmpne   r2, r3
-        it      eq
-        moveq   r6, #1
+        ldr     r0, [r11, #S_K1]
+        bl      key_action
+        bl      ih_add
+        ldr     r0, [r11, #S_K2]
+        bl      key_action
+        bl      ih_add
         str     r6, [r11, #S_SOFT]
         cmp     r5, #0
-        beq     hd_done
+        beq     ih_done
         ldr     r6, [r11, #S_DAS]
         subs    r6, r6, r4
-hd_repeat:
+ih_repeat:
         cmp     r6, #0
-        bgt     hd_store
+        bgt     ih_store
         mov     r0, r5
         bl      try_shift
         adds    r6, #40                 @ Auto-repeat every 40 ms
-        b       hd_repeat
-hd_store:
+        b       ih_repeat
+ih_store:
         str     r6, [r11, #S_DAS]
-hd_done:
-        pop     {r4-r8, pc}
+ih_done:
+        pop     {r4-r6, pc}
+ih_add:                                 @ r0 = action of a held key; adds
+        cmp     r0, #A_LEFT             @ to r5 (direction) and r6 (soft)
+        it      eq
+        subeq   r5, #1
+        cmp     r0, #A_RIGHT
+        it      eq
+        addeq   r5, #1
+        cmp     r0, #A_SOFT
+        it      eq
+        moveq   r6, #1
+        bx      lr
 
-keys_up:                                @ Count every key as long released
-        add     r0, r11, #S_ABS
-        movs    r1, #48
-        movw    r2, #60000
-ku_loop:
-        strh    r2, [r0], #2
-        subs    r1, #1
-        bne     ku_loop
+keys_reset:                             @ Every key must be released before
+        addw    r0, r11, #S_KACT        @ it acts: keys still held from the
+        addw    r1, r11, #S_KUP         @ start screen or the pause do nothing
+        movs    r2, #48
+        movs    r3, #1
+        mov     ip, #0
+kr_loop:
+        strb    r3, [r0], #1
+        strh    ip, [r1], #2
+        subs    r2, #1
+        bne     kr_loop
+        str     ip, [r11, #S_K1]
+        str     ip, [r11, #S_K2]
         bx      lr
 
 wait_key:                               @ -> r0 = next key pressed
@@ -675,6 +782,9 @@ cur_mask:                               @ -> r0 = cells of the falling piece
         ldr     r1, [r11, #S_ROT]
         add     r1, r1, r0, lsl #2
 piece_mask:                             @ r1 = 4 * piece + rotation
+        ldr     r0, [r11, #S_RS]        @ 28 shapes per rotation system
+        movs    r2, #28
+        mla     r1, r0, r2, r1
         ldr     r0, [r11, #S_DATA]
         ldr     r2, =MASKS
         add     r0, r2
@@ -747,39 +857,79 @@ try_shift:                              @ r0 = -1 or 1
 ts_done:
         pop     {r4, pc}
 
-try_rotate:                             @ r0 = 1 clockwise, 3 back
-        push    {r4-r7, lr}
+try_rotate:                             @ r0 = 1 right, 3 left, 2 half turn
+        push    {r4-r8, lr}             @ -> r0 = 1 if it turned
+        mov     r8, r0
         ldr     r1, [r11, #S_ROT]
         add     r4, r1, r0
         and     r4, r4, #3              @ r4 = new rotation
         ldr     r0, [r11, #S_PIECE]
         add     r1, r4, r0, lsl #2
         bl      piece_mask
-        mov     r5, r0                  @ r5 = new mask
-        adr     r6, kicks
+        mov     r5, r0                  @ r5 = new shape
+        ldr     r0, [r11, #S_RS]        @ Classic: no kicks
+        cmp     r0, #0
+        bne     tr_classic
+        ldr     r6, [r11, #S_DATA]
+        ldr     r1, [r11, #S_ROT]       @ r1 = starting state
+        cmp     r8, #2
+        bne     tr_quarter
+        ldr     r0, =KICK180            @ SRS+ half turn: 6 positions
+        add     r6, r0
+        movs    r0, #12
+        mla     r6, r1, r0, r6
+        movs    r7, #6
+        b       tr_loop
+tr_quarter:
+        ldr     r0, =KICKS              @ SRS: 5 positions, I has its own
+        add     r6, r0
+        ldr     r0, [r11, #S_PIECE]
+        cmp     r0, #0
+        ite     eq
+        moveq   r0, #4
+        movne   r0, #0
+        add     r0, r1                  @ 4 * class + state
+        lsls    r0, r0, #1
+        cmp     r8, #3
+        it      eq
+        addeq   r0, #1                  @ then right or left
+        movs    r1, #10
+        mla     r6, r0, r1, r6
         movs    r7, #5
+        b       tr_loop
+tr_classic:
+        adr     r6, kick_none
+        movs    r7, #1
 tr_loop:
-        ldrsb   r1, [r6], #1
+        ldrsb   r1, [r6], #1            @ Columns to the right
+        ldrsb   r2, [r6], #1            @ Rows down
         ldr     r0, [r11, #S_PX]
         add     r1, r0
-        str     r1, [r11, #S_KICK]      @ Candidate column
+        str     r1, [r11, #S_KICK]
+        ldr     r0, [r11, #S_PY]
+        add     r2, r0, r2, lsl #4      @ 16 units per row
+        str     r2, [r11, #S_KICKY]
         mov     r0, r5
-        ldr     r2, [r11, #S_PY]
         bl      fits
         cmp     r0, #0
         bne     tr_ok
         subs    r7, #1
         bne     tr_loop
-        pop     {r4-r7, pc}
+        movs    r0, #0
+        pop     {r4-r8, pc}
 tr_ok:
         str     r4, [r11, #S_ROT]
         ldr     r0, [r11, #S_KICK]
         str     r0, [r11, #S_PX]
+        ldr     r0, [r11, #S_KICKY]
+        str     r0, [r11, #S_PY]
         movs    r0, #0
         str     r0, [r11, #S_LOCK]
-        pop     {r4-r7, pc}
+        movs    r0, #1
+        pop     {r4-r8, pc}
         .align  2
-kicks:  .byte   0, 0xFF, 1, 0xFE, 2, 0, 0, 0
+kick_none:
+        .byte   0, 0, 0, 0
         .ltorg
 
 hard_drop:
@@ -1114,10 +1264,49 @@ spawn:
         str     r0, [r11, #S_LOCKT]
         movs    r0, #3
         str     r0, [r11, #S_PX]
-        mvn     r0, #2 * CELL - 1       @ Two rows above the well
+        ldr     r0, [r11, #S_RS]        @ Just above the well: SRS pieces
+        cmp     r0, #0                  @ sit in rows 0-1 of their box,
+        ite     eq                      @ Classic ones in rows 1-2
+        mvneq   r0, #2 * CELL - 1
+        mvnne   r0, #3 * CELL - 1
         str     r0, [r11, #S_PY]
         movs    r0, #1
         str     r0, [r11, #S_ACT]
+        ldr     r0, [r11, #S_IRS]       @ IRS: a rotate key held now turns
+        cmp     r0, #0                  @ the new piece before it falls
+        beq     sp_done
+        ldr     r0, [r11, #S_K1]
+        bl      irs_turn
+        cmp     r0, #0
+        bne     sp_turn
+        ldr     r0, [r11, #S_K2]
+        bl      irs_turn
+        cmp     r0, #0
+        beq     sp_done
+sp_turn:
+        bl      try_rotate
+sp_done:
+        pop     {r4, pc}
+
+irs_turn:                               @ r0 = key held -> r0 = turn or 0
+        push    {r4, lr}
+        bl      key_action
+        cmp     r0, #A_CW
+        beq     it_cw
+        cmp     r0, #A_CCW
+        beq     it_ccw
+        cmp     r0, #A_180
+        beq     it_180
+        movs    r0, #0
+        pop     {r4, pc}
+it_cw:
+        movs    r0, #1
+        pop     {r4, pc}
+it_ccw:
+        movs    r0, #3
+        pop     {r4, pc}
+it_180:
+        movs    r0, #2
         pop     {r4, pc}
 
 rand7:                                  @ -> r0 = 0..6 (xorshift32)
@@ -1163,6 +1352,89 @@ lb_done:
         add     sp, #8
         pop     {r4, pc}
 
+default_keys:                           @ Keys and options before any saved
+        push    {r4, lr}                @ settings are read
+        ldr     r0, [r11, #S_DATA]
+        ldr     r1, =DEFKEYS
+        add     r0, r1
+        addw    r1, r11, #S_KEYS
+        movs    r2, #28
+dk_loop:
+        ldrb    r3, [r0], #1
+        strb    r3, [r1], #1
+        subs    r2, #1
+        bne     dk_loop
+        movs    r0, #0
+        str     r0, [r11, #S_RS]
+        movs    r0, #1
+        str     r0, [r11, #S_IRS]
+        pop     {r4, pc}
+
+load_cfg:                               @ TetrisCfg: best score, options,
+        push    {r4-r6, lr}             @ then 7 words of keys
+        sub     sp, #40
+        rpl     Depth
+        mov     r4, r0
+        adr     r0, src_cfgload
+        movs    r1, #45                 @ Length of src_cfgload
+        rpl     Evaluate
+        cmp     r0, #0
+        bne     lc_done
+        rpl     Depth
+        cmp     r0, r4
+        ble     lc_done
+        mov     r0, sp
+        rpl     PopInteger              @ Number of items
+        cmp     r0, #0
+        bne     lc_done
+        ldr     r5, [sp]
+        cmp     r5, #9
+        bne     lc_discard
+        movs    r6, #8                  @ Items come off last first
+lc_pop:
+        add     r0, sp, r6, lsl #2
+        rpl     PopInteger
+        cmp     r0, #0
+        bne     lc_done
+        subs    r6, #1
+        bpl     lc_pop
+        ldr     r0, [sp]                @ Best score
+        cmp     r0, #0
+        blt     lc_opts
+        str     r0, [r11, #S_BEST]
+        str     r0, [r11, #S_LBEST]
+lc_opts:
+        ldr     r0, [sp, #4]            @ Options
+        and     r1, r0, #1
+        str     r1, [r11, #S_RS]
+        lsrs    r0, r0, #1
+        and     r0, r0, #1
+        str     r0, [r11, #S_IRS]
+        add     r0, sp, #8              @ Keys, 28 bytes
+        addw    r1, r11, #S_KEYS
+        movs    r2, #28
+lc_keys:
+        ldrb    r3, [r0], #1
+        cmp     r3, #48
+        it      hs
+        movhs   r3, #0
+        strb    r3, [r1], #1
+        subs    r2, #1
+        bne     lc_keys
+        b       lc_done
+lc_discard:                             @ Not ours: drop what came out
+        cmp     r5, #0
+        ble     lc_done
+        mov     r0, sp
+        rpl     PopInteger
+        cmp     r0, #0
+        bne     lc_done
+        subs    r5, #1
+        b       lc_discard
+lc_done:
+        add     sp, #40
+        pop     {r4-r6, pc}
+
 keep_best:                              @ Best score so far, in memory only
         ldr     r0, [r11, #S_SCORE]
         ldr     r1, [r11, #S_BEST]
@@ -1174,8 +1446,8 @@ keep_best:                              @ Best score so far, in memory only
 src_load:
         .ascii  "IFERR 'TetrisBest' RCL THEN DROP 0 END"
         .align  2
-src_save:
-        .ascii  "'TetrisBest' STO"
+src_cfgload:
+        .ascii  "IFERR 'TetrisCfg' RCL FromObj THEN DROP 0 END"
         .align  2
         .ltorg
 
@@ -1655,8 +1927,18 @@ ci_sigma:
         bx      lr
 ci_arrow:
         cmp     r0, #33                 @ ! is a down arrow
-        bne     ci_letter
+        bne     ci_more
         movs    r0, #43
+        bx      lr
+ci_more:
+        cmp     r0, #62                 @ >
+        bne     ci_less
+        movs    r0, #44
+        bx      lr
+ci_less:
+        cmp     r0, #60                 @ <
+        bne     ci_letter
+        movs    r0, #45
         bx      lr
 ci_letter:
         cmp     r0, #65                 @ A-Z from 14
@@ -1839,6 +2121,425 @@ draw_panels:                            @ Level, lines, score, best, next
         ldr     r3, [r11, #S_NEXT]
         bl      draw_mask
         pop     {r4, pc}
+
+@ ---------------------------------------------------------------------------
+@   Setup screen: keys for the current view, rotation system, IRS
+@ ---------------------------------------------------------------------------
+setup:
+        push    {r4-r6, lr}
+        movs    r0, #0
+        str     r0, [r11, #S_SEL]
+su_draw:
+        bl      draw_setup
+        bl      refresh
+su_key:
+        bl      wait_key
+        cmp     r0, #K_EXIT
+        beq     su_exit
+        cmp     r0, #K_UP
+        bne     su_down
+        ldr     r1, [r11, #S_SEL]
+        adds    r1, #8                  @ Up: one line back, wrapping
+        b       su_sel
+su_down:
+        cmp     r0, #K_DOWN
+        bne     su_view
+        ldr     r1, [r11, #S_SEL]
+        adds    r1, #1
+su_sel:
+        movs    r2, #9
+        udiv    r3, r1, r2
+        mls     r1, r3, r2, r1
+        str     r1, [r11, #S_SEL]
+        b       su_draw
+su_view:
+        cmp     r0, #K_DOT              @ The other view's keys
+        bne     su_enter
+        bl      toggle_view
+        b       su_draw
+su_enter:
+        cmp     r0, #K_ENTER
+        bne     su_bsp
+        ldr     r1, [r11, #S_SEL]
+        cmp     r1, #7
+        bne     su_enter_irs
+        ldr     r0, [r11, #S_RS]        @ SRS or Classic
+        eor     r0, r0, #1
+        str     r0, [r11, #S_RS]
+        b       su_draw
+su_enter_irs:
+        cmp     r1, #8
+        bne     su_bind
+        ldr     r0, [r11, #S_IRS]       @ IRS on or off
+        eor     r0, r0, #1
+        str     r0, [r11, #S_IRS]
+        b       su_draw
+su_bind:
+        movs    r0, #11                 @ First key for the action
+        bl      draw_prompt
+        bl      wait_key
+        bl      fixed_key
+        beq     su_draw                 @ EXIT, . and R/S cannot be used
+        mov     r4, r0
+        bl      unbind                  @ A key does one thing only
+        bl      sel_slot
+        strb    r4, [r0]
+        bl      draw_setup
+        movs    r0, #13                 @ Second key, or none
+        bl      draw_prompt
+        bl      wait_key
+        cmp     r0, #K_BSP
+        beq     su_none
+        bl      fixed_key
+        beq     su_draw
+        mov     r4, r0
+        bl      sel_slot
+        ldrb    r1, [r0]
+        cmp     r1, r4                  @ Same key twice: just one
+        beq     su_draw
+        mov     r0, r4
+        bl      unbind
+        bl      sel_slot
+        strb    r4, [r0, #1]
+        b       su_draw
+su_none:
+        bl      sel_slot
+        movs    r1, #0
+        strb    r1, [r0, #1]
+        b       su_draw
+su_bsp:
+        cmp     r0, #K_BSP              @ Clear both keys of the line
+        bne     su_key
+        ldr     r1, [r11, #S_SEL]
+        cmp     r1, #7
+        bge     su_key
+        bl      sel_slot
+        movs    r1, #0
+        strb    r1, [r0]
+        strb    r1, [r0, #1]
+        b       su_draw
+su_exit:
+        ldr     r0, [r11, #S_VIEW]
+        bl      set_view
+        pop     {r4-r6, pc}
+
+fixed_key:                              @ r0 = key: Z set for EXIT, . or R/S
+        cmp     r0, #K_EXIT
+        it      ne
+        cmpne   r0, #K_DOT
+        it      ne
+        cmpne   r0, #K_RUN
+        bx      lr
+
+view_keys:                              @ -> r0 = this view's key table
+        ldr     r0, [r11, #S_VIEW]
+        movs    r1, #14
+        mul     r0, r0, r1
+        addw    r0, r0, #S_KEYS
+        add     r0, r11
+        bx      lr
+
+sel_slot:                               @ -> r0 = keys of the selected line
+        push    {r4, lr}
+        bl      view_keys
+        ldr     r1, [r11, #S_SEL]
+        add     r0, r0, r1, lsl #1
+        pop     {r4, pc}
+
+unbind:                                 @ r0 = key: remove it everywhere in
+        push    {r4, lr}                @ this view
+        mov     r4, r0
+        bl      view_keys
+        movs    r1, #0
+        movs    r3, #0
+ub_loop:
+        ldrb    r2, [r0, r1]
+        cmp     r2, r4
+        it      eq
+        strbeq  r3, [r0, r1]
+        adds    r1, #1
+        cmp     r1, #14
+        blt     ub_loop
+        pop     {r4, pc}
+
+screen_wh:                              @ -> r0 = width, r1 = height
+        ldr     r1, [r11, #S_ROTV]      @ as the player sees the screen
+        cmp     r1, #0
+        itete   eq
+        movweq  r0, #400
+        movne   r0, #240
+        moveq   r1, #240
+        movwne  r1, #400
+        bx      lr
+
+nth_rec:                                @ r0 = offset of a string list,
+        ldr     r2, [r11, #S_DATA]      @ r1 = n -> r0 = address of string n
+        add     r0, r2                  @ (a length byte, then characters)
+nr_loop:
+        cmp     r1, #0
+        beq     nr_done
+        ldrb    r2, [r0]
+        add     r0, r2
+        adds    r0, #1
+        subs    r1, #1
+        b       nr_loop
+nr_done:
+        bx      lr
+
+text_rec:                               @ r0 = center x, r1 = y, r2 = string
+        ldrb    r3, [r2], #1
+        orr     r3, r3, #0x100
+        b       draw_text
+
+key_name:                               @ r0 = key -> r0 = name, r1 = length
+        ldr     r1, [r11, #S_DATA]
+        ldr     r2, =KEYNAMES
+        add     r1, r2
+        add     r0, r1, r0, lsl #2
+        movs    r1, #4
+kn_trim:
+        cmp     r1, #0
+        beq     kn_done
+        add     r3, r0, r1
+        ldrb    r2, [r3, #-1]
+        cmp     r2, #32
+        bne     kn_done
+        subs    r1, #1
+        b       kn_trim
+kn_done:
+        bx      lr
+
+draw_name:                              @ r0 = center x, r1 = y, r2 = key
+        push    {r4, r5, lr}
+        mov     r4, r0
+        mov     r5, r1
+        mov     r0, r2
+        bl      key_name
+        cmp     r1, #0
+        bne     dnm_text
+        adr     r0, dash_char           @ No key
+        movs    r1, #1
+dnm_text:
+        mov     r2, r0
+        orr     r3, r1, #0x100
+        mov     r0, r4
+        mov     r1, r5
+        bl      draw_text
+        pop     {r4, r5, pc}
+        .align  2
+dash_char:
+        .byte   45, 0, 0, 0
+
+draw_setup:                             @ The whole setup screen
+        push    {r4-r8, lr}
+        bl      clear_screen
+        movs    r0, #0
+        str     r0, [r11, #S_CLIP]
+        bl      screen_wh
+        mov     r4, r0                  @ r4 = width
+        mov     r5, r1                  @ r5 = height
+        ldr     r0, =SET_TEXT           @ Title: which view
+        ldr     r1, [r11, #S_VIEW]
+        bl      nth_rec
+        mov     r2, r0
+        lsrs    r0, r4, #1
+        movs    r1, #8
+        bl      text_rec
+        movs    r6, #0                  @ r6 = line
+ds_row:
+        movs    r0, #16
+        movs    r1, #30
+        mla     r7, r6, r0, r1          @ r7 = y
+        ldr     r0, =SET_LABELS
+        mov     r1, r6
+        bl      nth_rec
+        mov     r2, r0
+        movs    r1, #5
+        udiv    r0, r4, r1              @ Label at 1/5 of the width
+        mov     r1, r7
+        bl      text_rec
+        ldr     r0, [r11, #S_SEL]       @ Marker on the selected line
+        cmp     r0, r6
+        bne     ds_vals
+        movs    r0, #4
+        mov     r1, r7
+        movs    r2, #44
+        movs    r3, #1
+        bl      draw_char
+ds_vals:
+        cmp     r6, #7
+        bge     ds_opt
+        bl      view_keys               @ Two keys at 3/5 and 4/5
+        add     r8, r0, r6, lsl #1
+        movs    r1, #3
+        mul     r0, r4, r1
+        movs    r1, #5
+        udiv    r0, r0, r1
+        mov     r1, r7
+        ldrb    r2, [r8]
+        bl      draw_name
+        lsls    r0, r4, #2
+        movs    r1, #5
+        udiv    r0, r0, r1
+        mov     r1, r7
+        ldrb    r2, [r8, #1]
+        bl      draw_name
+        b       ds_next
+ds_opt:
+        cmp     r6, #7
+        bne     ds_irs
+        ldr     r1, [r11, #S_RS]        @ SRS or CLASSIC
+        adds    r1, #2
+        b       ds_val
+ds_irs:
+        ldr     r1, [r11, #S_IRS]       @ ON or OFF
+        eor     r1, r1, #1
+        adds    r1, #4
+ds_val:
+        ldr     r0, =SET_TEXT
+        bl      nth_rec
+        mov     r2, r0
+        movs    r1, #3
+        mul     r0, r4, r1
+        movs    r1, #5
+        udiv    r0, r0, r1
+        mov     r1, r7
+        bl      text_rec
+ds_next:
+        adds    r6, #1
+        cmp     r6, #9
+        blt     ds_row
+        movs    r6, #0                  @ Help at the bottom
+ds_help:
+        ldr     r0, =SET_TEXT
+        adds    r1, r6, #6
+        bl      nth_rec
+        mov     r2, r0
+        lsrs    r0, r4, #1
+        sub     r1, r5, #70
+        movs    r3, #12
+        mla     r1, r6, r3, r1
+        bl      text_rec
+        adds    r6, #1
+        cmp     r6, #5
+        blt     ds_help
+        pop     {r4-r8, pc}
+
+draw_prompt:                            @ r0 = first of two help strings
+        push    {r4-r6, lr}             @ shown in place of the help
+        mov     r6, r0
+        bl      screen_wh
+        mov     r4, r0
+        mov     r5, r1
+        movs    r0, #0
+        str     r0, [r11, #S_COLOR]
+        movs    r0, #3
+        sub     r1, r5, #72
+        sub     r2, r4, #6
+        movs    r3, #66
+        bl      fill_rect
+        ldr     r0, =SET_TEXT
+        mov     r1, r6
+        bl      nth_rec
+        mov     r2, r0
+        lsrs    r0, r4, #1
+        sub     r1, r5, #60
+        bl      text_rec
+        ldr     r0, =SET_TEXT
+        adds    r1, r6, #1
+        bl      nth_rec
+        mov     r2, r0
+        lsrs    r0, r4, #1
+        sub     r1, r5, #44
+        bl      text_rec
+        bl      refresh
+        pop     {r4-r6, pc}
+
+draw_keyhelp:                           @ The keys of this view, in the side
+        push    {r4-r8, lr}             @ panel: one or two lines per key
+        sub     sp, #16
+        mov     r8, sp                  @ r8 = text buffer
+        ldr     r4, [r11, #S_VP]
+        ldrh    r5, [r4, #VT_HY]        @ r5 = y
+        movs    r6, #0                  @ r6 = entry
+kh_entry:
+        cmp     r6, #7
+        blt     kh_bound
+        ite     eq                      @ Then the fixed keys: view, quit
+        moveq   r0, #K_DOT
+        movne   r0, #K_EXIT
+        b       kh_have
+kh_bound:
+        bl      view_keys
+        add     r0, r0, r6, lsl #1
+        ldrb    r1, [r0]                @ First key, or else the second
+        cmp     r1, #0
+        it      eq
+        ldrbeq  r1, [r0, #1]
+        mov     r0, r1
+kh_have:
+        cmp     r0, #0
+        beq     kh_next                 @ No key for this action
+        bl      key_name
+        mov     r7, r1                  @ r7 = length so far
+        movs    r2, #0
+kh_copy:
+        cmp     r2, r7
+        bge     kh_label
+        ldrb    r3, [r0, r2]
+        strb    r3, [r8, r2]
+        adds    r2, #1
+        b       kh_copy
+kh_label:
+        ldrh    r0, [r4, #VT_HMOD]
+        cmp     r0, #1
+        bne     kh_two
+        movs    r3, #32                 @ One line: key, space, label
+        strb    r3, [r8, r7]
+        adds    r7, #1
+        ldr     r0, =HELP_LABELS
+        mov     r1, r6
+        bl      nth_rec
+        ldrb    r1, [r0], #1
+        movs    r2, #0
+kh_copy2:
+        cmp     r2, r1
+        bge     kh_one
+        ldrb    r3, [r0, r2]
+        add     ip, r8, r7
+        strb    r3, [ip, r2]
+        adds    r2, #1
+        b       kh_copy2
+kh_one:
+        add     r3, r7, r1
+        orr     r3, r3, #0x100
+        ldrh    r0, [r4, #VT_HX]
+        mov     r1, r5
+        mov     r2, r8
+        bl      draw_text
+        b       kh_next
+kh_two:
+        orr     r3, r7, #0x100          @ Two lines: key, then label
+        ldrh    r0, [r4, #VT_HX]
+        mov     r1, r5
+        mov     r2, r8
+        bl      draw_text
+        ldr     r0, =HELP_LABELS
+        mov     r1, r6
+        bl      nth_rec
+        mov     r2, r0
+        ldrh    r0, [r4, #VT_HX]
+        add     r1, r5, #10
+        bl      text_rec
+kh_next:
+        ldrh    r0, [r4, #VT_HSTP]
+        add     r5, r0
+        adds    r6, #1
+        cmp     r6, #9
+        blt     kh_entry
+        add     sp, #16
+        pop     {r4-r8, pc}
+        .ltorg
 
 mask_extent:                            @ r0 = mask -> r0 = columns,
         push    {r4-r7, lr}             @ r1 = rows, r2 = col0, r3 = row0

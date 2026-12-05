@@ -2,8 +2,7 @@
 # Data for TETRIS (two views, switchable at run time). Writes src/data.s.
 # Usage: python3 gendata.py [path to the DB48x fonts folder]
 # The HP48 screen font comes from the DB48x sources (fonts/HP48Screen10x6.TTF).
-# Everything on screen is described as rectangles and text in the HP48 font,
-# so both views fit in the small heap a Code object runs from.
+# Everything on screen is described as rectangles and text in the HP48 font.
 import os, sys
 from PIL import Image, ImageDraw, ImageFont
 
@@ -30,6 +29,8 @@ font += [int(f"{r:05b}"[::-1], 2) for r in R]           # Mirrored R (40)
 font += glyph('&')                                         # & (41)
 font += [0, 31, 1, 2, 4, 2, 1, 31, 0]                      # Sigma, as $ (42)
 font += [0, 0, 31, 31, 14, 14, 4, 0, 0]                    # Down arrow, as ! (43)
+font += glyph('>')                                         # > (44)
+font += glyph('<')                                         # < (45)
 FONT_DIGIT0 = 4                                            # Index of '0'
 
 # 8x8 fill patterns per piece (I O T S Z J L), bit x&7 of row y&7 = black
@@ -45,22 +46,80 @@ tiles = [
     tile(lambda x, y: not ((x % 4 == 2) and (y % 4 == 2)) and (x + y) % 2 == 0 or (x % 4 == 0 and y % 4 == 0)),
 ]
 
-# Classic rotation: each piece turns around a fixed center cell.
-# I, S and Z have two positions, O one, T, J and L four. Offsets are
-# 10 * row + column inside the 4x4 box.
-I_ = [[10, 11, 12, 13], [2, 12, 22, 32]]
-S_ = [[11, 12, 20, 21], [1, 11, 12, 22]]
-Z_ = [[10, 11, 21, 22], [2, 11, 12, 21]]
-shapes = [
-    I_ + I_,
-    [[1, 2, 11, 12]] * 4,
-    [[1, 10, 11, 12], [1, 11, 12, 21], [10, 11, 12, 21], [1, 10, 11, 21]],
-    S_ + S_,
-    Z_ + Z_,
-    [[0, 10, 11, 12], [1, 2, 11, 21], [10, 11, 12, 22], [1, 11, 20, 21]],
-    [[2, 10, 11, 12], [1, 11, 21, 22], [10, 11, 12, 20], [0, 1, 11, 21]],
+# Rotation systems. States are numbered 0 (spawn), 1 (after turning right),
+# 2, 3. Offsets are 10 * row + column inside the 4x4 box, rows going down.
+# SRS: the Tetris Guideline Super Rotation System.
+srs = [
+    [[10, 11, 12, 13], [2, 12, 22, 32], [20, 21, 22, 23], [1, 11, 21, 31]],    # I
+    [[1, 2, 11, 12]] * 4,                                                       # O
+    [[1, 10, 11, 12], [1, 11, 12, 21], [10, 11, 12, 21], [1, 10, 11, 21]],     # T
+    [[1, 2, 10, 11], [1, 11, 12, 22], [11, 12, 20, 21], [0, 10, 11, 21]],      # S
+    [[0, 1, 11, 12], [2, 11, 12, 21], [10, 11, 21, 22], [1, 10, 11, 20]],      # Z
+    [[0, 10, 11, 12], [1, 2, 11, 21], [10, 11, 12, 22], [1, 11, 20, 21]],      # J
+    [[2, 10, 11, 12], [1, 11, 21, 22], [10, 11, 12, 20], [0, 1, 11, 21]],      # L
 ]
-masks = [sum(1 << (4 * (o // 10) + o % 10) for o in rot) for s in shapes for rot in s]
+# Classic: Nintendo (NES) right-handed rotation. Pieces sit in rows 1-2 of
+# the box (I in row 2); I, S and Z have two positions, O one.
+nrs = [
+    [[20, 21, 22, 23], [2, 12, 22, 32]] * 2,
+    [[11, 12, 21, 22]] * 4,
+    [[10, 11, 12, 21], [1, 10, 11, 21], [1, 10, 11, 12], [1, 11, 12, 21]],
+    [[11, 12, 20, 21], [1, 11, 12, 22]] * 2,
+    [[10, 11, 21, 22], [2, 11, 12, 21]] * 2,
+    [[10, 11, 12, 22], [1, 11, 20, 21], [0, 10, 11, 12], [1, 2, 11, 21]],
+    [[10, 11, 12, 20], [0, 1, 11, 21], [2, 10, 11, 12], [1, 11, 21, 22]],
+]
+shapes = srs
+masks = [sum(1 << (4 * (o // 10) + o % 10) for o in rot)
+         for system in (srs, nrs) for s in system for rot in s]
+
+# SRS wall kicks, (x, y) with y up as in the Guideline tables. Index:
+# (class * 4 + from) * 2 + (0 turning right, 1 turning left); class 1 is I.
+jlstz = {(0, 1): [(0, 0), (-1, 0), (-1, 1), (0, -2), (-1, -2)],
+         (1, 0): [(0, 0), (1, 0), (1, -1), (0, 2), (1, 2)],
+         (1, 2): [(0, 0), (1, 0), (1, -1), (0, 2), (1, 2)],
+         (2, 1): [(0, 0), (-1, 0), (-1, 1), (0, -2), (-1, -2)],
+         (2, 3): [(0, 0), (1, 0), (1, 1), (0, -2), (1, -2)],
+         (3, 2): [(0, 0), (-1, 0), (-1, -1), (0, 2), (-1, 2)],
+         (3, 0): [(0, 0), (-1, 0), (-1, -1), (0, 2), (-1, 2)],
+         (0, 3): [(0, 0), (1, 0), (1, 1), (0, -2), (1, -2)]}
+ikick = {(0, 1): [(0, 0), (-2, 0), (1, 0), (-2, -1), (1, 2)],
+         (1, 0): [(0, 0), (2, 0), (-1, 0), (2, 1), (-1, -2)],
+         (1, 2): [(0, 0), (-1, 0), (2, 0), (-1, 2), (2, -1)],
+         (2, 1): [(0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1)],
+         (2, 3): [(0, 0), (2, 0), (-1, 0), (2, 1), (-1, -2)],
+         (3, 2): [(0, 0), (-2, 0), (1, 0), (-2, -1), (1, 2)],
+         (3, 0): [(0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1)],
+         (0, 3): [(0, 0), (-1, 0), (2, 0), (-1, 2), (2, -1)]}
+kicks = []
+for table in (jlstz, ikick):
+    for frm in range(4):
+        for to in ((frm + 1) % 4, (frm + 3) % 4):
+            for x, y in table[(frm, to)]:
+                kicks += [x & 255, -y & 255]          # Rows go down on screen
+# 180 degree kicks from SRS+ (TETR.IO), by starting state
+k180 = {0: [(0, 0), (0, 1), (1, 1), (-1, 1), (1, 0), (-1, 0)],
+        1: [(0, 0), (1, 0), (1, 2), (1, 1), (0, 2), (0, 1)],
+        2: [(0, 0), (0, -1), (-1, -1), (1, -1), (-1, 0), (1, 0)],
+        3: [(0, 0), (-1, 0), (-1, 2), (-1, 1), (0, 2), (0, 1)]}
+kick180 = [b for frm in range(4) for x, y in k180[frm] for b in (x & 255, -y & 255)]
+
+# Default keys: left, right, rotate right, rotate left, rotate 180, soft
+# drop, hard drop; two keys each (0 = none). Upright view, then turned.
+KC = dict(SIGMA=1, ENTER=13, BSP=17, UP=18, K7=19, K8=20, K9=21, DOWN=23, K4=24,
+          K5=25, K6=26, K1=29, K2=30, K3=31, K0=34)
+defkeys = [KC['K4'], 0, KC['K6'], 0, KC['K8'], KC['UP'], KC['K7'], KC['K5'],
+           KC['K9'], 0, KC['K2'], KC['DOWN'], KC['ENTER'], KC['K0'],
+           KC['K7'], 0, KC['K1'], 0, KC['K4'], 0, KC['K5'], 0,
+           KC['K2'], 0, KC['DOWN'], 0, KC['ENTER'], KC['K0']]
+
+# Key names by DMCP key code, 4 characters each
+keynames = ["", "$+", "INV", "SQRT", "LOG", "LN", "XEQ", "STO", "RCL", "RDN",
+            "SIN", "COS", "TAN", "ENT", "SWAP", "CHS", "EEX", "BSP", "UP", "7",
+            "8", "9", "DIV", "DOWN", "4", "5", "6", "MUL", "SHFT", "1", "2", "3",
+            "SUB", "EXIT", "0", ".", "RS", "ADD", "F1", "F2", "F3", "F4", "F5",
+            "F6", "", "", "", ""]
+assert len(keynames) == 48
 
 # Fall speed in 1/4096 of a 1/16 cell per millisecond
 cps = [1.0, 1.25, 1.55, 1.9, 2.35, 2.9, 3.6, 4.5, 5.6, 7.0,
@@ -82,6 +141,7 @@ normal = dict(
     lv=(23, 30), ln=(17, 88), sc=(205, 100), be=(205, 152),
     nx=(200, 22, 80, 50), nxc=(240, 47),
     keys=('K_4', 'K_6', 'K_8', 'K_UP', 'K_5', 'K_2', 'K_DOWN'),
+    help=(34, 124, 1, 12),
     prims=[box(0, 0, 400, 240),
            box(6, 6, 56, 52), box(6, 62, 56, 52), box(6, 118, 56, 116),
            black(66, 4, 2, 232), black(70, 4, 2, 228), black(184, 4, 2, 228),
@@ -92,11 +152,6 @@ normal = dict(
            (345, 14, 6, 1 | 6 << 8, 3),       # L piece
            (309, 146, 3, 0 | 3 << 8, 3)],     # S piece
     texts=[(34, 11, 1, "LEVEL"), (34, 67, 1, "LINES"),
-           (34, 124, 1, "4 6"), (34, 134, 1, "MOVE"),
-           (34, 146, 1, "8 5"), (34, 156, 1, "TURN"),
-           (34, 168, 1, "2"), (34, 178, 1, "SOFT"),
-           (34, 190, 1, "ENTER"), (34, 200, 1, "DROP"),
-           (34, 212, 1, ". VIEW"), (34, 222, 1, "EXIT"),
            (240, 10, 1, "NEXT"), (240, 85, 1, "SCORE"), (240, 137, 1, "BEST"),
            (342, 70, 1, "PROVIDED TO"), (342, 82, 1, "YOU BY"),
            (342, 100, 1, "GERY VESSERE"), (342, 112, 1, "& CLAUDE CODE"),
@@ -109,6 +164,7 @@ rotated = dict(
     lv=(190, 17), ln=(184, 47), sc=(88, 17), be=(88, 47),
     nx=(8, 18, 68, 47), nxc=(42, 42),
     keys=('K_7', 'K_1', 'K_4', 'K_4', 'K_NONE', 'K_DOWN', 'K_DOWN'),
+    help=(18, 80, 2, 23),
     prims=[box(0, 0, 240, 400),
            box(4, 4, 76, 65), box(82, 4, 82, 65), box(166, 4, 70, 65),
            black(34, 70, 2, 328), black(38, 70, 2, 324), black(200, 70, 2, 324),
@@ -116,18 +172,16 @@ rotated = dict(
            box(4, 72, 29, 324), box(210, 72, 26, 324)],
     texts=[(42, 7, 1, "NEXT"), (123, 7, 1, "SCORE"), (123, 37, 1, "BEST"),
            (201, 7, 1, "LEVEL"), (201, 37, 1, "LINES"),
-           (18, 80, 1, "7 1"), (18, 90, 1, "MOVE"), (18, 106, 1, "4"), (18, 116, 1, "TURN"),
-           (18, 132, 1, "!"), (18, 142, 1, "SOFT"), (18, 158, 1, "ENT"), (18, 168, 1, "DROP"),
-           (18, 179, 1, "."), (18, 194, 1, "VIEW"), (18, 210, 1, "EXIT"), (18, 220, 1, "QUIT")] +
+          ] +
           [(223, 100 + 44 * i, 3, ch) for i, ch in enumerate("TET^IS")],
 )
 
 def check_text(t):
     for _, _, _, s in t:
         for ch in s:
-            assert ch in chars or ch in '^&$!', ch
+            assert ch in chars or ch in '^&$!<>', ch
 
-out = ["@ ---- Data generated by gen3.py ----", " .align 2"]
+out = ["@ ---- Data generated by tools/gendata.py ----", " .align 2"]
 
 def words(label, data):
     data = bytes(data) + bytes((-len(data)) % 4)
@@ -139,6 +193,10 @@ def words(label, data):
 hw = lambda vals: b"".join((v & 0xFFFF).to_bytes(2, 'little') for v in vals)
 words("SPEEDS", hw(speeds))
 words("MASKS", hw(masks))
+words("KICKS", bytes(kicks))
+words("KICK180", bytes(kick180))
+words("DEFKEYS", bytes(defkeys))
+words("KEYNAMES", b"".join(n.ljust(4).encode() for n in keynames))
 words("TILES", bytes(v for t in tiles for v in t))
 words("FONT", bytes(font))
 
@@ -150,7 +208,7 @@ for tag, v in (("N", normal), ("R", rotated)):
             *v["sc"], *v["be"], *v["nx"], *v["nxc"]]
     out.append(" .hword " + ",".join(str(x) for x in vals))
     out.append(" .hword " + ",".join(v["keys"]))
-    out.append(f" .hword PRIMS_{tag}, TEXTS_{tag}, 0")
+    out.append(f" .hword PRIMS_{tag}, TEXTS_{tag}, " + ",".join(str(x) for x in v["help"]) + ", 0")
 for tag, v in (("N", normal), ("R", rotated)):
     p = [x for pr in v["prims"] for x in pr] + [0, 0, 0, 0, 255]
     words(f"PRIMS_{tag}", hw(p))
@@ -163,16 +221,30 @@ for tag, v in (("N", normal), ("R", rotated)):
     words(f"TEXTS_{tag}", data)
 
 ovs = {"OV_START": ["TETRIS", "PROVIDED TO YOU", "BY GERY VESSERE", "& CLAUDE CODE", "",
-                    "+ - LEVEL", ". VIEW", "ENTER START"],
+                    "+ - LEVEL", ". VIEW", "F1 SETUP", "ENTER START"],
        "OV_OVER": ["GAME OVER", "", "ENTER AGAIN", "EXIT QUIT"],
        "OV_PAUSE": ["PAUSED", "", "ANY KEY"]}
 for name, lines in ovs.items():
     data = bytearray([len(lines)])
     for s in lines:
         for ch in s:
-            assert ch in chars or ch in '^&$!', ch
+            assert ch in chars or ch in '^&$!<>', ch
         data += bytes([len(s)]) + s.encode()
     words(name, data)
+def records(label, strings):
+    data = bytearray()
+    for s_ in strings:
+        for ch in s_:
+            assert ch in chars or ch in '^&$!<>', ch
+        data += bytes([len(s_)]) + s_.encode()
+    words(label, data)
+records("SET_LABELS", ["LEFT", "RIGHT", "ROTATE R", "ROTATE L", "ROTATE 180",
+                       "SOFT DROP", "HARD DROP", "ROTATION", "IRS"])
+records("SET_TEXT", ["UPRIGHT VIEW KEYS", "TURNED VIEW KEYS", "SRS", "CLASSIC", "ON", "OFF",
+                     "UP DOWN  SELECT", "ENTER  CHANGE", "BSP  CLEAR", ". OTHER VIEW",
+                     "EXIT  DONE", "PRESS A KEY", "EXIT  CANCEL", "PRESS A 2ND KEY",
+                     "BSP  NONE   EXIT  KEEP"])
+records("HELP_LABELS", ["<", ">", "ROT", "ROTL", "180", "SOFT", "DROP", "VIEW", "END"])
 out.append(" .align 2")
 open(os.path.join(HERE, "../src/data.s"), "w").write("\n".join(out) + "\n")
 print("font glyphs", len(font) // 9, "view table halfwords", len(vals) + 7 + 3)

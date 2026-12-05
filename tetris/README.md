@@ -19,9 +19,9 @@ the unofficial build
 [**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
 from [gvessere/db48x](https://github.com/gvessere/db48x) (the
 [`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
-branch), which also runs native code straight from RPL memory. Earlier
-builds of the assembler copy the code into the small C heap, which still
-works for Tetris as long as about 6 KB of it is free.
+branch), which runs native code straight from RPL memory. Tetris is now
+about 8 KB, too big for earlier builds of the assembler, which copy the code
+into the small C heap.
 
 The posted firmware is for the **DM42n only** and has not been tested on
 other models. The game itself also runs on the DM32 (same DMCP base as the
@@ -63,35 +63,67 @@ memory.
 
 | File | Size | What it is |
 |---|---|---|
-| `TETRIS.TXT` | 40 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
-| `TETRISB.TXT` | 17 KB | The assembled program as `.word` data for `ASM` (same program, loads faster) |
-| `Tetris-source.s` | 61 KB | The full source with its original layout; read and edit this one |
+| `TETRIS.TXT` | 54 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
+| `TETRISB.TXT` | 23 KB | The assembled program as `.word` data for `ASM` (same program, loads faster) |
+| `Tetris-source.s` | 82 KB | The full source with its original layout; read and edit this one |
 
 ## Playing
 
 Before a game: **+ / −** (or the arrows) pick the starting level 1–20,
-**ENTER** starts, **.** switches the view, **EXIT** quits.
+**ENTER** starts, **F1** opens the setup screen, **.** switches the view,
+**EXIT** quits. During a game, the panel beside the well lists the keys of
+the current view.
+
+Default keys:
 
 | Action | Upright | Turned |
 |---|---|---|
 | Move left / right | 4 / 6 (hold to repeat) | 7 / 1 (hold to repeat) |
-| Rotate | 8 or ↑ | 4 |
-| Rotate back | 5 | — |
+| Rotate right (clockwise) | 8 or ↑ | 4 |
+| Rotate left | 7 or 5 | 5 |
+| Rotate 180° | 9 | 2 |
 | Soft drop | 2 or ↓ | ↓ |
 | Hard drop | ENTER or 0 | ENTER or 0 |
 | Switch view | . | . |
 | Pause | R/S | R/S |
 | Quit | EXIT | EXIT |
 
+### Setup screen
+
+**F1** on the start screen. Each view has its own keys, with up to two keys
+per action; **.** shows the other view's page.
+
+- **↑ / ↓** select a line.
+- **ENTER** on an action asks for a key, then for an optional second key
+  (**BSP** for none, **EXIT** to keep the current one). A key you assign is
+  removed from any other action of that view. EXIT, . and R/S stay fixed.
+- **BSP** clears both keys of an action.
+- **ENTER** on *Rotation* switches between **SRS** and **Classic**; on
+  *IRS* it turns initial rotation on or off.
+- **EXIT** goes back to the start screen.
+
+### Rotation
+
+- **SRS** (default) is the Tetris Guideline Super Rotation System: pieces
+  spawn flat-side down, I and O spawn centered, and each turn tries the
+  five Guideline wall kicks in order (separate tables for I and for J, L,
+  S, T, Z). 180° turns use the SRS+ kicks from TETR.IO. As in SRS, every
+  piece has four states, so I, S and Z move by one column between their
+  two vertical states.
+- **Classic** is the Nintendo (NES) rotation: no kicks, I, S and Z switch
+  between two positions, O does not turn, T, J and L have four.
+- **IRS** (initial rotation): hold a rotate key while the next piece appears
+  and it comes in already turned. Holding a key never turns a piece more
+  than once otherwise.
+
 Scoring follows the HP48 game: 10 points per piece, 2 per row of a hard
 drop, and 100, 300, 500 or 800 times the level for 1 to 4 rows. A new level
-every 10 rows. I, S and Z turn between two positions, O does not turn, T, J
-and L have four; pieces only shift sideways when a wall or the stack blocks
-a turn.
+every 10 rows.
 
-The best score is kept in the variable `TetrisBest`, stored when you quit
-as the program's last action, because storing a variable can move the
-running code in RPL memory.
+The settings and the best score are kept in the list `TetrisCfg`
+(`{ best options key-words… }`), stored when you quit as the program's last
+action, because storing a variable can move the running code in RPL memory.
+An older `TetrisBest` variable is read once if there is no `TetrisCfg` yet.
 
 ## How it works
 
@@ -99,17 +131,20 @@ running code in RPL memory.
   them at its own cell size (11 pixels upright, 16 turned), so a falling
   piece stays put when you switch views.
 - Each view is described by a table in `src/data.s`: geometry, keys, and the
-  screen layout as rectangles and text in the HP48 font. That keeps the
-  program under 6 KB with both views.
+  screen layout as rectangles and text in the HP48 font. Piece shapes for
+  both rotation systems, the kick tables and the default keys are there too.
 - Every frame redraws the well into the screen buffer, then sends the panel
   only the lines the falling piece covered, with `LCD_write_line` as DB48x
   does. Anything else (a piece locking, the score, a view switch) sends the
   whole screen.
 - On the DM32 panel a 1 bit is white, and screen lines are mirrored; the
   turned view simply swaps lines and bits.
-- Keys come from DMCP's key buffer, filtered against the held-key scan: a
-  press only counts if that key has been up for 60 ms, so a held key never
-  repeats on its own.
+- Each key has two pieces of state: whether its current press has been
+  acted on, and how long it has been up. A press acts once, from whichever
+  source sees it first, DMCP's key buffer or a new key in the held-key
+  scan, and the key only becomes ready again after it has been up for
+  30 ms. So a held key never repeats on its own, and a quick tap is never
+  lost.
 
 ## Building
 
@@ -131,9 +166,15 @@ DMCP calls and a display that only shows the lines the code sends.
 
 - `tests/test_keys.py`: held and tapped rotate keys in both views, with a
   keyboard that repeats held keys and a scan that misses now and then.
+- `tests/test_taps.py`: 60 quick taps on rotate, each must turn the piece
+  exactly once.
+- `tests/test_rotation.py`: an SRS wall kick, 180° and left turns, IRS on
+  and off, rebinding a key on the setup screen, and settings saved and read
+  back.
 - `tests/test_game.py`: view switches, random play in both views, game
-  over, one store of the best score, no stale screen lines.
+  over, one store of `TetrisCfg`, no stale screen lines.
 
 ```
-python3 tools/build.py && python3 tests/test_keys.py && python3 tests/test_game.py
+python3 tools/build.py
+for t in keys taps rotation game; do python3 tests/test_$t.py; done
 ```
