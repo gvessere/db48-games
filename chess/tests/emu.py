@@ -158,7 +158,7 @@ class Game:
 
     # Tiny RPL, enough for what the game evaluates: names, integers, lists
     # (Python lists), texts (str); RCL STO PURGE SWAP DUP OVER DROP + ==
-    # ToList Get Explode Size; IF THEN ELSE END and IFERR THEN END, nested.
+    # ToList Get Explode Size ROLL; IF THEN ELSE END and IFERR THEN END, nested.
     # A failing command puts its arguments back (as DB48x does), then the
     # error goes to the nearest IFERR, or out of Evaluate.
     def rpl_eval(self, toks):
@@ -232,6 +232,9 @@ class Game:
         elif t == 'Explode':
             l = st.pop(); assert isinstance(l, list)
             st.extend(l); st.append(len(l))
+        elif t == 'ROLL':
+            n = st.pop(); assert isinstance(n, int) and 1 <= n <= len(st)
+            st.append(st.pop(-n))
         elif t == 'Size':
             x = st.pop(); assert isinstance(x, (list, str)); st.append(len(x))
         else: raise RplError('rpl: unknown ' + t)
