@@ -20,7 +20,7 @@ the unofficial build
 from [gvessere/db48x](https://github.com/gvessere/db48x) (the
 [`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
 branch), which runs native code straight from RPL memory. Tetris is now
-about 8 KB, too big for earlier builds of the assembler, which copy the code
+about 9 KB, too big for earlier builds of the assembler, which copy the code
 into the small C heap.
 
 The posted firmware is for the **DM42n only** and has not been tested on
@@ -68,17 +68,19 @@ memory.
 
 | File | Size | What it is |
 |---|---|---|
-| `Tetris.48s` | 16 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n; tested only on the DM42n) |
-| `Tetris-DM42.48s` | 16 KB | The same for the original DM42 |
-| `TETRIS.TXT` | 54 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
-| `TETRISB.TXT` | 23 KB | The assembled program as `.word` data for `ASM` (same program, loads faster) |
-| `Tetris-source.s` | 82 KB | The full source with its original layout; read and edit this one |
+| `Tetris.48s` | 18 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n; tested only on the DM42n) |
+| `Tetris-DM42.48s` | 18 KB | The same for the original DM42 |
+| `TETRIS.TXT` | 57 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
+| `TETRISB.TXT` | 26 KB | The assembled program as `.word` data for `ASM` (same program, loads faster) |
+| `Tetris-source.s` | 87 KB | The full source with its original layout; read and edit this one |
 
 ## Playing
 
 Before a game: **+ / −** (or the arrows) pick the starting level 1–20,
 **ENTER** starts, **F1** opens the setup screen, **.** switches the view,
-**EXIT** quits. During a game, the panel beside the well lists the keys of
+**EXIT** quits. The start screen plays the Tetris theme (Korobeiniki, the
+Russian folk song) on the buzzer until you press a key; turn it off on the
+setup screen. During a game, the panel beside the well lists the keys of
 the current view.
 
 Default keys:
@@ -106,7 +108,8 @@ per action; **.** shows the other view's page.
   removed from any other action of that view. EXIT, . and R/S stay fixed.
 - **BSP** clears both keys of an action.
 - **ENTER** on *Rotation* switches between **SRS** and **Classic**; on
-  *IRS* it turns initial rotation on or off.
+  *IRS* it turns initial rotation on or off; on *Music* it turns the start
+  screen music on or off.
 - **EXIT** goes back to the start screen.
 
 ### Rotation
@@ -178,10 +181,12 @@ DMCP calls and a display that only shows the lines the code sends.
 - `tests/test_rotation.py`: an SRS wall kick, 180° and left turns, IRS on
   and off, rebinding a key on the setup screen, and settings saved and read
   back.
+- `tests/test_music.py`: the start screen theme (notes and rhythm), a key
+  silences it, and the MUSIC setting turns it off and is saved.
 - `tests/test_game.py`: view switches, random play in both views, game
   over, one store of `TetrisCfg`, no stale screen lines.
 
 ```
 python3 tools/build.py
-for t in keys taps rotation game; do python3 tests/test_$t.py; done
+for t in keys taps rotation music game; do python3 tests/test_$t.py; done
 ```
