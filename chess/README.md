@@ -73,11 +73,11 @@ Run the game with `Chess`.
 
 | File | Size | What it is |
 |---|---|---|
-| `Chess.48s` | 38 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n; tested only on the DM42n) |
-| `Chess-DM42.48s` | 38 KB | The same for the original DM42 |
-| `ChessBin.txt` | 49 KB | The program as `.word` data: this is the file to give `ASM` on the calculator |
-| `Chess.txt` | 69 KB | Compact assembler source: no comments, short names. Too big to assemble on the calculator; used by the PC build to check the program |
-| `Chess-source.s` | 233 KB | Full source with detailed comments; read and edit this one |
+| `Chess.48s` | 39 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n; tested only on the DM42n) |
+| `Chess-DM42.48s` | 39 KB | The same for the original DM42 |
+| `ChessBin.txt` | 50 KB | The program as `.word` data: this is the file to give `ASM` on the calculator |
+| `Chess.txt` | 70 KB | Compact assembler source: no comments, short names. Too big to assemble on the calculator; used by the PC build to check the program |
+| `Chess-source.s` | 237 KB | Full source with detailed comments; read and edit this one |
 
 All of them describe the same program.
 
@@ -130,7 +130,8 @@ Against the machine, the machine's name is `Chess level N`.
 F2 on the title screen lists every game, newest first, with its date and
 time, the White and Black players, and the result (`1-0`, `0-1`, `1/2-1/2`,
 or `*` if it was left unfinished). Up and down move the selection, 4 and 6
-go a page at a time, and ENTER replays the selected game:
+go a page at a time, F1 resumes the selected game (see below), and ENTER
+replays it:
 
 | Key | Action |
 |---|---|
@@ -143,6 +144,23 @@ go a page at a time, and ENTER replays the selected game:
 
 The panel shows the date, players, result, ply number and the moves so far.
 A game in progress is put aside during a replay and comes back as it was.
+
+### Resuming a game
+
+Any game in the list can be continued with F1. The board, players, side,
+level and moves come back, and undo works as usual. That lets several
+people take turns: if someone's game is in progress, F1 *new game* on the
+title screen puts it in the list as unfinished (`*`), and its player
+resumes it from there later.
+
+- If a game is in progress when you resume another, it is recorded in the
+  list first, so it can be resumed the same way.
+- A resumed game is taken out of the list: it is recorded again when it
+  ends, or when it is put aside in its turn.
+- A finished game shows "Game over" with its result first: ENTER resumes it
+  anyway (undo moves with F2 to play on from earlier), EXIT goes back.
+- Against the machine, the side and level come from the `Chess level N`
+  name in the record.
 
 ## Variables
 
@@ -162,6 +180,7 @@ A game in progress is put aside during a replay and comes back as it was.
   recently chosen first. You can also edit this list yourself, as long as
   it stays a list of texts.
 
+After a resume, `ChessGames` is rewritten without the resumed game.
 All three are written when you quit, in one final step, because storing a
 variable can move the running code in RPL memory. Older saves (`CHESS2` and
 the first format) still load. The `ChessLog` text from the previous
@@ -181,7 +200,7 @@ display and timers off); EXIT/ON wakes it with the game as it was.
 | `src/engine.s` | 0x88 board, move generator, alpha-beta search with quiescence |
 | `src/ui.s` | Screen, keys, board drawing, animation, panel, title, power handling |
 | `src/players.s` | `ChessPlayers`, choosing players, typing names, the game's names, date and time |
-| `src/history.s` | `ChessGames` records: the list of past games and the replay |
+| `src/history.s` | `ChessGames` records: the list of past games, the replay and resuming |
 | `src/save.s` | `ChessGame` load/save and recording games |
 | `src/data.s` | Font, piece sprites and title lettering (generated) |
 | `tools/build.sh` | Joins `src/` into `Chess-source.s`, makes `Chess.txt`, assembles both with GNU as and checks they match |
