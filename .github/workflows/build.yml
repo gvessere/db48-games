@@ -1,0 +1,55 @@
+# Builds and tests every game. On a tag push (v...), also publishes a GitHub
+# release with the files from dist/: the state files, the B files for ASM,
+# the compact and full sources, and one zip per game.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # git describe needs the tags
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          pip install unicorn pillow python-chess
+      - name: Build and test
+        run: python3 build.py --test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games
+          path: dist/
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*/*
+            dist/*.zip
+          body: |
+            Games for the special DB48x build with the built-in assembler
+            ([DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)).
+
+            For each game:
+            - `<Game>-DM42n-DM32.48s` / `<Game>-DM42.48s`: state files for **Merge state** (no ASM step).
+            - `<Game>B-<model>.txt`: the program as `.word` data for `ASM` on the calculator. Use this if the source is too big to assemble there.
+            - `<Game>-<model>.txt`: compact source for `ASM`.
+            - `<Game>-source.s`: the full source.
+            - `<Game>-<version>.zip`: all of the above.
+
+            DM42n-DM32 files are tested only on the DM42n.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Run tetris.bin in a Cortex-M4 emulator with fake DMCP and DB48x API calls.
+# Run build/tetris.bin (made by tools/build.py) in a Cortex-M4 emulator with fake DMCP and DB48x API calls.
 import struct, sys, random
 from unicorn import *
 from unicorn.arm_const import *

@@ -5,11 +5,10 @@
 @
 @  HOW TO LOAD IT
 @  --------------
-@  On the calculator:   "Chess.txt" RCL ASM 'Chess' STO    then run Chess
-@  (Chess.txt is the compact copy of this source made by tools/minify.py.)
-@  From a PC:           tools/cross.py makes Chess.48s, a state file that
-@                       defines Chess directly: use Merge state on the
-@                       calculator, no ASM step needed.
+@  tools/build.py assembles this source on a PC and writes the release
+@  files to dist/: a state file for Merge state (no ASM step), and the
+@  program as .word data for ASM on the calculator. This source, even
+@  compacted, is too big for ASM on the calculator. See README.md.
 @
 @  Needs the special build of DB48x with the built-in assembler:
 @  https://github.com/gvessere/db48x/tree/built-in-assembler
@@ -37,7 +36,7 @@
 @
 @  HOW THE PROGRAM IS ORGANISED
 @  ----------------------------
-@  The source is five files joined in this order by tools/build.sh:
+@  The source is seven files joined in this order by tools/build.py:
 @    head.s    this file: constants, the memory map, start and quit
 @    engine.s  the chess engine: board, move generation, search
 @    ui.s      keys, power, drawing, the board, the panel, the game loop
@@ -73,7 +72,7 @@
 @    r4-r8, r10  saved by each routine that uses them (push/pop)
 @
 @  For DM32/DM42n. For an original DM42 use DMCP = 0x08000201
-@  and SDB = 0x10002000 (tools/cross.py --dm42 does this for you).
+@  and SDB = 0x10002000 (tools/build.py does this for you).
 @ ============================================================================
 
         .syntax unified         @ Modern ARM syntax: one form for 16-bit and
