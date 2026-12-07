@@ -19,20 +19,17 @@ releases don't have these yet. Use the unofficial build
 from the [`built-in-assembler` branch of gvessere/db48x](https://github.com/gvessere/db48x/tree/built-in-assembler).
 The [main page](../README.md#firmware) explains how to install it.
 
-The posted firmware is for the **DM42n only**. The game's `.48s` and
-`_bin.txt` files also run on the DM32 and the original DM42 (not tested
-there), but on those you would have to build the `built-in-assembler`
-branch yourself.
+The game runs on either hardware: the original DM42, or the DM42n and
+DM32. It finds out which calculator it is on when it starts.
 
 ## Install
 
-Download the three files from the [latest release](https://github.com/gvessere/db48-games/releases/latest):
+Download the two files from the [latest release](https://github.com/gvessere/db48-games/releases/latest):
 
 | File | What it is |
 |---|---|
-| `Bolt.48s` | The program, ready to run: one file for the DM42n, the DM32 and the original DM42 |
-| `Bolt_bin.txt` | The same program as text for `ASM`, on any of the three |
-| `Bolt_src.txt` | The source without its comments, for `ASM` on the DM42n or the DM32 |
+| `Bolt.48s` | The program, ready to run |
+| `Bolt_src.txt` | The source without its comments, for `ASM` on the calculator |
 
 The quickest way: copy `Bolt.48s` to the calculator's `STATE` folder and
 load it with **Merge state** from the setup menu. Merging adds the `Bolt`
@@ -46,17 +43,13 @@ then
 "Bolt_src.txt" RCL ASM 'Bolt' STO
 ```
 
-and purge the text file afterwards to free its memory. If `ASM` runs out of
-memory, use `Bolt_bin.txt` the same way: it is the program already
-assembled, written as `.word` data, so it needs less memory to assemble.
-On the original DM42, use `Bolt.48s` or `Bolt_bin.txt`, because the source
-has the DM42n / DM32 system addresses.
+and purge the text file afterwards to free its memory. It gives exactly
+the same program as `Bolt.48s`.
 
 Run the game with `Bolt`.
 
-All three files are built from `src/` by `tools/build.py` (see
-[Building](#building)). How one program runs on every model is explained
-in [`tools/gamebuild.py`](../tools/gamebuild.py).
+Both files are built from `src/` by `tools/build.py` (see
+[Building](#building)).
 
 ## Playing
 
@@ -170,3 +163,6 @@ for t in tests/test_*.py; do python3 $t; done
 ```
 
 `tests/demo_screens.py` makes `screenshots.png`.
+
+`CALC_MODEL=dm42` makes the emulator act as an original DM42 (its
+processor and DMCP addresses) instead of a DM42n.

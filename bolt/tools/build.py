@@ -17,8 +17,7 @@ import gamebuild                    # noqa: E402
 GAME = gamebuild.Game(
     name='Bolt', var='Bolt', root=os.path.dirname(HERE),
     sources=['head.s', 'play.s', 'objs.s', 'draw.s', 'screens.s', 'sound.s',
-             'data.s'],
-    symbols=('DMCP', 'SDB'))
+             'data.s'])
 
 if __name__ == '__main__':
     gamebuild.main(GAME)

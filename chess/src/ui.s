@@ -14,7 +14,8 @@ wait_key:                       @ -> r0 = next key pressed
         push {r4, lr}           @ (r4 only keeps the stack 8-byte aligned)
 wk_loop:
         bl power_wait           @ Sleep until there is a key
-        ldr r3, =KEY_POP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
         blx r3
         cmp r0, #0
         ble wk_loop             @ A release, or nothing after all
@@ -43,7 +44,7 @@ wk_loop:
 @ ----------------------------------------------------------------------------
 power_wait:
         push {r4, r5, lr}
-        ldr r4, =SDB
+        ldr r4, [r11, #U_SDB]
 pw_loop:
         ldr r5, [r4]
         tst r5, #ST_PGM_END     @ Auto-off requested?
@@ -52,7 +53,8 @@ pw_loop:
         bne pw_sleep
         b pw_state              @ Not yet off: go and switch off
 pw_keys:
-        ldr r3, =KEY_EMPTY      @ A key already waiting? Then no sleep
+        ldr r3, [r11, #U_DMCP]  @ A key already waiting? Then no sleep
+        addw r3, r3, #KEY_EMPTY
         blx r3
         cmp r0, #0
         beq pw_state            @ A key is waiting
@@ -60,7 +62,8 @@ pw_sleep:
         ldr r0, [r4]            @ Tell DMCP we are idle,
         bic r0, r0, #ST_RUNNING
         str r0, [r4]
-        ldr r3, =SYS_SLEEP      @ Until a key, a timer or the clock
+        ldr r3, [r11, #U_DMCP]  @ Until a key, a timer or the clock
+        addw r3, r3, #SYS_SLEEP
         blx r3
 @ Something woke us up (or a key was already there): see what it was
 pw_state:
@@ -71,21 +74,25 @@ pw_state:
         tst r5, #ST_SUSPENDED
         bne pw_loop             @ Off, and still off: back to sleep
         bl invert_screen        @ Switch off
-        ldr r3, =LCD_REFRESH_WAIT @ Let the inverted screen reach the LCD
+        ldr r3, [r11, #U_DMCP]    @ Let the inverted screen reach the LCD
+        addw r3, r3, #LCD_REFRESH_WAIT
         blx r3
-        ldr r3, =SYS_CRITICAL_START @ No interrupts while we change state
+        ldr r3, [r11, #U_DMCP]      @ No interrupts while we change state
+        addw r3, r3, #SYS_CRITICAL_START
         blx r3
         ldr r0, [r4]
         orr r0, r0, #ST_SUSPENDED
         str r0, [r4]
         movs r0, #0             @ LCD off (the picture stays on screen)
-        ldr r3, =LCD_POWER_OFF
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LCD_POWER_OFF
         blx r3
         bl timers_off           @ No timer may wake us up
         ldr r0, [r4]
         orr r0, r0, #ST_OFF
         str r0, [r4]
-        ldr r3, =SYS_CRITICAL_END
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_CRITICAL_END
         blx r3
         b pw_loop               @ And sleep, now as if switched off
 pw_other:
@@ -109,9 +116,11 @@ pw_awake:
         str r0, [r4]
         tst r0, #ST_OFF
         beq pw_done             @ We were not off: just return
-        ldr r3, =LCD_POWER_ON   @ Back on: restore the screen
+        ldr r3, [r11, #U_DMCP]  @ Back on: restore the screen
+        addw r3, r3, #LCD_POWER_ON
         blx r3
-        ldr r3, =RTC_WAKEUP_DELAY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #RTC_WAKEUP_DELAY
         blx r3
         ldr r0, [r4]
         bic r0, r0, #ST_OFF
@@ -131,10 +140,12 @@ pw_done:
 timers_off:
         push {r4, lr}
         movs r0, #0
-        ldr r3, =SYS_TIMER_DISABLE
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_TIMER_DISABLE
         blx r3
         movs r0, #1
-        ldr r3, =SYS_TIMER_DISABLE
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_TIMER_DISABLE
         blx r3
         pop {r4, pc}
 
@@ -159,7 +170,8 @@ is_byte:
         adds r0, #52
         subs r1, #1
         bne is_line
-        ldr r3, =FORCED_REFRESH @ Send it (tail call)
+        ldr r3, [r11, #U_DMCP]  @ Send it (tail call)
+        addw r3, r3, #FORCED_REFRESH
         bx r3
 
 @ ----------------------------------------------------------------------------
@@ -168,11 +180,13 @@ is_byte:
 flush_keys:                     @ Drop keys typed in a hurry
         push {r4, lr}
 fk_loop:
-        ldr r3, =KEY_EMPTY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_EMPTY
         blx r3
         cmp r0, #0
         bne fk_done             @ Empty: done
-        ldr r3, =KEY_POP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
         blx r3
         b fk_loop
 fk_done:
@@ -180,7 +194,8 @@ fk_done:
 
 @ now_ms: -> r0 = milliseconds since power-up (tail call to DMCP)
 now_ms:
-        ldr r3, =CURRENT_MS
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #CURRENT_MS
         bx r3
 
 @ Called by the search every 1024 positions: EXIT stops it, and so does
@@ -191,11 +206,13 @@ now_ms:
 @ scores.
 poll:
         push {r4, lr}
-        ldr r3, =KEY_EMPTY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_EMPTY
         blx r3
         cmp r0, #0
         bne pl_time             @ No key: just check the time
-        ldr r3, =KEY_POP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
         blx r3
         cmp r0, #K_EXIT
         beq pl_exit             @ EXIT: play the best move found so far
@@ -494,7 +511,8 @@ cs_byte:
 
 @ refresh: send the whole screen buffer to the LCD (tail call)
 refresh:
-        ldr r3, =FORCED_REFRESH
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #FORCED_REFRESH
         bx r3
 
 @ ----------------------------------------------------------------------------
@@ -515,7 +533,8 @@ write_line:                     @ r0 = screen line to send, done
         rsb r1, r0, #240
         strb r1, [r4, #1]       @ Line number, counted from the bottom
         mov r0, r4
-        ldr r3, =LCD_WRITE_LINE
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LCD_WRITE_LINE
         blx r3
         movs r1, #0
         strb r1, [r4]

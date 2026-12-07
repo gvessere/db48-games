@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 # Run build/tetris.bin (made by tools/build.py) in a Cortex-M4 emulator with fake DMCP and DB48x API calls.
-import struct, sys, random
+import os, struct, sys, random
 from unicorn import *
 from unicorn.arm_const import *
 from PIL import Image
 
 CODE, STACK_TOP, API, APISTUB = 0x20010000, 0x20008000, 0x20040000, 0x20041000
 LCDBASE = 0x20050887            # Odd, like the real DM32
-D = 0x08000300
+# CALC_MODEL=dm42 runs the program as on the original DM42: a Cortex-M4 in
+# CPUID, with DMCP and its system data (SDB) at the DM42's addresses. The
+# default is the DM42n (Cortex-M33), whose addresses the DM32 shares.
+MODEL = os.environ.get('CALC_MODEL', os.environ.get('CHESS_MODEL', 'dm42n'))
+CPUID = 0x410FC241 if MODEL == 'dm42' else 0x411FD210
+D = 0x08000200 if MODEL == 'dm42' else 0x08000300   # DMCP's table
 SENTINEL = 0x20042000
 
 class Sim:
@@ -19,6 +24,8 @@ class Sim:
         mu.mem_map(0x20000000, 0x100000)
         mu.mem_map(0x08000000, 0x1000)
         mu.mem_write(0x08000000, b'\x70\x47' * 0x800)       # bx lr
+        mu.mem_map(0xE000E000, 0x1000)                      # CPUID tells the model
+        mu.mem_write(0xE000ED00, struct.pack('<I', CPUID))
         mu.mem_write(APISTUB, b'\x70\x47' * 64)
         mu.mem_write(SENTINEL, b'\xfe\xe7')                   # b .
         mu.mem_write(API, struct.pack('<14I', 1, *[APISTUB + 4 * i + 1 for i in range(1, 14)]))

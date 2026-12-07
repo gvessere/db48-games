@@ -26,7 +26,7 @@ pl_restart:
         bl now_ms
         str r0, [r11, #U_LAST]
 pl_loop:
-        ldr r1, =SDB            @ Auto-off time: pause (which switches off)
+        ldr r1, [r11, #U_SDB]   @ Auto-off time: pause (which switches off)
         ldr r0, [r1]
         tst r0, #ST_PGM_END
         bne pl_pause
@@ -50,7 +50,8 @@ pl_loop:
         rsb r0, r4, #52         @ is, (50 - acc) / 3 ms rounded up
         movs r1, #3
         udiv r0, r0, r1
-        ldr r3, =SYS_DELAY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_DELAY
         blx r3
         b pl_loop
 pl_steps:

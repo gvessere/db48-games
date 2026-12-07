@@ -1,15 +1,14 @@
 @ ============================================================================
 @  Bolt for DB48x / DB50x - by Gery Vessere & Claude Code
-@  A side-scrolling platform game in native ARM code for the DM42n.
+@  A side-scrolling platform game in native ARM code.
 @ ============================================================================
 @
 @  HOW TO LOAD IT
 @  --------------
 @  tools/build.py assembles this source on a PC and writes the release
 @  files to dist/: Bolt.48s, the program for Merge state or the library
-@  folder (one file for the DM42, DM32 and DM42n); Bolt_bin.txt, the same
-@  program as .word data for ASM; and Bolt_src.txt, this source without
-@  its comments, which ASM assembles on the DM42n. See README.md.
+@  folder, and Bolt_src.txt, this source without its comments, which ASM
+@  assembles on the calculator. See README.md.
 @
 @  Needs the DB48x firmware that runs native code from RPL memory (the v3
 @  assembler patch).
@@ -38,7 +37,7 @@
 @  moved, nothing is drawn or sent, and the program sleeps until the
 @  next step.
 @
-@  The source files, joined in this order by tools/build.sh:
+@  The source files, joined in this order by tools/build.py:
 @    head.s    this file: constants, memory map, start, main loop, quit
 @    play.s    a level: timing, keys, the hero, blocks, camera
 @    objs.s    enemies, items, the sprite list
@@ -48,36 +47,37 @@
 @
 @  Calling convention as in Chess: r11 = work area (never changes),
 @  r9 = DB48x API table, r4-r8 and r10 saved by whoever uses them.
-@  For DM32/DM42n. On an original DM42, DMCP is 0x08000201 and SDB
-@  0x10002000: the release program sets them when it starts (see
-@  tools/gamebuild.py).
+@  DMCP's address, and that of its system data (SDB), depend on the
+@  calculator: start reads the CPUID register and keeps both in the work
+@  area (U_DMCP, U_SDB), and calls add the entry's offset to U_DMCP.
 @ ============================================================================
 
         .syntax unified
         .thumb
 
-@ DMCP entry points (fixed offsets in the system library's table)
-        .equ DMCP, 0x08000301
-        .equ LCD_POWER_ON, DMCP + 24
-        .equ LCD_POWER_OFF, DMCP + 28
-        .equ LCD_WRITE_LINE, DMCP + 32  @ Send one line to the LCD
-        .equ LINE_ADDR, DMCP + 40       @ Address of a screen buffer line
-        .equ BUZZER_ON, DMCP + 244      @ Beeper on: r0 = frequency in mHz
-        .equ BUZZER_OFF, DMCP + 248     @ Beeper off
-        .equ FORCED_REFRESH, DMCP + 52  @ Send the whole screen
-        .equ RTC_WAKEUP_DELAY, DMCP + 228
-        .equ KEY_EMPTY, DMCP + 380      @ 1 if no key is waiting
-        .equ KEY_POP, DMCP + 392        @ Next key event (0 = release)
-        .equ SYS_TIMER_DISABLE, DMCP + 500
-        .equ SYS_DELAY, DMCP + 516      @ Wait r0 milliseconds
-        .equ CURRENT_MS, DMCP + 524     @ Milliseconds since power-up
-        .equ SYS_CRITICAL_START, DMCP + 528
-        .equ SYS_CRITICAL_END, DMCP + 532
-        .equ SYS_SLEEP, DMCP + 536
-        .equ READ_KEY, DMCP + 592       @ Keys held now: r0 = &k1, r1 = &k2
-        .equ LCD_REFRESH_WAIT, DMCP + 648
-
-        .equ SDB, 0x20000000            @ calc_state, shared with DMCP
+@ DMCP entry points: offsets in the system library's table, added to U_DMCP
+        .equ DMCP_DM42N, 0x08000301 @ DMCP on the DM42n and DM32
+        .equ DMCP_DM42, 0x08000201 @ DMCP on the original DM42
+        .equ LCD_POWER_ON, 24
+        .equ LCD_POWER_OFF, 28
+        .equ LCD_WRITE_LINE, 32  @ Send one line to the LCD
+        .equ LINE_ADDR, 40       @ Address of a screen buffer line
+        .equ BUZZER_ON, 244      @ Beeper on: r0 = frequency in mHz
+        .equ BUZZER_OFF, 248     @ Beeper off
+        .equ FORCED_REFRESH, 52  @ Send the whole screen
+        .equ RTC_WAKEUP_DELAY, 228
+        .equ KEY_EMPTY, 380      @ 1 if no key is waiting
+        .equ KEY_POP, 392        @ Next key event (0 = release)
+        .equ SYS_TIMER_DISABLE, 500
+        .equ SYS_DELAY, 516      @ Wait r0 milliseconds
+        .equ CURRENT_MS, 524     @ Milliseconds since power-up
+        .equ SYS_CRITICAL_START, 528
+        .equ SYS_CRITICAL_END, 532
+        .equ SYS_SLEEP, 536
+        .equ READ_KEY, 592       @ Keys held now: r0 = &k1, r1 = &k2
+        .equ LCD_REFRESH_WAIT, 648
+        .equ SDB_DM42N, 0x20000000 @ DMCP system data: calc_state is first
+        .equ SDB_DM42, 0x10002000 @ (on the DM42n / DM32, original DM42)
         .equ ST_RUNNING, 0x2
         .equ ST_SUSPENDED, 0x4
         .equ ST_OFF, 0x10
@@ -197,6 +197,8 @@
         .equ SDL, 2064          @ The last frame's sprite list, its
         .equ SDL_N, SDL + NDL * DLSIZE @ length and camera, to tell when
         .equ SDL_CAM, SDL_N + 4 @ nothing has changed
+        .equ U_DMCP, 2648       @ DMCP for this calculator (see here)
+        .equ U_SDB, 2652        @ DMCP's system data for this calculator
         .equ WORK, 3072
 
 @ Object types
@@ -244,11 +246,25 @@ st_clear:
         b here
         .align 2
 here:
+        ldr r0, =0xE000ED00     @ Which calculator? CPUID tells: the
+        ldr r0, [r0]            @ original DM42's STM32L476 is a
+        ubfx r0, r0, #4, #12    @ Cortex-M4 (part number 0xC24), the
+        movw r1, #0xC24         @ DM42n's STM32U5 (and the DM32's) a
+        cmp r0, r1              @ Cortex-M33
+        ldr r0, =DMCP_DM42N     @ The system library (DMCP) and its
+        ldr r1, =SDB_DM42N      @ data (SDB) on the DM42n / DM32,
+        bne model_set
+        ldr r0, =DMCP_DM42      @ or on the original DM42
+        ldr r1, =SDB_DM42
+model_set:
+        str r0, [r11, #U_DMCP]  @ Calls add the entry offset to this
+        str r1, [r11, #U_SDB]
         movs r0, #0
-        ldr r3, =LINE_ADDR
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LINE_ADDR
         blx r3
         str r0, [r11, #U_LCD]
-        ldr r1, =SDB            @ No clock wakeups while we run
+        ldr r1, [r11, #U_SDB]   @ No clock wakeups while we run
         ldr r0, [r1]
         and r2, r0, #ST_CLK_WKUP_ENABLE
         str r2, [r11, #U_CLKWK]
@@ -376,7 +392,7 @@ main_quit:
         bl sound_silence
         bl clear_screen
         bl refresh
-        ldr r1, =SDB            @ Clock wakeups back as they were
+        ldr r1, [r11, #U_SDB]   @ Clock wakeups back as they were
         ldr r0, [r1]
         ldr r2, [r11, #U_CLKWK]
         orr r0, r0, r2

@@ -1,6 +1,6 @@
 # Builds and tests every game. On a tag push (v...), also publishes a GitHub
-# release with the files from dist/: three per game (<Game>.48s,
-# <Game>_bin.txt, <Game>_src.txt).
+# release with the files from dist/: two per game (<Game>.48s and
+# <Game>_src.txt).
 name: build
 
 on:
@@ -43,9 +43,8 @@ jobs:
             Games for the special DB48x build with the built-in assembler
             ([DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)).
 
-            Three files per game:
-            - `<Game>.48s`: the program, one file for the DM42n, DM32 and original DM42. Load it with **Merge state**, or put it in the `library` folder.
-            - `<Game>_bin.txt`: the same program as `.word` data for `ASM`, on any of the three.
-            - `<Game>_src.txt`: the source without comments, for `ASM` on the DM42n or DM32.
+            Two files per game:
+            - `<Game>.48s`: the program, ready to run. Load it with **Merge state**, or put it in the `library` folder.
+            - `<Game>_src.txt`: the source without comments, for `ASM` on the calculator. It gives the same program.
 
-            Tested on the DM42n; the DM42 and DM32 have been tried only in an emulator.
+            The games run on either hardware: the original DM42, or the DM42n and DM32.

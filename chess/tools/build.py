@@ -16,8 +16,7 @@ import gamebuild                    # noqa: E402
 GAME = gamebuild.Game(
     name='Chess', var='Chess', root=os.path.dirname(HERE),
     sources=['head.s', 'engine.s', 'evaldata.s', 'ui.s', 'players.s',
-             'history.s', 'save.s', 'data.s', 'end.s'],
-    symbols=('DMCP', 'SDB'))
+             'history.s', 'save.s', 'data.s', 'end.s'])
 
 if __name__ == '__main__':
     gamebuild.main(GAME)

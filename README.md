@@ -52,14 +52,17 @@ says **Incompatible build ID**, load both again from the archive.
 
 ## Installing a game
 
-Download the game files from the
-[**latest release**](https://github.com/gvessere/db48-games/releases/latest). Every game comes as three files:
+Download the game files from the [**latest release**](https://github.com/gvessere/db48-games/releases/latest). Every game
+comes as two files:
 
 | File | What it is |
 |---|---|
-| `<Game>.48s` | The program, ready to run: one file for the DM42n, the DM32 and the original DM42. Load it with **Merge state**, or put it in the `library` folder (it starts with the program itself, no comment lines) |
-| `<Game>_bin.txt` | The same program as `.word` data for `ASM` on the calculator, on any of the three |
-| `<Game>_src.txt` | The source without its comments, for `ASM` on the DM42n or the DM32 |
+| `<Game>.48s` | The program, ready to run. Load it with **Merge state**, or put it in the `library` folder (it starts with the program itself, no comment lines) |
+| `<Game>_src.txt` | The source without its comments, for `ASM` on the calculator |
+
+The games run on either hardware: the original DM42, or the DM42n and
+DM32. Each one reads the processor's ID when it starts and calls the
+calculator's system library at the right addresses.
 
 State files go in the calculator's `STATE` folder, text files in `DATA`.
 To assemble a text file on the calculator:
@@ -68,21 +71,9 @@ To assemble a text file on the calculator:
 "Chess_src.txt" RCL ASM 'Chess' STO
 ```
 
-then purge the text file to free its memory. If `ASM` runs out of memory,
-use the `_bin.txt` file instead. Each game's page has the details:
-[Chess](chess/#install), [Tetris](tetris/#install), [Bolt](bolt/#install).
-
-### One program for every model
-
-The games call the calculator's system library (DMCP) at fixed addresses,
-which are different on the original DM42. The program in `<Game>.48s` and
-`<Game>_bin.txt` starts with a short stub that reads the processor's
-CPUID: on the DM42's Cortex-M4 (STM32L476) it writes the DM42 addresses
-into the program, otherwise those of the DM42n / DM32 (their STM32U5 is a
-Cortex-M33), then runs the game. It does
-this each time the game starts, so the same file works on every model.
-The stub has been tested in an emulator; the DM42 and DM32 have not been
-tried on real hardware.
+then purge the text file to free its memory. Each game's page has the
+details: [Chess](chess/#install), [Tetris](tetris/#install),
+[Bolt](bolt/#install).
 
 ## Building on a PC
 
@@ -92,10 +83,9 @@ sources. Every game has the same layout:
 | Path | Contents |
 |---|---|
 | `<game>/src/` | The assembler sources |
-| `<game>/tools/build.py` | Builds the three release files into `<game>/dist/`, and the programs for the tests into `<game>/build/` |
+| `<game>/tools/build.py` | Builds the two release files into `<game>/dist/`, and the program for the tests into `<game>/build/` |
 | `<game>/tests/` | Tests that run the program in a Cortex-M4 emulator |
-| `tools/gamebuild.py` | The build shared by all games, with the start-up stub |
-| `tools/test_universal.py` | Runs each game's start-up stub in an emulator, as on each model |
+| `tools/gamebuild.py` | The build shared by all games |
 | `build.py` | Builds every game into `dist/` |
 
 You need Python 3 and the ARM binutils (`binutils-arm-none-eabi` on
@@ -110,9 +100,9 @@ python3 chess/tools/build.py   # one game
 
 The build assembles each program with GNU `as`, which gives the same bytes
 as the calculator's `ASM` for this code. It checks that the stripped source
-gives the same program as the full one, that the stub's table turns the
-release program into exactly each model's program, and that the
-`_bin.txt` file assembles back to the release program.
+gives exactly the same program as the full one. `--test` runs every
+game's tests twice, with the emulator acting as a DM42n and as an
+original DM42.
 
 ### Releases
 

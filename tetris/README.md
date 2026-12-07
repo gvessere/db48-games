@@ -18,10 +18,8 @@ yet. Use the unofficial build
 [**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
 from the [`built-in-assembler` branch of gvessere/db48x](https://github.com/gvessere/db48x/tree/built-in-assembler).
 
-The posted firmware is for the **DM42n only**. The game's `.48s` and
-`_bin.txt` files also run on the DM32 and the original DM42 (not tested
-there), but on those you would have to build the `built-in-assembler`
-branch yourself.
+The game runs on either hardware: the original DM42, or the DM42n and
+DM32. It finds out which calculator it is on when it starts.
 
 ### Installing the firmware (DM42n)
 
@@ -45,13 +43,12 @@ the calculator.
 
 ## Install
 
-Download the three files from the [latest release](https://github.com/gvessere/db48-games/releases/latest):
+Download the two files from the [latest release](https://github.com/gvessere/db48-games/releases/latest):
 
 | File | What it is |
 |---|---|
-| `Tetris.48s` | The program, ready to run: one file for the DM42n, the DM32 and the original DM42 |
-| `Tetris_bin.txt` | The same program as text for `ASM`, on any of the three |
-| `Tetris_src.txt` | The source without its comments, for `ASM` on the DM42n or the DM32 |
+| `Tetris.48s` | The program, ready to run |
+| `Tetris_src.txt` | The source without its comments, for `ASM` on the calculator |
 
 The quickest way: copy `Tetris.48s` to the calculator's `STATE` folder and
 load it with **Merge state** from the setup menu. Merging adds the `TETRIS`
@@ -65,17 +62,13 @@ then
 "Tetris_src.txt" RCL ASM 'TETRIS' STO
 ```
 
-and purge the text file afterwards to free its memory. If `ASM` runs out of
-memory, use `Tetris_bin.txt` the same way: it is the program already
-assembled, written as `.word` data, so it needs less memory to assemble.
-On the original DM42, use `Tetris.48s` or `Tetris_bin.txt`, because the source
-has the DM42n / DM32 system addresses.
+and purge the text file afterwards to free its memory. It gives exactly
+the same program as `Tetris.48s`.
 
 Run the game with `TETRIS`.
 
-All three files are built from `src/` by `tools/build.py` (see
-[Building](#building)). How one program runs on every model is explained
-in [`tools/gamebuild.py`](../tools/gamebuild.py).
+Both files are built from `src/` by `tools/build.py` (see
+[Building](#building)).
 
 ## Playing
 
@@ -150,7 +143,7 @@ An older `TetrisBest` variable is read once if there is no `TetrisCfg` yet.
   only the lines the falling piece covered, with `LCD_write_line` as DB48x
   does. Anything else (a piece locking, the score, a view switch) sends the
   whole screen.
-- On the DM32 panel a 1 bit is white, and screen lines are mirrored; the
+- On the screen a 1 bit is white, and screen lines are mirrored; the
   turned view simply swaps lines and bits.
 - Each key has two pieces of state: whether its current press has been
   acted on, and how long it has been up. A press acts once, from whichever
@@ -195,3 +188,6 @@ DMCP calls and a display that only shows the lines the code sends.
 python3 tools/build.py
 for t in keys taps rotation music game; do python3 tests/test_$t.py; done
 ```
+
+`CALC_MODEL=dm42` makes the emulator act as an original DM42 (its
+processor and DMCP addresses) instead of a DM42n.

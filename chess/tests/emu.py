@@ -8,10 +8,12 @@ from unicorn import *
 from unicorn.arm_const import *
 from PIL import Image
 
-# CHESS_MODEL=dm42 emulates the original DM42 (other DMCP and SDB addresses),
-# to test the DM42 build (build/chess-dm42.bin)
-MODEL = os.environ.get('CHESS_MODEL', 'dm42n')
-BASE = os.path.join(ROOT, 'build', 'chess-dm42' if MODEL == 'dm42' else 'chess')
+# CALC_MODEL=dm42 runs the program as on the original DM42: a Cortex-M4 in
+# CPUID, with DMCP and its system data (SDB) at the DM42's addresses. The
+# default is the DM42n (Cortex-M33), whose addresses the DM32 shares.
+MODEL = os.environ.get('CALC_MODEL', os.environ.get('CHESS_MODEL', 'dm42n'))
+CPUID = 0x410FC241 if MODEL == 'dm42' else 0x411FD210
+BASE = os.path.join(ROOT, 'build', 'chess')
 BIN = BASE + '.bin'
 DMCP = 0x08000201 if MODEL == 'dm42' else 0x08000301
 SDB = 0x10002000 if MODEL == 'dm42' else 0x20000000
@@ -45,6 +47,8 @@ class Game:
         mu.mem_map(0x20000000, 0x200000)
         if SDB < 0x20000000:
             mu.mem_map(SDB & ~0xFFFF, 0x10000)
+        mu.mem_map(0xE000E000, 0x1000)          # CPUID tells the model
+        mu.mem_write(0xE000ED00, struct.pack('<I', CPUID))
         mu.mem_write(CODE, self.code)
         for off in FUNCS:
             mu.mem_write(STUB0 + off, b'\x70\x47')
