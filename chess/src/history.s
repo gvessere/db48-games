@@ -640,7 +640,7 @@ co_no:
 @  move again), stepping back is undo_one, as in a game.
 @  Keys: 6 next move, 4 back, 8 or up to the start, 2 or down to the
 @  end, 5 or ENTER plays the moves one after the other until a key is
-@  pressed, F3 turns the board, EXIT goes back to the list.
+@  pressed, F4 turns the board, EXIT goes back to the list.
 @    r4 game number, then key    r5 1 if a game in progress was kept
 @ ----------------------------------------------------------------------------
 replay:
@@ -734,7 +734,7 @@ rp_last:
         str r1, [r11, #U_LAST]
         b rp_draw
 rp_flip:
-        cmp r4, #K_F3           @ Turn the board around
+        cmp r4, #K_F4           @ Turn the board around
         bne rp_auto
         ldr r0, [r11, #U_FLIP]
         eor r0, r0, #1

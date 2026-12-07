@@ -51,10 +51,11 @@ Download the files from the
 [latest release](https://github.com/gvessere/db48-games/releases/latest)
 (`Chess-<version>.zip` has them all).
 
-**Chess is too big to assemble from its source on the calculator.** Even
-the compact source is too large for `ASM` to build. On the calculator it
-can only be built from its binary form, the `ChessB` file, or loaded from
-the ready-made state file.
+On the DM42n, Chess assembles from its source with `ASM`: the compact
+source, without comments, is small enough (the full source with its
+comments is not). On other models this has not been tried; the binary
+form, the `ChessB` file, is the smallest text to assemble, and the state
+file needs no `ASM` at all.
 
 The quickest way: copy `Chess-DM42n-DM32.48s` (or `Chess-DM42.48s` for an
 original DM42) to the calculator's `STATE` folder, and load it with
@@ -68,17 +69,22 @@ Or assemble the binary form on the calculator: copy
 "ChessB-DM42n-DM32.txt" RCL ASM 'Chess' STO
 ```
 
-and purge the text file afterwards to free its memory.
+and purge the text file afterwards to free its memory. On the DM42n the
+compact source works the same way: copy `Chess-DM42n-DM32.txt` and run
+
+```
+"Chess-DM42n-DM32.txt" RCL ASM 'Chess' STO
+```
 
 Run the game with `Chess`.
 
 | File | Size | What it is |
 |---|---|---|
-| `Chess-DM42n-DM32.48s` | 52 KB | State file: the program as a `Code` object, for Merge state (DM42n, DM32; tested only on the DM42n) |
-| `Chess-DM42.48s` | 52 KB | The same for the original DM42 |
-| `ChessB-DM42n-DM32.txt`, `ChessB-DM42.txt` | 67 KB | The program as `.word` data: this is the file to give `ASM` on the calculator |
-| `Chess-DM42n-DM32.txt`, `Chess-DM42.txt` | 93 KB | Compact assembler source: no comments, short names. Too big to assemble on the calculator |
-| `Chess-source.s` | 293 KB | Full source with detailed comments, all of `src/` joined |
+| `Chess-DM42n-DM32.48s` | 55 KB | State file: the program as a `Code` object, for Merge state (DM42n, DM32; tested only on the DM42n) |
+| `Chess-DM42.48s` | 55 KB | The same for the original DM42 |
+| `ChessB-DM42n-DM32.txt`, `ChessB-DM42.txt` | 72 KB | The program as `.word` data: this is the file to give `ASM` on the calculator |
+| `Chess-DM42n-DM32.txt`, `Chess-DM42.txt` | 100 KB | Compact assembler source: no comments, short names. Assembles with `ASM` on the DM42n |
+| `Chess-source.s` | 315 KB | Full source with detailed comments, all of `src/` joined |
 
 All of them describe the same program. They are built from `src/` by
 `tools/build.py` (see [Building](#building)).
@@ -102,12 +108,25 @@ In a game:
 
 | Key | Action |
 |---|---|
-| 8 2 4 6, arrows | Move the cursor |
+| 8 2 4 6 | Move the cursor |
 | 5 or ENTER | Pick a piece, then its target |
+| ▲ ▼ | Scroll the list of moves |
 | F1 or + | Three suggested moves with scores |
+| 7 / 9 | Weaker / stronger suggestions (level 1–10, shown in the panel) |
 | F2 or ← | Undo (back to the first move) |
-| F3 | Turn the board around |
+| F3 | Redo the moves undone (until another move is played) |
+| F4 | Turn the board around |
+| F5 | Engine log (F5 or EXIT to come back, ▲ ▼ to scroll) |
 | EXIT twice | Back to the title screen |
+
+While the engine thinks, the status line shows the depth it is searching,
+its best move so far and the score, like `d7 Ng1-f3 +0.3`. The engine log
+keeps the last 24 lines of the same, in more detail: for each move who
+thinks and at what level, each finished pass (depth, best move, score,
+thousands of positions, seconds), and the move played, with `time up` or
+`EXIT` if the search was stopped early. F5 also works while the engine
+thinks, and the log then fills as it goes. Suggestions are searched the
+same way, at their own level, and logged as `h1`, `h2`...
 | EXIT while it thinks | Play now |
 
 Pawns always promote to queens.
@@ -148,10 +167,13 @@ left, plus a bishop pair bonus; all of it is updated move by move rather
 than recomputed.
 
 The hash table and the other tables of the search need more memory than
-native code has on its own, so while it thinks the program borrows RPL
-memory: it pushes a large text on the stack, uses its bytes, and drops it
-before it moves. It takes up to 64 KB and always leaves 6 KB free; with
-less free memory it still plays, only with a smaller table (or none).
+native code has on its own, so the program borrows RPL memory: the first
+time it thinks, it pushes a large text on the stack and uses its bytes.
+The text stays there until you leave the game, so what the engine learnt
+about the positions after its last move is still there for the next one
+(about 20% less work for the same depth, measured on a game). It takes
+up to 64 KB and always leaves 6 KB free; with less free memory it still
+plays, only with a smaller table (or none).
 
 Compared with the previous version (5 levels, fixed depth), it searches
 about 19 times fewer positions to look 5 moves ahead, and each position
@@ -188,7 +210,7 @@ replays it:
 | 4 | Back one move |
 | 8 or up, 2 or down | Start, end |
 | 5 or ENTER | Play the moves one after another until a key is pressed |
-| F3 | Turn the board around |
+| F4 | Turn the board around |
 | EXIT | Back to the list |
 
 The panel shows the date, players, result, ply number and the moves so far.
@@ -260,8 +282,10 @@ display and timers off); EXIT/ON wakes it with the game as it was.
 | `tools/geneval.py` | Generates `src/evaldata.s`: evaluation tables and level settings |
 | `tests/emu.py` | Unicorn emulator with DMCP and DB48x API stubs |
 | `tests/test_game.py`, `tests/test_v4.py`, `tests/test_resume.py` | Full games, players, records, list and replay, resuming, undo, saves, auto-off |
+| `tests/test_ui.py` | Scrolling the moves, redo, suggestion level, engine status and log |
 | `tests/test_engine.py` | Engine against python-chess: move generation (perft), position state, checks and pins, tactics |
 | `tests/bench.py`, `tests/profile.py` | Positions searched and instructions executed, per position and per routine |
+| `tests/keep_bench.py` | Measures keeping the hash table from move to move |
 | `tests/match.py` | Plays this engine against another build with the same compute per move |
 | `tests/demo_screens.py` | Makes `screenshots.png` |
 
@@ -292,7 +316,7 @@ Build and test on a PC (also needs Python 3 with `unicorn`, `pillow` and
 
 ```
 python3 tools/build.py
-for t in engine game v4 resume; do python3 tests/test_$t.py; done
+for t in engine game ui v4 resume; do python3 tests/test_$t.py; done
 ```
 
 `CHESS_MODEL=dm42` makes the emulator use the original DM42's addresses,

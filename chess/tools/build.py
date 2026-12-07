@@ -21,7 +21,7 @@ GAME = gamebuild.Game(
     sources=['head.s', 'engine.s', 'evaldata.s', 'ui.s', 'players.s',
              'history.s', 'save.s', 'data.s', 'end.s'],
     compact=minify, symbols=('DMCP', 'SDB'),
-    compact_note='Too big for ASM on the calculator: use the ChessB file.',
+    compact_note='Assembles with ASM on the DM42n (not tried on other models).',
     notes=['Unfinished game in ChessGame, all games in ChessGames.'])
 
 if __name__ == '__main__':

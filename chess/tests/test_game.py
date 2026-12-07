@@ -91,7 +91,7 @@ def play(seed, human_black, level, nmoves=40):
                     mv.promotion = chess.QUEEN
                 assert mv in b.legal_moves, ('bad hint', mv)
         if r < 0.17:
-            g.run([K['F3']])
+            g.run([K['F4']])
         legal = [m for m in b.legal_moves if not m.promotion or m.promotion == chess.QUEEN]
         m = random.choice(legal)
         st = read_state(g)

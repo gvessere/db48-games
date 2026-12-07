@@ -7,8 +7,9 @@
 @  --------------
 @  tools/build.py assembles this source on a PC and writes the release
 @  files to dist/: a state file for Merge state (no ASM step), and the
-@  program as .word data for ASM on the calculator. This source, even
-@  compacted, is too big for ASM on the calculator. See README.md.
+@  program as .word data for ASM on the calculator, and a compact source
+@  without comments, which ASM assembles on the DM42n (this full source
+@  is too big for it). See README.md.
 @
 @  Needs the special build of DB48x with the built-in assembler:
 @  https://github.com/gvessere/db48x/tree/built-in-assembler
@@ -17,10 +18,12 @@
 @  -----------
 @  Title screen: 1 White, 2 Black, 3 two players, + and - set the level,
 @  ENTER starts (or continues an unfinished game), F1 new game, EXIT quits.
-@  In game: 8 2 4 6 (or the arrows) move the cursor, 5 or ENTER picks a
-@  piece and then its target. F1 or + shows three suggestions, F2 or
-@  backspace takes back moves (back to the start), F3 turns the board,
-@  EXIT twice goes back to the title. EXIT while I think makes me move now.
+@  In game: 8 2 4 6 move the cursor, 5 or ENTER picks a piece and then
+@  its target, the arrows scroll the list of moves. F1 or + shows three
+@  suggestions (7 and 9 make them weaker or stronger), F2 or backspace
+@  takes back moves (back to the start), F3 plays them again, F4 turns
+@  the board, F5 shows the engine log, EXIT twice goes back to the
+@  title. EXIT while I think makes me move now.
 @  Pawns always promote to queens.
 @
 @  Variables: ChessGame keeps an unfinished game, ChessGames every game
@@ -66,8 +69,8 @@
 @  So [r11, #U_LEVEL] is the level, [r11, #HIST] the move history, etc.
 @  The first 128 bytes are the chess board itself (0x88 layout, see
 @  engine.s), which is why squares can be read with ldrb rX, [r11, sq].
-@  While the machine thinks, the search also uses a bigger scratch area
-@  in RPL memory, borrowed as a text object (with_scratch in engine.s).
+@  The search also uses a bigger scratch area in RPL memory, borrowed as
+@  a text object for the length of a game (with_scratch in engine.s).
 @
 @  Register use, everywhere in the program:
 @    r11  the work area (never changed after start)
@@ -137,6 +140,10 @@
         .equ K_F1, 38
         .equ K_F2, 39
         .equ K_F3, 40
+        .equ K_F4, 41
+        .equ K_F5, 42
+        .equ K_7, 19
+        .equ K_9, 21
         .equ K_SHIFT, 28        @ The shift key (used when typing names)
 
 @ ----------------------------------------------------------------------------
@@ -209,6 +216,10 @@
                                 @ (a list takes up to 440 bytes)
         .equ HIST, 1536         @ Every move of the game, 2 bytes each
         .equ HISTMAX, 600       @ Longest game kept (plies)
+        .equ U_ELW, 2736        @ Lines written to the engine log so far
+        .equ U_ELV, 2740        @ Log view: lines scrolled back
+        .equ U_ELVIEW, 2744     @ 1 while the log is shown instead of the board
+        .equ U_HLEVEL, 2748     @ Strength of the suggestions, 1..10
 @ Player names and other things that did not fit below 512
         .equ W_NAME, 2752       @ White player of the game, 15 chars + 0
         .equ B_NAME, 2768       @ Black player of the game
@@ -243,7 +254,22 @@
         .equ U_TLIM, 3076       @ Search time limit (ms)
         .equ U_TSOFT, 3080      @ No new iteration after this time (ms)
         .equ U_MAXD, 3084       @ Deepest iteration
-        .equ WORK, 3088         @ Size of the whole work area
+        .equ ELOG, 3088         @ Engine log: the last ELN lines, ELSZ bytes
+        .equ ELN, 24            @ each (31 characters and a zero), line
+        .equ ELSZ, 32           @ n at ELOG + (n mod ELN) * ELSZ
+        .equ U_MSCROLL, 3856    @ Move list: full moves scrolled back
+        .equ U_HTOP, 3860       @ Moves in the history that can be redone
+                                @ up to (from U_NHIST)
+        .equ U_DEPTH, 3864      @ Depth of the search pass under way
+        .equ U_TTLOG, 3868      @ Hash table size last written to the log
+        .equ U_ESTAT, 3872      @ What the engine does, on the status line
+                                @ when U_MSG is 5: 24 bytes
+        .equ U_EBEST, 3896      @ Best move and score so far, 16 bytes
+        .equ U_KEEP, 3912       @ 1 while the scratch text stays on the RPL
+                                @ stack between searches (with_scratch)
+        .equ U_TGEN, 3916       @ Search number, 0..3, in hash table entries
+        .equ U_TTNOISE, 3920    @ Evaluation noise of the hash table entries
+        .equ WORK, 3936         @ Size of the whole work area
 @ (Offsets added to r11 with add must be ARM modified immediates: a byte
 @ shifted left, like 3072 = 0xC0 << 4. Those used with ldr/str need not.)
 @ Areas shared while nothing else uses them
@@ -281,6 +307,7 @@
         .equ SQ, 28             @ Square size
         .equ PX0, 238           @ Panel left edge (cleared area)
         .equ PX, 244            @ Panel text column
+        .equ MLINES, 4          @ Lines of moves in the panel
         .equ ANIM_MS, 260       @ Duration of a slide
 
 @ ----------------------------------------------------------------------------
@@ -322,6 +349,16 @@ here:
         str r0, [r11, #U_MLIM]
         movs r0, #0             @ Fifty-move count of the position
         str r0, [r11, #HMC]
+        str r0, [r11, #U_ELW]   @ Empty engine log, not shown
+        str r0, [r11, #U_ELV]
+        str r0, [r11, #U_ELVIEW]
+        str r0, [r11, #U_MSCROLL]
+        str r0, [r11, #U_HTOP]
+        str r0, [r11, #U_TTLOG]
+        str r0, [r11, #U_KEEP]  @ No scratch text yet
+        str r0, [r11, #U_TGEN]
+        movs r0, #4             @ Suggestions at level 4 to begin with
+        str r0, [r11, #U_HLEVEL]
         ldr r1, =SDB            @ No clock wakeups while we run: the
         ldr r0, [r1]            @ calculator only wakes up for keys
         and r2, r0, #ST_CLK_WKUP_ENABLE
@@ -370,6 +407,7 @@ main_play:
 @ expects, so it is left as it is and nothing is stored.
 @    r4 depth when we started quitting    r5 depth expected at the end
 main_quit:
+        bl release_scratch      @ (the scratch text is dropped already)
         bl clear_screen         @ Leave a blank screen, DB48x redraws it
         bl refresh
         ldr r1, =SDB            @ Clock wakeups back as they were

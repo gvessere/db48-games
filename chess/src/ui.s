@@ -184,9 +184,11 @@ now_ms:
         bx r3
 
 @ Called by the search every 1024 positions: EXIT stops it, and so does
-@ thinking for longer than U_TLIM
-@ Any other key pressed while thinking is taken out of the buffer and
-@ ignored. Sets ABORT = 1 to stop; search then unwinds without scores.
+@ thinking for longer than U_TLIM. F5 switches between the board and the
+@ engine log, and the arrows scroll the log while it is shown. Any other
+@ key pressed while thinking is taken out of the buffer and ignored.
+@ Sets ABORT to stop (1 time is up, 2 EXIT); search then unwinds without
+@ scores.
 poll:
         push {r4, lr}
         ldr r3, =KEY_EMPTY
@@ -196,7 +198,21 @@ poll:
         ldr r3, =KEY_POP
         blx r3
         cmp r0, #K_EXIT
-        beq pl_stop             @ EXIT: play the best move found so far
+        beq pl_exit             @ EXIT: play the best move found so far
+        cmp r0, #K_F5
+        bne pl_arrow
+        ldr r0, [r11, #U_ELVIEW]
+        cmp r0, #0
+        beq pl_log
+        movs r0, #0             @ Back to the board, drawn for the
+        str r0, [r11, #U_ELVIEW] @ position at the root of the search
+        bl redraw_in_search
+        b pl_time
+pl_log:
+        bl show_log
+        b pl_time
+pl_arrow:
+        bl log_keys             @ Arrows: scroll the log, if shown
 pl_time:
         bl now_ms
         ldr r1, [r11, #U_T0]    @ Time since the search started
@@ -204,8 +220,11 @@ pl_time:
         ldr r1, [r11, #U_TLIM]
         cmp r0, r1
         blo pl_done
-pl_stop:
         movs r0, #1
+        b pl_stop
+pl_exit:
+        movs r0, #2
+pl_stop:
         str r0, [r11, #ABORT]
 pl_done:
         pop {r4, pc}
@@ -1459,9 +1478,11 @@ st_t0:
 @ ----------------------------------------------------------------------------
 @  draw_panel: redraw the whole side panel in the screen buffer
 @    y = 2    the title          y = 36, 53   W: name, B: name
-@    y = 72   the status line
-@    y = 92   the last five full moves, or the suggestions when shown
-@    y = 206  the keys
+@    y = 72   the status line (or what the engine does, U_ESTAT)
+@    y = 92   MLINES full moves (the last ones unless scrolled back), or
+@             the suggestions when shown
+@    y = 165  the strength of the suggestions
+@    y = 189  the keys
 @  The panel is 156 pixels wide: 17 characters. Longer lines are cut.
 @  During a replay the panel is different: see draw_rpanel (history.s).
 @    r4 number of suggestions    r5 suggestion    r8 write pointer
@@ -1500,16 +1521,27 @@ draw_panel:
         movs r1, #53
         movs r3, #0
         bl buf_at
-        bl status_text          @ Status
+        ldr r0, [r11, #U_MSG]   @ Status: what the engine does,
+        cmp r0, #5
+        bne dp_stat
+        movs r0, #PX
+        movs r1, #72
+        add r2, r11, #U_ESTAT
+        movs r3, #0
+        bl draw_text
+        b dp_list
+dp_stat:
+        bl status_text          @ or the game's status
         movs r0, #PX
         movs r1, #72
         movs r3, #0
         bl text_at
+dp_list:
         ldr r4, [r11, #U_HINTN] @ r4 = number of suggestions
         cmp r4, #0
         bne dp_hints
         movs r0, #92            @ No suggestions: the moves
-        movs r1, #5
+        movs r1, #MLINES
         bl draw_moves
         b dp_keys
 dp_hints:
@@ -1549,14 +1581,28 @@ dp_hloop:
         cmp r5, r4
         blt dp_hloop
 dp_keys:
+        add r0, r11, #U_BUF     @ 7 9 hint level n
+        ldr r1, =STR_HLEVEL
+        bl put_str
+        ldr r1, [r11, #U_HLEVEL]
+        bl put_num
+        movs r0, #PX
+        movs r1, #165
+        movs r3, #0
+        bl buf_at
         movs r0, #PX            @ Key help at the bottom
-        movs r1, #206
+        movs r1, #189
         ldr r2, =STR_KEYS1
         movs r3, #0
         bl text_at
         movs r0, #PX
-        movs r1, #223
+        movs r1, #206
         ldr r2, =STR_KEYS2
+        movs r3, #0
+        bl text_at
+        movs r0, #PX
+        movs r1, #223
+        ldr r2, =STR_KEYS3
         movs r3, #0
         bl text_at
         pop {r4-r8, pc}
@@ -1565,7 +1611,8 @@ dp_keys:
 @ ----------------------------------------------------------------------------
 @  draw_moves: r0 = y of the first line, r1 = number of lines: the last
 @  full moves up to the position shown (U_NHIST plies), one per line,
-@  like  12. Ng1-f3 Nb8-c6
+@  like  12. Ng1-f3 Nb8-c6, or earlier ones when the list is scrolled
+@  back by U_MSCROLL full moves
 @  The list is made by replaying the game: goto_ply puts the board at
 @  the first ply shown, then entry_step makes each move while it
 @  describes it (piece, capture, check), because those details depend on
@@ -1583,6 +1630,8 @@ draw_moves:
         adds r0, r4, #1
         lsrs r5, r0, #1         @ r5 = full moves
         subs r5, r5, r10
+        ldr r0, [r11, #U_MSCROLL] @ (minus those scrolled back)
+        subs r5, r5, r0
         it lt
         movlt r5, #0            @ r5 = first full move shown
         lsl r7, r5, #1          @ r7 = ply
@@ -1591,6 +1640,8 @@ draw_moves:
 dmv_loop:
         cmp r7, r4
         bge dmv_done            @ All shown
+        cmp r10, #0
+        beq dmv_rest            @ Lines full (scrolled back)
         add r0, r11, #U_BUF     @ 12. Ng1-f3 Nb8-c6
         lsr r1, r7, #1          @ Move number = ply / 2 + 1
         adds r1, #1
@@ -1623,7 +1674,11 @@ dmv_draw:
         movs r3, #0
         bl buf_at
         adds r6, #17            @ Next line
+        subs r10, #1
         b dmv_loop
+dmv_rest:
+        mov r0, r4              @ Board back on the position shown
+        bl goto_ply
 dmv_done:
         pop {r4-r8, r10, pc}
         .ltorg
@@ -1659,8 +1714,12 @@ me_done:
         pop {r4, pc}
         .ltorg
 
-@ draw_all: redraw the whole screen (board and panel) and send it
+@ draw_all: redraw the whole screen (board and panel) and send it, or
+@ the engine log while it is shown instead
 draw_all:                       @ Board and panel, whole screen
+        ldr r0, [r11, #U_ELVIEW]
+        cmp r0, #0
+        bne show_log            @ (or the engine log, if shown)
         push {r4, lr}
         bl clear_screen
         bl draw_board
@@ -1670,6 +1729,9 @@ draw_all:                       @ Board and panel, whole screen
 
 @ refresh_panel: redraw the panel and send the screen
 refresh_panel:
+        ldr r0, [r11, #U_ELVIEW]
+        cmp r0, #0
+        bne show_log
         push {r4, lr}
         bl draw_panel
         bl refresh
@@ -2067,6 +2129,8 @@ reset_state:                    @ Fresh game state for the position
         str r0, [r11, #U_TGT1]
         str r0, [r11, #U_EXITARM]
         str r0, [r11, #U_MSG]
+        str r0, [r11, #U_HTOP]  @ Nothing to redo
+        str r0, [r11, #U_MSCROLL]
         mvn r0, #0              @ -1: none
         str r0, [r11, #U_SEL]
         str r0, [r11, #U_HIDE]
@@ -2118,10 +2182,14 @@ my_turn:                        @ -> r0 = 1 if a player moves now
 @  is the machine's turn, it thinks and plays. Otherwise it waits for a
 @  key and handles it:
 @    EXIT       first press arms (message), second press leaves
-@    F3         turn the board
+@    F5         show the engine log (then F5 or EXIT back, arrows scroll)
+@    F3         play again moves taken back
+@    up, down   scroll the list of moves
+@    7, 9       weaker, stronger suggestions
+@    F4         turn the board
 @    F2, BSP    drop the picked piece, or take back moves
 @    F1, +      suggestions
-@    8 2 4 6, arrows   move the cursor (only the two squares are redrawn)
+@    8 2 4 6    move the cursor (only the two squares are redrawn)
 @    5, ENTER   pick a piece, or move the picked piece here
 @  Any key clears a message shown on the status line.
 @    r4 key    r5 cursor before    r6 cursor after
@@ -2152,6 +2220,22 @@ gm_turn:
 gm_input:
         bl wait_key
         mov r4, r0
+        ldr r0, [r11, #U_ELVIEW]
+        cmp r0, #0
+        beq gm_board
+        cmp r4, #K_F5           @ The log is shown: F5 or EXIT go back
+        it ne                   @ to the board, the arrows scroll it,
+        cmpne r4, #K_EXIT       @ other keys do nothing
+        bne gm_logkey
+        movs r0, #0
+        str r0, [r11, #U_ELVIEW]
+        bl draw_all
+        b gm_input
+gm_logkey:
+        mov r0, r4
+        bl log_keys
+        b gm_input
+gm_board:
         cmp r4, #K_EXIT
         bne gm_noexit
         ldr r0, [r11, #U_EXITARM]
@@ -2173,7 +2257,46 @@ gm_noexit:
         str r0, [r11, #U_MSG]
         bl refresh_panel
 gm_keys:
-        cmp r4, #K_F3           @ F3: turn the board around
+        cmp r4, #K_F5           @ F5: the engine log
+        bne gm_kredo
+        bl show_log
+        b gm_input
+gm_kredo:
+        cmp r4, #K_F3           @ F3: redo moves taken back
+        bne gm_kscroll
+        bl redo
+        cmp r0, #0
+        beq gm_input
+        b gm_new_pos
+gm_kscroll:
+        cmp r4, #K_UP           @ Arrows: scroll the list of moves
+        it ne
+        cmpne r4, #K_DOWN
+        bne gm_klevel
+        mov r0, r4
+        bl scroll_moves
+        b gm_input
+gm_klevel:
+        cmp r4, #K_7            @ 7 and 9: weaker, stronger suggestions
+        it ne
+        cmpne r4, #K_9
+        bne gm_kflip
+        ldr r0, [r11, #U_HLEVEL]
+        cmp r4, #K_7
+        ite eq
+        subeq r0, #1
+        addne r0, #1
+        cmp r0, #1
+        it lt
+        movlt r0, #1
+        cmp r0, #10
+        it gt
+        movgt r0, #10
+        str r0, [r11, #U_HLEVEL]
+        bl refresh_panel
+        b gm_input
+gm_kflip:
+        cmp r4, #K_F4           @ F4: turn the board around
         bne gm_kundo
         ldr r0, [r11, #U_FLIP]
         eor r0, r0, #1
@@ -2219,8 +2342,6 @@ gm_kplay:
         ldr r5, [r11, #U_CUR]   @ Cursor keys
         mov r6, r5
         cmp r4, #K_8            @ Up, unless on the top row
-        it ne
-        cmpne r4, #K_UP
         bne gm_kdown
         cmp r5, #8
         it ge
@@ -2228,8 +2349,6 @@ gm_kplay:
         b gm_move_cursor
 gm_kdown:
         cmp r4, #K_2            @ Down, unless on the bottom row
-        it ne
-        cmpne r4, #K_DOWN
         bne gm_kleft
         cmp r5, #56
         it lt
@@ -2273,6 +2392,9 @@ gm_move_cursor:
         bl refresh_square
         b gm_input
 gm_leave:
+        movs r0, #0             @ (the log is not shown outside a game)
+        str r0, [r11, #U_ELVIEW]
+        bl release_scratch      @ Give back the memory of the hash table
         pop {r4-r8, pc}
         .ltorg
 
@@ -2405,6 +2527,9 @@ tg_done:
 play_move:                      @ r0 = move: slide, make, record
         push {r4-r7, lr}
         mov r4, r0
+        ldr r0, [r11, #U_ELVIEW]
+        cmp r0, #0
+        bne pm_noshow           @ The log is shown: no animation
         and r0, r4, #0x7F
         bl from88
         mov r6, r0              @ r6 = from 0..63
@@ -2421,13 +2546,26 @@ play_move:                      @ r0 = move: slide, make, record
         mov r2, r7
         mov r3, r6
         bl slide
+pm_noshow:
         mov r0, r4
         bl make
         ldr r0, [r11, #U_NHIST] @ Every move is kept (the game ends
         add r1, r11, #HIST      @ before the history is full)
+        ldr r2, [r11, #U_HTOP]  @ The same move as one taken back: the
+        cmp r0, r2              @ moves after it can still be redone.
+        bhs pm_new              @ Otherwise they are gone
+        ldrh r3, [r1, r0, lsl #1]
+        cmp r3, r4
+        beq pm_keep
+pm_new:
+        adds r2, r0, #1
+        str r2, [r11, #U_HTOP]
+pm_keep:
         strh r4, [r1, r0, lsl #1]
         adds r0, #1
         str r0, [r11, #U_NHIST]
+        movs r1, #0             @ The list shows the last moves again
+        str r1, [r11, #U_MSCROLL]
         str r4, [r11, #U_LAST]  @ For the corner marks
         bl clear_marks
         pop {r4-r7, pc}
@@ -2469,12 +2607,21 @@ undo_one:                       @ -> r0 = 0 if nothing to undo
         ldr r4, [r11, #U_NHIST]
         cmp r4, #0
         beq uo_none
+        ldr r0, [r11, #U_HTOP]  @ The moves from here on can be redone
+        cmp r0, r4              @ (also in a game that was resumed,
+        it lo                   @ whose moves were not played here)
+        strlo r4, [r11, #U_HTOP]
         subs r4, #1
         str r4, [r11, #U_NHIST]
         add r1, r11, #HIST
         ldrh r5, [r1, r4, lsl #1] @ r5 = move to take back
+        movs r0, #0             @ The list shows the last moves again
+        str r0, [r11, #U_MSCROLL]
         mov r0, r4              @ Replay the game up to before it
         bl goto_ply
+        ldr r0, [r11, #U_ELVIEW]
+        cmp r0, #0
+        bne uo_noshow           @ The log is shown: no animation
         and r0, r5, #0x7F       @ Slide back: to -> from
         bl from88
         mov r6, r0
@@ -2487,6 +2634,7 @@ undo_one:                       @ -> r0 = 0 if nothing to undo
         mov r2, r6
         mov r3, r6
         bl slide
+uo_noshow:
         movs r0, #0             @ Previous move becomes the last one
         cmp r4, #0
         beq uo_last
@@ -2504,14 +2652,12 @@ uo_none:
         .ltorg
 
 @ ----------------------------------------------------------------------------
-@  think: the machine's move at its level -> r0 = move
-@  lvltab (evaldata.s) gives, for each level, the deepest iteration, the
-@  evaluation noise and the time budget: think_core (engine.s) starts no
-@  new iteration after half of it, and poll stops at all of it.
+@  set_level: r0 = level 1..10: the search settings for it, from lvltab
+@  (evaldata.s): deepest iteration, evaluation noise, and the time
+@  budget: think_core and suggest_core start no new pass after half of
+@  it, and poll stops at all of it.
 @ ----------------------------------------------------------------------------
-think:
-        push {r4, lr}
-        ldr r0, [r11, #U_LEVEL]
+set_level:
         subs r0, #1
         ldr r1, =lvltab
         ldr r2, [r11, #U_BASE]
@@ -2527,26 +2673,522 @@ think:
         str r0, [r11, #U_TLIM]
         lsr r0, r0, #1
         str r0, [r11, #U_TSOFT]
+        bx lr
+
+@ think: the machine's move at its level -> r0 = move
+think:
+        push {r4, lr}
+        ldr r0, [r11, #U_LEVEL]
+        bl set_level
+        movs r0, #0
+        bl note_start
         ldr r0, =think_core
         bl with_scratch
         mov r4, r0
+        bl note_end
         bl flush_keys           @ Keys pressed while thinking are dropped
         mov r0, r4
         pop {r4, pc}
 
-@ ----------------------------------------------------------------------------
-@  suggest: the three best moves for the side to move, in U_HINTM and
-@  U_HINTS (see suggest_core in engine.s), at most 20 seconds
-@ ----------------------------------------------------------------------------
+@ suggest: the three best moves for the side to move, in U_HINTM and
+@ U_HINTS (see suggest_core in engine.s), at the suggestion level
 suggest:
         push {r4, lr}
-        movs r0, #0
-        str r0, [r11, #U_NOISE]
-        movw r0, #20000
-        str r0, [r11, #U_TLIM]
+        ldr r0, [r11, #U_HLEVEL]
+        bl set_level
+        movs r0, #0             @ Suggestions never err on purpose (and
+        str r0, [r11, #U_NOISE] @ share the hash table with the machine)
+        movs r0, #1
+        bl note_start
         ldr r0, =suggest_core
         bl with_scratch
+        movs r0, #0
+        bl note_end
         bl flush_keys
+        pop {r4, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  redo: F3, play again moves taken back -> r0 = 0 if there were none
+@  Moves taken back stay in HIST after U_NHIST, up to U_HTOP (play_move
+@  forgets them when another move is played). Like take_back, a second
+@  move is redone if it is then the machine's turn.
+@ ----------------------------------------------------------------------------
+redo:
+        push {r4, lr}
+        bl redo_one
+        cmp r0, #0
+        beq rd_done
+        bl my_turn
+        cmp r0, #0
+        bne rd_one
+        bl redo_one
+rd_one:
+        movs r0, #1
+rd_done:
+        pop {r4, pc}
+
+@ redo_one: play the next move taken back, if any -> r0 = 0 if none
+redo_one:
+        push {r4, lr}
+        ldr r1, [r11, #U_NHIST]
+        ldr r2, [r11, #U_HTOP]
+        movs r0, #0
+        cmp r1, r2
+        bhs ro_done
+        add r0, r11, #HIST
+        ldrh r0, [r0, r1, lsl #1]
+        bl play_move
+        movs r0, #1
+ro_done:
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  scroll_moves: r0 = K_UP (earlier moves) or K_DOWN (later ones)
+@  Moves the list of moves in the panel by one full move. The list stops
+@  at the first moves, and down to the last ones. Suggestions shown in
+@  its place go away first.
+@ ----------------------------------------------------------------------------
+scroll_moves:
+        push {r4, lr}
+        ldr r1, [r11, #U_NHIST] @ r1 = how far back it can go:
+        adds r1, #1             @ full moves - lines shown
+        lsrs r1, r1, #1
+        subs r1, #MLINES
+        it lt
+        movlt r1, #0
+        ldr r2, [r11, #U_MSCROLL]
+        cmp r0, #K_UP
+        ite eq
+        addeq r2, #1
+        subne r2, #1
+        cmp r2, r1
+        it gt
+        movgt r2, r1
+        cmp r2, #0
+        it lt
+        movlt r2, #0
+        str r2, [r11, #U_MSCROLL]
+        ldr r0, [r11, #U_HINTN]
+        cmp r0, #0
+        beq sm_panel
+        bl clear_marks          @ Suggestions shown: board and panel
+        bl draw_all
+        pop {r4, pc}
+sm_panel:
+        bl refresh_panel
+        pop {r4, pc}
+
+@ ============================================================================
+@  What the engine does: status line and log
+@ ============================================================================
+@  While it thinks (or looks for suggestions), the engine reports
+@  through the note_ routines below. Short news goes on the status line
+@  (U_ESTAT, shown when U_MSG is 5): the depth of the pass under way,
+@  the best move so far and its score, like  d7 Ng1-f3 +0.3
+@  Longer lines go to the engine log, a ring of the last ELN lines,
+@  which F5 shows instead of the board (also while the engine thinks):
+@    -- White move 12, level 7     who thinks, and why
+@    Hash table: 4096 entries      memory it could borrow (when it
+@                                  changes)
+@    d6 Ng1-f3 +0.3 45k 1.25s      each finished pass: depth, best move,
+@                                  score, positions so far, time
+@    Plays Ng1-f3 2.40s            the answer, and why it stopped if
+@                                  it did not finish (time up, EXIT)
+@  Suggestion passes are written h1, h2... instead of d1, d2...
+@ ----------------------------------------------------------------------------
+
+@ note_start: r0 = 0 the machine thinks, 1 suggestions: log who and why,
+@ and start the status line afresh
+note_start:
+        push {r4, lr}
+        mov r4, r0
+        add r0, r11, #U_BUF
+        ldr r1, =STR_NSTART
+        bl put_str
+        cmp r4, #0
+        beq ns_move
+        ldr r1, =STR_NHINTS     @ -- Hints, level 4
+        bl put_str
+        ldr r1, [r11, #U_HLEVEL]
+        bl put_num
+        b ns_log
+ns_move:
+        ldrb r2, [r11, #SIDE]   @ -- White move 12, level 7
+        ldr r1, =STR_NWHITE
+        cmp r2, #0
+        it ne
+        ldrne r1, =STR_NBLACK
+        bl put_str
+        ldr r1, =STR_NMOVE
+        bl put_str
+        ldr r1, [r11, #U_NHIST]
+        lsrs r1, r1, #1
+        adds r1, #1
+        bl put_num
+        ldr r1, =STR_NLEVEL
+        bl put_str
+        ldr r1, [r11, #U_LEVEL]
+        bl put_num
+ns_log:
+        add r0, r11, #U_BUF
+        bl log_add
+        movs r0, #0             @ No best move yet
+        strb r0, [r11, #U_EBEST]
+        pop {r4, pc}
+
+@ note_hash: log how big the hash table is (called once it is there),
+@ unless it is the same size as last time
+note_hash:
+        push {r4, lr}
+        ldr r4, [r11, #U_TTMASK]
+        adds r0, r4, #1
+        ldr r1, [r11, #U_TTLOG]
+        cmp r0, r1
+        beq nh_done
+        str r0, [r11, #U_TTLOG]
+        add r0, r11, #U_BUF
+        cmp r4, #0
+        bne nh_size
+        ldr r1, =STR_NOHASH     @ Low memory: no hash table
+        bl put_str
+        b nh_log
+nh_size:
+        ldr r1, =STR_HASH       @ Hash table: 4096 entries
+        bl put_str
+        adds r1, r4, #1
+        bl put_num
+        ldr r1, =STR_ENTRIES
+        bl put_str
+nh_log:
+        add r0, r11, #U_BUF
+        bl log_add
+nh_done:
+        pop {r4, pc}
+
+@ note_depth: r0 = letter (d or h): a pass of depth U_DEPTH starts.
+@ Status line: d7, then the best move and score so far.
+note_depth:
+        push {r4, lr}
+        add r1, r11, #U_ESTAT
+        strb r0, [r1], #1
+        mov r0, r1
+        ldr r1, [r11, #U_DEPTH]
+        bl put_num
+        ldrb r1, [r11, #U_EBEST]
+        cmp r1, #0
+        beq nd_show
+        movs r1, #32
+        strb r1, [r0], #1
+        add r1, r11, #U_EBEST
+        bl put_cstr
+nd_show:
+        movs r0, #5
+        str r0, [r11, #U_MSG]
+        bl show_estat
+        pop {r4, pc}
+
+@ note_pass: r0 = best move, r1 = its score, r2 = letter: a pass of
+@ depth U_DEPTH is finished. The move and score become U_EBEST, and the
+@ log gets  d6 Ng1-f3 +0.3 45k 1.25s
+@ The board must be the position searched (to describe the move).
+note_pass:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r5, r1
+        mov r6, r2
+        add r0, r11, #U_EBEST
+        movs r1, #0
+        strb r1, [r0]
+        cmp r4, #0
+        beq np_log
+        mov r0, r4              @ Ng1-f3 +0.3
+        bl move_entry
+        mov r1, r0
+        add r0, r11, #U_EBEST
+        bl put_move
+        movs r1, #32
+        strb r1, [r0], #1
+        mov r1, r5
+        bl put_score
+np_log:
+        add r0, r11, #U_BUF     @ d6
+        strb r6, [r0], #1
+        ldr r1, [r11, #U_DEPTH]
+        bl put_num
+        movs r1, #32
+        strb r1, [r0], #1
+        add r1, r11, #U_EBEST
+        bl put_cstr
+        movs r1, #32
+        strb r1, [r0], #1
+        ldr r1, [r11, #NODES]   @ 45k
+        movw r2, #1000
+        udiv r1, r1, r2
+        bl put_num
+        movs r1, #107
+        strb r1, [r0], #1
+        movs r1, #32
+        strb r1, [r0], #1
+        bl put_time
+        add r0, r11, #U_BUF
+        bl log_add
+        pop {r4-r6, pc}
+
+@ note_end: r0 = the move to be played, or 0 after suggestions: log it,
+@ the time taken, and why the search stopped early if it did
+note_end:
+        push {r4, lr}
+        mov r4, r0
+        add r0, r11, #U_BUF
+        ldr r1, =STR_NDONE      @ Done 2.40s
+        cmp r4, #0
+        beq ne_time
+        ldr r1, =STR_NPLAYS     @ Plays Ng1-f3 2.40s
+        bl put_str
+        push {r0}
+        mov r0, r4
+        bl move_entry
+        mov r1, r0
+        pop {r0}
+        bl put_move
+        movs r1, #32
+        strb r1, [r0], #1
+        b ne_t2
+ne_time:
+        bl put_str
+ne_t2:
+        bl put_time
+        ldr r2, [r11, #ABORT]
+        cmp r2, #0
+        beq ne_log
+        ldr r1, =STR_NTIME      @  time up
+        cmp r2, #1
+        it ne
+        ldrne r1, =STR_NEXIT    @  EXIT
+        bl put_str
+ne_log:
+        add r0, r11, #U_BUF
+        bl log_add
+        pop {r4, pc}
+        .ltorg
+
+@ put_time: write the time since U_T0 in seconds, like 2.40s
+put_time:
+        push {r4, r5, lr}
+        mov r4, r0
+        bl now_ms
+        ldr r1, [r11, #U_T0]
+        subs r5, r0, r1
+        mov r0, r4
+        movw r2, #1000
+        udiv r1, r5, r2
+        mls r5, r1, r2, r5      @ r5 = milliseconds left over
+        bl put_num
+        movs r1, #46            @ .
+        strb r1, [r0], #1
+        movs r2, #10            @ Hundredths, two digits
+        udiv r5, r5, r2
+        udiv r1, r5, r2
+        mls r3, r1, r2, r5
+        adds r1, #48
+        strb r1, [r0], #1
+        adds r3, #48
+        strb r3, [r0], #1
+        movs r1, #115           @ s
+        strb r1, [r0], #1
+        movs r1, #0
+        strb r1, [r0]
+        pop {r4, r5, pc}
+
+@ ----------------------------------------------------------------------------
+@  log_add: r0 = address of a text: add it to the engine log (cut to 31
+@  characters). If the log is shown, it is redrawn with the new line
+@  (or keeps showing the same lines when scrolled back).
+@ ----------------------------------------------------------------------------
+log_add:
+        push {r4, lr}
+        ldr r4, [r11, #U_ELW]
+        movs r2, #ELN           @ Line ELW mod ELN
+        udiv r1, r4, r2
+        mls r1, r1, r2, r4
+        add r2, r11, #ELOG
+        add r1, r2, r1, lsl #5  @ (ELSZ = 32)
+        movs r3, #ELSZ - 1
+la_copy:
+        ldrb r2, [r0], #1
+        cmp r2, #0
+        beq la_end
+        strb r2, [r1], #1
+        subs r3, #1
+        bne la_copy
+la_end:
+        movs r2, #0
+        strb r2, [r1]
+        adds r4, #1
+        str r4, [r11, #U_ELW]
+        ldr r0, [r11, #U_ELVIEW]
+        cmp r0, #0
+        beq la_done
+        ldr r0, [r11, #U_ELV]   @ Scrolled back: stay on the same lines
+        cmp r0, #0
+        it ne
+        addne r0, #1
+        str r0, [r11, #U_ELV]
+        bl show_log
+la_done:
+        pop {r4, pc}
+
+@ log_keys: r0 = key: if the log is shown, the arrows scroll it
+log_keys:
+        ldr r1, [r11, #U_ELVIEW]
+        cmp r1, #0
+        it eq
+        bxeq lr
+        ldr r1, [r11, #U_ELV]
+        cmp r0, #K_UP
+        bne lk_down
+        adds r1, #1             @ Up: older lines (show_log stops at
+        b lk_set                @ the oldest)
+lk_down:
+        cmp r0, #K_DOWN
+        it ne
+        bxne lr
+        subs r1, #1             @ Down: newer, down to the last ones
+        it lt
+        movlt r1, #0
+lk_set:
+        str r1, [r11, #U_ELV]
+@ (falls through to show_log)
+
+@ ----------------------------------------------------------------------------
+@  show_log: show the engine log instead of the board, and send it
+@  Title and keys on top, then the lines, the newest at the bottom, or
+@  older ones when scrolled back by U_ELV lines.
+@    r4 first line shown    r5 end (one after the last)    r6 y
+@ ----------------------------------------------------------------------------
+        .equ LOGV, 12           @ Lines on the screen
+show_log:
+        push {r4-r6, lr}
+        movs r0, #1
+        str r0, [r11, #U_ELVIEW]
+        bl clear_screen
+        movs r0, #4
+        movs r1, #2
+        ldr r2, =STR_LOGT
+        movs r3, #0
+        bl text_at
+        movs r0, #164
+        movs r1, #2
+        ldr r2, =STR_LOGK
+        movs r3, #0
+        bl text_at
+        movs r0, #0             @ A line under them
+        movs r1, #19
+        movw r2, #400
+        movs r3, #1
+        movs r12, #1
+        bl rect_c
+        ldr r5, [r11, #U_ELW]   @ r0 = lines kept: at most ELN
+        movs r0, #ELN
+        cmp r5, r0
+        it lo
+        movlo r0, r5
+        subs r1, r0, #LOGV      @ Scrolled back at most to the oldest
+        it lt
+        movlt r1, #0
+        ldr r2, [r11, #U_ELV]
+        cmp r2, r1
+        it gt
+        movgt r2, r1
+        str r2, [r11, #U_ELV]
+        sub r4, r5, r0          @ r4 = oldest line kept
+        subs r5, r5, r2         @ r5 = end of the lines shown
+        sub r1, r5, #LOGV
+        cmp r1, r4
+        it gt
+        movgt r4, r1            @ r4 = first line shown
+        movs r6, #24
+sl2_loop:
+        cmp r4, r5
+        bhs sl2_done
+        movs r2, #ELN
+        udiv r1, r4, r2
+        mls r1, r1, r2, r4
+        add r2, r11, #ELOG
+        add r2, r2, r1, lsl #5
+        movs r0, #4
+        mov r1, r6
+        movs r3, #0
+        bl draw_text
+        adds r6, #17
+        adds r4, #1
+        b sl2_loop
+sl2_done:
+        bl refresh
+        pop {r4-r6, pc}
+
+@ show_estat: draw the status line (U_ESTAT) and send it, unless the log
+@ is shown
+show_estat:
+        ldr r0, [r11, #U_ELVIEW]
+        cmp r0, #0
+        it ne
+        bxne lr
+        push {r4, lr}
+        movs r0, #PX0
+        movs r1, #72
+        movs r2, #400 - PX0
+        movs r3, #17
+        movs r12, #0
+        bl rect_c
+        movs r0, #PX
+        movs r1, #72
+        add r2, r11, #U_ESTAT
+        movs r3, #0
+        bl draw_text
+        movs r0, #72
+        movs r1, #89
+        bl send_lines
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  redraw_in_search: board and panel, from inside the search (F5 back
+@  from the log). The board then holds some position deep in the search,
+@  not the one to show: prep kept a copy of that one (and of its
+@  position state) in the scratch area. Swap it in, draw, swap back.
+@ ----------------------------------------------------------------------------
+redraw_in_search:
+        push {r4, lr}
+        sub sp, sp, #136 + STATEW
+        mov r0, sp              @ Keep the search's position
+        mov r1, r11
+        movs r2, #136
+        bl copy_words
+        add r0, sp, #136
+        add r1, r11, #HASH1
+        movs r2, #STATEW
+        bl copy_words
+        ldr r4, [r11, #U_SCR]   @ Put the one at the root
+        add r4, r4, #SC_BOARD
+        mov r0, r11
+        mov r1, r4
+        movs r2, #136
+        bl copy_words
+        add r0, r11, #HASH1
+        add r1, r4, #136
+        movs r2, #STATEW
+        bl copy_words
+        bl draw_all
+        mov r0, r11             @ And the search's back
+        mov r1, sp
+        movs r2, #136
+        bl copy_words
+        add r0, r11, #HASH1
+        add r1, sp, #136
+        movs r2, #STATEW
+        bl copy_words
+        add sp, sp, #136 + STATEW
         pop {r4, pc}
         .ltorg
 
@@ -2633,7 +3275,25 @@ STR_EMPTY:      .asciz ""
 @ Panel: suggestions and keys
 STR_HINTS:      .asciz "Suggestions"
 STR_KEYS1:      .asciz "F1 hint  F2 undo"
-STR_KEYS2:      .asciz "F3 flip EXIT menu"
+STR_KEYS2:      .asciz "F3 redo  F4 flip"
+STR_KEYS3:      .asciz "F5 log EXIT menu"
+STR_HLEVEL:     .asciz "7 9 hint level "
+@ Engine log
+STR_LOGT:       .asciz "Engine log"
+STR_LOGK:       .asciz "F5 back, up/down scroll"
+STR_NSTART:     .asciz "-- "
+STR_NHINTS:     .asciz "Hints, level "
+STR_NWHITE:     .asciz "White"
+STR_NBLACK:     .asciz "Black"
+STR_NMOVE:      .asciz " move "
+STR_NLEVEL:     .asciz ", level "
+STR_NOHASH:     .asciz "Low memory: no hash table"
+STR_HASH:       .asciz "Hash table: "
+STR_ENTRIES:    .asciz " entries"
+STR_NPLAYS:     .asciz "Plays "
+STR_NDONE:      .asciz "Done "
+STR_NTIME:      .asciz " time up"
+STR_NEXIT:      .asciz " EXIT"
 @ Move notation
 STR_OO:         .asciz "O-O"
 STR_OOO:        .asciz "O-O-O"

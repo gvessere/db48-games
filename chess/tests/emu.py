@@ -319,4 +319,4 @@ class Game:
         self.image().resize((400 * scale, 240 * scale), Image.NEAREST).save(path)
 
 K = dict(ENTER=13, BSP=17, UP=18, K8=20, DOWN=23, K4=24, K5=25, K6=26, K1=29, K2=30, K3=31,
-         SUB=32, EXIT=33, ADD=37, F1=38, F2=39, F3=40)
+         SUB=32, EXIT=33, ADD=37, F1=38, F2=39, F3=40, F4=41, F5=42, K7=19, K9=21)

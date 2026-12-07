@@ -73,8 +73,8 @@ To assemble a text file on the calculator:
 ```
 
 then purge the text file to free its memory. Each game's page has the
-details: [Chess](chess/#install) (too big to assemble from source on the
-calculator: use the state file or the `ChessB` file),
+details: [Chess](chess/#install) (its compact source assembles on the
+DM42n; the state file or the `ChessB` file work everywhere),
 [Tetris](tetris/#install), [Bolt](bolt/#install).
 
 ## Building on a PC

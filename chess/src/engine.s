@@ -191,8 +191,9 @@ s_rec:
         cmp r12, #MAXPLY
         bge s_evret
 
-@ Hash table: word 0 = HASH2 with the depth in its low 7 bits, word 1 =
-@ move | bound << 14 | score << 16. Bound 1 exact, 2 lower, 3 upper.
+@ Hash table: word 0 = HASH2 with the depth in its low 7 bits and the
+@ search number (U_TGEN) in bits 7-8, word 1 = move | bound << 14 |
+@ score << 16. Bound 1 exact, 2 lower, 3 upper.
         ldr r1, [r11, #U_TTMASK]
         and r1, r1, r0
         ldr r2, [r11, #U_TTB]
@@ -201,7 +202,7 @@ s_rec:
         ldrd r0, r3, [r2]
         eor r1, r1, r0
         mov r10, #0             @ r10 = its move, 0 if none
-        bics r1, r1, #0x7F
+        lsrs r1, r1, #9         @ (key bits only)
         bne s_nott              @ Another position
         ubfx r10, r3, #0, #14
         cmp r12, #0
@@ -892,8 +893,8 @@ gq_ret:
 @ ----------------------------------------------------------------------------
 @  tt_put: r0 score, r1 bound, r2 move: store the position in the hash
 @  table. Reads the caller's r4 (depth) and r7 (ply in its low byte).
-@  An entry of another position is only replaced if it was not searched
-@  more than 2 plies deeper. Mate scores are stored as counted from
+@  An entry of another position is only replaced if it comes from an
+@  earlier search, or was not searched more than 2 plies deeper. Mate scores are stored as counted from
 @  this position (tt probing in search counts them back from the root).
 @ ----------------------------------------------------------------------------
 tt_put:
@@ -906,8 +907,14 @@ tt_put:
         ldr r3, [r12]
         ldr r5, [r11, #HASH2]
         eor r6, r3, r5
-        bics r6, r6, #0x7F
+        lsrs r6, r6, #9
         beq tp_ok               @ Same position: replace
+        ubfx r6, r3, #7, #2     @ From an earlier search: replace
+        push {r0}
+        ldr r0, [r11, #U_TGEN]
+        cmp r6, r0
+        pop {r0}
+        bne tp_ok
         and r3, r3, #0x7F
         add r6, r4, #2
         cmp r3, r6
@@ -921,9 +928,11 @@ tp_ok:
         cmn r0, r3
         it lt
         sublt r0, r0, r6
-        bic r5, r5, #0x7F
+        bfc r5, #0, #9
         and r6, r4, #0x7F
         orr r5, r5, r6
+        ldr r6, [r11, #U_TGEN]
+        orr r5, r5, r6, lsl #7
         ubfx r2, r2, #0, #14
         orr r2, r2, r1, lsl #14
         orr r2, r2, r0, lsl #16
@@ -953,11 +962,15 @@ think_core:
         str r0, [r11, #NODES]
         ldr r0, [r11, #U_MBASE]
         str r0, [r11, #MSP]
+        bl note_hash
         bl in_check
         lsl r8, r0, #8          @ Ply 0, maybe in check
         movs r5, #1
         movs r6, #0
 tc_pass:
+        str r5, [r11, #U_DEPTH] @ On the status line: d5 and the best
+        movs r0, #100           @ move so far
+        bl note_depth
         ldr r4, =-INF
         ldr r7, =INF
         cmp r5, #4
@@ -992,6 +1005,9 @@ tc_ok:
         mov r6, r0
         ldr r0, [r11, #BEST]
         str r0, [r11, #U_BDONE]
+        mov r1, r6              @ In the log: the pass, its move, score,
+        movs r2, #100           @ positions and time (d is 100)
+        bl note_pass
         bl now_ms
         ldr r1, [r11, #U_T0]
         subs r0, r0, r1
@@ -1012,24 +1028,33 @@ tc_done:
 
 @ ----------------------------------------------------------------------------
 @  suggest_core: the three best moves in U_HINTM, U_HINTS
-@  Each legal move is played and its reply searched SGDEPTH plies deep.
-@  Once three moves are listed, a move only needs searching well enough
-@  to tell whether it beats the third one, so the window for the reply
-@  is (-INF, -third score). add_hint keeps the list sorted, best first.
+@  Each legal move is played and the reply searched, one pass deeper at
+@  a time like think_core, with the settings of the suggestion level
+@  (U_MAXD, U_TSOFT, U_TLIM, U_NOISE). Once three moves are listed, a
+@  move only needs searching well enough to tell whether it beats the
+@  third one, so the window for the reply is (-INF, -third score).
+@  add_hint keeps the list sorted, best first. A pass stopped by time or
+@  EXIT is thrown away: the list of the last finished pass stays.
 @  Called through with_scratch.
 @    r4 scan pointer    r5 end of the list    r6 move    r7 undo
 @    r8 score of the move    r10 score to beat
+@    [sp] the position state, [sp + SG_KEEP] the list of the last pass
+@    [sp + SG_LIST] start of the moves
 @ ----------------------------------------------------------------------------
-        .equ SGDEPTH, 3
+        .equ SG_KEEP, STATEW
+        .equ SG_LIST, STATEW + 28
+        .equ SG_SIZE, STATEW + 32
 suggest_core:
         push {r4-r8, r10, lr}
-        sub sp, sp, #STATEW + 4
+        sub sp, sp, #SG_SIZE
         bl now_ms
         str r0, [r11, #U_T0]
         movs r0, #0
         str r0, [r11, #ABORT]
         str r0, [r11, #U_HINTN]
         str r0, [r11, #NODES]
+        str r0, [r11, #U_DEPTH]
+        bl note_hash
         add r0, r11, #HASH1     @ Save the position state
         mov r1, sp
         bl copy_state
@@ -1040,14 +1065,28 @@ suggest_core:
         and r2, r2, #255
         str r0, [r1, r2, lsl #2]
         ldr r4, [r11, #U_MBASE]
+        str r4, [sp, #SG_LIST]
         mov r0, r4
         movs r1, #0
         bl gen
         mov r5, r0
         str r5, [r11, #MSP]
+sg_pass:
+        ldr r0, [r11, #U_DEPTH] @ Next pass: h1, h2...
+        adds r0, #1
+        str r0, [r11, #U_DEPTH]
+        movs r0, #104
+        bl note_depth
+        add r0, r11, #U_HINTN   @ Keep the last pass's list
+        add r1, sp, #SG_KEEP
+        movs r2, #28
+        bl sg_copy
+        movs r0, #0
+        str r0, [r11, #U_HINTN]
+        ldr r4, [sp, #SG_LIST]
 sg_loop:
         cmp r4, r5
-        bhs sg_done
+        bhs sg_end
         ldrh r6, [r4]
         adds r4, #2
         mov r0, r6
@@ -1065,7 +1104,8 @@ sg_loop:
         blt sg_s
         ldr r10, [r11, #U_HINTS + 8]
 sg_s:
-        movs r0, #SGDEPTH
+        ldr r0, [r11, #U_DEPTH] @ The reply: one ply less
+        subs r0, #1
         ldr r1, =-INF
         rsb r2, r10, #0
         mov r3, r8
@@ -1079,7 +1119,7 @@ sg_s:
         bl copy_state
         ldr r0, [r11, #ABORT]
         cmp r0, #0
-        bne sg_done
+        bne sg_stop
         cmp r8, r10
         ble sg_loop
         mov r0, r6
@@ -1094,9 +1134,45 @@ sg_un:
         add r1, r11, #HASH1
         bl copy_state
         b sg_loop
+sg_end:
+        ldr r0, [r11, #U_HINTM] @ Pass finished: log its best move
+        ldr r1, [r11, #U_HINTS]
+        ldr r2, [r11, #U_HINTN]
+        cmp r2, #0
+        it eq
+        moveq r0, #0
+        movs r2, #104
+        bl note_pass
+        bl now_ms               @ No new pass after U_TSOFT
+        ldr r1, [r11, #U_T0]
+        subs r0, r0, r1
+        ldr r1, [r11, #U_TSOFT]
+        cmp r0, r1
+        bhs sg_done
+        ldr r0, [r11, #U_DEPTH]
+        ldr r1, [r11, #U_MAXD]
+        cmp r0, r1
+        blt sg_pass
+        b sg_done
+sg_stop:
+        ldr r0, [r11, #U_DEPTH] @ Stopped: the last pass's list, unless
+        cmp r0, #1              @ this was the first pass
+        beq sg_done
+        add r0, sp, #SG_KEEP
+        add r1, r11, #U_HINTN
+        movs r2, #28
+        bl sg_copy
 sg_done:
-        add sp, sp, #STATEW + 4
+        add sp, sp, #SG_SIZE
         pop {r4-r8, r10, pc}
+
+@ sg_copy: r0 source, r1 destination, r2 bytes (a multiple of 4)
+sg_copy:
+        ldr r3, [r0], #4
+        str r3, [r1], #4
+        subs r2, #4
+        bne sg_copy
+        bx lr
         .ltorg
 
 @ ----------------------------------------------------------------------------
@@ -1112,10 +1188,14 @@ sg_done:
 @  The text is found by its first 16 bytes, which are those of the
 @  flash: we look for them after our own code, where new objects go,
 @  and clear them once found, so that an old copy is never found again.
-@  At the end PopText drops it. If memory is too short, the scratch area
-@  is taken on our stack instead, with a hash table of one entry.
-@    r4 routine    r5 1 if the text is pushed    r6 1 if on the stack
-@    r7 hash table bytes
+@  The text then stays on the RPL stack (U_KEEP) and the next search uses
+@  it again, hash table included: nothing else uses the RPL stack during
+@  a game, so it does not move. It is known again by a signature in the
+@  16 bytes before the area. release_scratch drops it (PopText) when the
+@  game is left. If memory is too short, the scratch area is taken on
+@  our stack instead, with a hash table of one entry, for one search.
+@    r4 routine    r5 1 if the text is on the RPL stack    r6 1 if on
+@    our stack    r7 hash table bytes    r8 1 if kept from last time
 @ ----------------------------------------------------------------------------
 with_scratch:
         push {r4-r8, lr}
@@ -1123,6 +1203,35 @@ with_scratch:
         mov r4, r0
         movs r5, #0
         movs r6, #0
+        movs r8, #0
+        ldr r0, [r11, #U_KEEP]  @ Still there from the last search?
+        cmp r0, #0
+        beq ws_new
+        movs r0, #0
+        str r0, [r11, #U_KEEP]
+        ldr r12, [r11, #U_SCR]  @ Check the signature before it
+        sub r12, r12, #16
+        adr r0, ws_sig
+        ldm r0, {r0, r1}
+        ldm r12, {r2, r3}
+        cmp r0, r2
+        it eq
+        cmpeq r1, r3
+        bne ws_new
+        ldr r0, [r12, #8]
+        cmp r0, r11
+        bne ws_new
+        ldr r0, [r12, #12]
+        ldr r1, [r11, #U_BASE]
+        cmp r0, r1
+        bne ws_new
+        movs r5, #1             @ Yes: use it again, hash table and all
+        movs r8, #1
+        ldr r0, [r11, #U_MBASE] @ (move lists in it again)
+        add r0, r0, #2048 - 440
+        str r0, [r11, #U_MLIM]
+        b ws_run
+ws_new:
         adr r0, src_free        @ How much memory is free?
         movs r1, #10
         rpl Evaluate
@@ -1185,6 +1294,13 @@ ws_found:
         add r12, r12, #23       @ The area starts after it, aligned
         bic r12, r12, #7
         str r12, [r11, #U_SCR]
+        adr r0, ws_sig          @ Our signature in the 16 bytes before
+        ldm r0, {r0, r1}        @ it, to know it again next time
+        ldr r2, [r11, #U_BASE]
+        sub r3, r12, #16
+        stm r3, {r0, r1}
+        str r11, [r3, #8]
+        str r2, [r3, #12]
         add r0, r12, #FIXED
         str r0, [r11, #U_TTB]
         lsr r7, r7, #3
@@ -1216,6 +1332,7 @@ ws_low:
         add r0, r11, #MLIMIT
         str r0, [r11, #U_MLIM]
 ws_run:
+        mov r0, r8
         bl prep
         ldr r0, [r11, #U_BASE]
         add r0, r0, r4
@@ -1230,16 +1347,34 @@ ws_nf:
         str r0, [r11, #MSP]
         add r0, r11, #MLIMIT
         str r0, [r11, #U_MLIM]
-        cmp r5, #0
-        beq ws_ret
-        bl pop_scratch
-ws_ret:
+        str r5, [r11, #U_KEEP]  @ The text stays for the next search
         mov r0, r4
         add sp, sp, #8
         pop {r4-r8, pc}
 src_free:
         .ascii "FreeMemory"
-        .align 1
+        .align 2
+ws_sig: .word 0x53534843, 0x48534148 @ "CHSSHASH"
+
+@ release_scratch: drop the scratch text kept on the RPL stack, if any,
+@ so that the RPL stack is as the rest of the program expects it. Called
+@ when a game is left (and at quit). Changes no register.
+release_scratch:
+        push {r0-r3, r12, lr}
+        ldr r0, [r11, #U_KEEP]
+        cmp r0, #0
+        beq rsc_done
+        movs r0, #0
+        str r0, [r11, #U_KEEP]
+        ldr r1, [r11, #U_SCR]   @ Clear the signature: a copy left in
+        sub r1, r1, #16         @ free memory must not be taken for it
+        str r0, [r1]
+        str r0, [r1, #4]
+        str r0, [r1, #8]
+        str r0, [r1, #12]
+        bl pop_scratch
+rsc_done:
+        pop {r0-r3, r12, pc}
 
 @ pop_scratch: drop the scratch text from the RPL stack (PopText, 0 bytes)
 pop_scratch:
@@ -1255,8 +1390,13 @@ pop_scratch:
         .ltorg
 
 @ ----------------------------------------------------------------------------
-@  prep: get the scratch area ready for a search
-@  Clears the history, the killers and the hash table, then fills
+@  prep: r0 = 1 if the scratch area is kept from the last search, 0 if
+@  new: get it ready for a search
+@  A new one: clears the history, the killers and the hash table. A kept
+@  one: clears the killers, halves the history scores and makes the hash
+@  table entries older (U_TGEN), so that the new search replaces them
+@  first; the table is cleared only if the evaluation noise changed
+@  (another level), since its scores would not fit. Then prep fills
 @  SC_REP with the keys of the positions of the game, for repetitions:
 @  the game is replayed from the start (as goto_ply does). If that does
 @  not lead to the position on the board (it always should), the board
@@ -1266,13 +1406,46 @@ pop_scratch:
 prep:
         push {r4-r7, lr}
         ldr r4, [r11, #U_SCR]
+        cmp r0, #0
+        beq pr_fresh
+        add r1, r4, #SC_KILL    @ Kept from the last search: no killers
+        add r2, r4, #SC_REP     @ (they belong to plies of that search),
         movs r0, #0
+pr_k:
+        str r0, [r1], #4
+        cmp r1, r2
+        blo pr_k
+        mov r1, r4              @ history halved (two halfwords a word),
+        add r2, r4, #SC_KILL
+pr_h:
+        ldr r0, [r1]
+        lsr r0, r0, #1
+        bic r0, r0, #0x8000
+        str r0, [r1], #4
+        cmp r1, r2
+        blo pr_h
+        ldr r0, [r11, #U_TGEN]  @ the hash table entries now older,
+        adds r0, #1
+        and r0, r0, #3
+        str r0, [r11, #U_TGEN]
+        ldr r0, [r11, #U_NOISE] @ and kept unless the evaluation noise
+        ldr r1, [r11, #U_TTNOISE] @ changed
+        cmp r0, r1
+        beq pr_board
+        b pr_tt
+pr_fresh:
+        movs r0, #0
+        str r0, [r11, #U_TGEN]
         mov r1, r4
         add r2, r4, #SC_REP
 pr_c1:
         str r0, [r1], #4
         cmp r1, r2
         blo pr_c1
+pr_tt:
+        ldr r0, [r11, #U_NOISE]
+        str r0, [r11, #U_TTNOISE]
+        movs r0, #0
         ldr r1, [r11, #U_TTB]
         ldr r2, [r11, #U_TTMASK]
         adds r2, #1
@@ -1282,6 +1455,7 @@ pr_c2:
         str r0, [r1], #4
         cmp r1, r2
         blo pr_c2
+pr_board:
         add r5, r4, #SC_BOARD   @ Save the position: the board and the
         mov r0, r5              @ fields after it (136 bytes), then the
         mov r1, r11             @ position state (STATEW bytes)
