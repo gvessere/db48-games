@@ -5,10 +5,11 @@
 @
 @  HOW TO LOAD IT
 @  --------------
-@  From a PC:           tools/cross.py makes Bolt.48s, a state file that
-@                       defines Bolt directly: use Merge state on the
-@                       calculator, then run Bolt.
-@  On the calculator:   "Bolt.txt" RCL ASM 'Bolt' STO   then run Bolt
+@  tools/build.py assembles this source on a PC and writes the release
+@  files to dist/: Bolt.48s, the program for Merge state or the library
+@  folder (one file for the DM42, DM32 and DM42n); Bolt_bin.txt, the same
+@  program as .word data for ASM; and Bolt_src.txt, this source without
+@  its comments, which ASM assembles on the DM42n. See README.md.
 @
 @  Needs the DB48x firmware that runs native code from RPL memory (the v3
 @  assembler patch).
@@ -47,8 +48,9 @@
 @
 @  Calling convention as in Chess: r11 = work area (never changes),
 @  r9 = DB48x API table, r4-r8 and r10 saved by whoever uses them.
-@  For DM32/DM42n. For an original DM42 use DMCP = 0x08000201 and
-@  SDB = 0x10002000 (tools/cross.py --model dm42 does this).
+@  For DM32/DM42n. On an original DM42, DMCP is 0x08000201 and SDB
+@  0x10002000: the release program sets them when it starts (see
+@  tools/gamebuild.py).
 @ ============================================================================
 
         .syntax unified

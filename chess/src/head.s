@@ -6,10 +6,10 @@
 @  HOW TO LOAD IT
 @  --------------
 @  tools/build.py assembles this source on a PC and writes the release
-@  files to dist/: a state file for Merge state (no ASM step), and the
-@  program as .word data for ASM on the calculator, and a compact source
-@  without comments, which ASM assembles on the DM42n (this full source
-@  is too big for it). See README.md.
+@  files to dist/: Chess.48s, the program for Merge state or the library
+@  folder (one file for the DM42, DM32 and DM42n); Chess_bin.txt, the same
+@  program as .word data for ASM; and Chess_src.txt, this source without
+@  its comments, which ASM assembles on the DM42n. See README.md.
 @
 @  Needs the special build of DB48x with the built-in assembler:
 @  https://github.com/gvessere/db48x/tree/built-in-assembler
@@ -78,8 +78,9 @@
 @    r0-r3, r12, lr  scratch, as in any C function
 @    r4-r8, r10  saved by each routine that uses them (push/pop)
 @
-@  For DM32/DM42n. For an original DM42 use DMCP = 0x08000201
-@  and SDB = 0x10002000 (tools/build.py does this for you).
+@  For DM32/DM42n. On an original DM42, DMCP is 0x08000201 and SDB
+@  0x10002000: the release program sets them when it starts (see
+@  tools/gamebuild.py).
 @ ============================================================================
 
         .syntax unified         @ Modern ARM syntax: one form for 16-bit and

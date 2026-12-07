@@ -1,25 +1,39 @@
 """Shared build for the games in this repository.
 
 Every game has a tools/build.py that describes the game (its name, its
-source files, how to make its compact source) and calls main() here. So
-every game is built the same way and gives the same files:
+source files) and calls main() here. Every game is built the same way and
+gives the same three release files:
 
-  dist/<Game>-DM42n-DM32.48s    state file for Merge state (DM42n, DM32)
-  dist/<Game>-DM42.48s          the same for the original DM42
-  dist/<Game>B-DM42n-DM32.txt   the program as .word data, for ASM on the
-  dist/<Game>B-DM42.txt         calculator (smallest text to assemble)
-  dist/<Game>-DM42n-DM32.txt    compact assembler source, for ASM on the
-  dist/<Game>-DM42.txt          calculator
-  dist/<Game>-source.s          the full source, all files joined
+  dist/<Game>.48s       The program as a Code object, for the DM42, DM32 and
+                        DM42n alike. It starts with the object itself (no
+                        comment lines), so it can go in the library folder,
+                        and ends with '<Var>' STO for Merge state.
+  dist/<Game>_bin.txt   The same program as .word data, for ASM on any of
+                        the three calculators.
+  dist/<Game>_src.txt   The source without its comments, for ASM on the
+                        DM42n or DM32 (it has their DMCP addresses).
 
-and, for the tests, build/<game>.bin and build/<game>.o (DM42n / DM32) and
-build/<game>-dm42.bin (original DM42).
+One program for all three models
+--------------------------------
+The games call DMCP, the system library, at fixed addresses, and read its
+data block (SDB). Both sit at other addresses on the original DM42. Every
+such address is a literal word in the program (ldr rX, =KEY_POP), so the
+build assembles the program with DMCP and SDB left undefined: the object
+file then lists the place of each of those words. A short start-up stub in
+front of the program reads the CPU's CPUID register (the DM42's STM32L476
+is a Cortex-M4; the DM32 and DM42n are not), writes the right address into
+each of those words, and jumps to the program. It does this every time the
+program starts, so a copy moved between calculators still works.
 
-The program is assembled on the PC with GNU as (arm-none-eabi-as), which
-gives the same bytes as the calculator's ASM command for this code. The
-build checks that the compact source and the .word file assemble to
-exactly the same program, and that the Code literal in the state file reads
-back as the program.
+For the tests, the build also writes build/<game>.bin (the program for the
+DM42n / DM32, without the stub), build/<game>-dm42.bin (for the DM42),
+build/<game>.o (for symbols) and build/<game>-all.bin (the release program).
+
+Checks: the stripped source assembles to the same program as the full
+source; the program has the same layout for every model and differs only
+in the listed words; the stub's table turns the release program into
+exactly each model's program; the .word file assembles back to the
+release program; the Code literal in the state file reads back.
 """
 
 import argparse
@@ -31,28 +45,21 @@ import subprocess
 import sys
 import tempfile
 
-FIRMWARE = 'https://github.com/gvessere/db48x/tree/built-in-assembler'
-CREDIT = 'by Gery Vessere & Claude Code'
-
 
 class Model:
-    def __init__(self, key, label, desc, addresses, note=None):
-        self.key = key              # for --model and build/ names
-        self.label = label          # in file names
-        self.desc = desc            # in file headers
-        self.addresses = addresses  # symbol -> address in the source
-        self.note = note
+    def __init__(self, key, desc, addresses):
+        self.key = key              # build/ names
+        self.desc = desc
+        self.addresses = addresses  # symbol -> address
 
 
-# The system library DMCP and its data (SDB) sit at different addresses on
-# the original DM42. The DM32 and DM42n share theirs.
-MODELS = [
-    Model('dm42n', 'DM42n-DM32', 'DM42n / DM32',
-          {'DMCP': 0x08000301, 'SDB': 0x20000000},
-          'Tested only on the DM42n.'),
-    Model('dm42', 'DM42', 'original DM42',
-          {'DMCP': 0x08000201, 'SDB': 0x10002000}),
-]
+# The DM32 and DM42n share their addresses; the original DM42 differs.
+DM42N = Model('dm42n', 'DM42n / DM32', {'DMCP': 0x08000301, 'SDB': 0x20000000})
+DM42 = Model('dm42', 'original DM42', {'DMCP': 0x08000201, 'SDB': 0x10002000})
+MODELS = [DM42N, DM42]
+
+# CPUID part number of the DM42's Cortex-M4 (bits 4 to 15 of CPUID)
+CORTEX_M4 = 0xC24
 
 # DB48x native API table, in order: entry n is at offset 4 * n from r9.
 # The source calls them with the pseudo-instruction  rpl Name.
@@ -64,21 +71,19 @@ API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
 class Game:
     """What a game's tools/build.py describes.
 
-    name      the game's name, used in file names (Chess, Tetris)
+    name      the game's name, used in file names (Chess, Tetris, Bolt)
     var       the RPL variable the program is stored in
     root      the game's folder
     sources   files in src/, joined in this order
-    compact   function: full source -> compact source body for ASM
-    notes     extra header lines for the files loaded on the calculator
-    compact_note  a header line for the compact source only
+    symbols   the address symbols the source defines (DMCP, maybe SDB)
+    check     optional function(stripped source) that fails on anything
+              the calculator's ASM would not accept
     """
 
-    def __init__(self, name, var, root, sources, compact, notes=(),
-                 compact_note=None, symbols=('DMCP',)):
+    def __init__(self, name, var, root, sources, symbols=('DMCP',),
+                 check=None):
         self.name, self.var, self.root = name, var, root
-        self.sources, self.compact = sources, compact
-        self.notes, self.compact_note = list(notes), compact_note
-        self.symbols = symbols      # address symbols the source must define
+        self.sources, self.symbols, self.check = sources, symbols, check
 
 
 def fail(msg):
@@ -102,17 +107,51 @@ def joined_source(game):
     return '\n'.join(parts) + '\n'
 
 
+def definition(sym):
+    """A line that defines sym, as '.equ SYM, 0x...' or 'SYM = 0x...'."""
+    return re.compile(r'^(\s*(?:\.equ\s+' + sym + r'\s*,|' + sym +
+                      r'\s*=)\s*)0x[0-9A-Fa-f]+[^\n]*\n?', re.M)
+
+
 def set_model(game, text, model):
-    """Point DMCP (and SDB) at the model, in either way of writing them:
-    '.equ DMCP, 0x...' or 'DMCP = 0x...'."""
+    """Point DMCP (and SDB) at the model's addresses."""
     for sym in game.symbols:
-        pat = re.compile(r'^(\s*(?:\.equ\s+' + sym + r'\s*,|' + sym +
-                         r'\s*=)\s*)0x[0-9A-Fa-f]+', re.M)
-        text, n = pat.subn(
-            lambda m: m.group(1) + f'0x{model.addresses[sym]:08X}', text)
+        text, n = definition(sym).subn(
+            lambda m: m.group(1) + f'0x{model.addresses[sym]:08X}\n', text)
         if n != 1:
             fail(f'expected one {sym} definition in the source, found {n}')
     return text
+
+
+def undefine(game, text):
+    """Remove the DMCP (and SDB) definitions, so that every use of them
+    becomes a word that the object file lists."""
+    for sym in game.symbols:
+        text, n = definition(sym).subn('', text)
+        if n != 1:
+            fail(f'expected one {sym} definition in the source, found {n}')
+    return text
+
+
+def strip_comments(text):
+    """The source without comments or blank lines, spacing squeezed:
+    indented lines keep one leading space."""
+    out = []
+    for line in text.split('\n'):
+        code, quoted = '', False
+        for ch in line:
+            if ch == '"':
+                quoted = not quoted
+            elif ch == '@' and not quoted:
+                break
+            code += ch
+        if not code.strip():
+            continue
+        lead = ' ' if code[0] in ' \t' else ''
+        parts = re.split(r'("[^"]*")', code.strip())
+        out.append(lead + ''.join(p if p.startswith('"') else
+                                  re.sub(r'\s+', ' ', p) for p in parts))
+    return '\n'.join(out) + '\n'
 
 
 def for_gnu_as(text):
@@ -131,102 +170,193 @@ def for_gnu_as(text):
     return ' .syntax unified\n .thumb\n .cpu cortex-m4\n' + defs + text
 
 
-def assemble(text, workdir, base='prog'):
-    """Assemble with GNU as. Returns (machine code, object file path)."""
+def run(args):
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode:
+        fail(f'{os.path.basename(args[0])} failed:\n' + r.stderr)
+    return r.stdout
+
+
+def assemble_obj(text, workdir, base):
     src = os.path.join(workdir, base + '.s')
     obj = os.path.join(workdir, base + '.o')
-    binf = os.path.join(workdir, base + '.bin')
     with open(src, 'w') as f:
         f.write(for_gnu_as(text))
-    r = subprocess.run([tool('as'), '-mthumb', '-o', obj, src],
-                       capture_output=True, text=True)
-    if r.returncode:
-        fail('assembly failed:\n' + r.stderr)
-    subprocess.run([tool('objcopy'), '-O', 'binary', obj, binf], check=True)
+    run([tool('as'), '-mthumb', '-o', obj, src])
+    return obj
+
+
+def to_binary(elf, workdir, base):
+    binf = os.path.join(workdir, base + '.bin')
+    run([tool('objcopy'), '-O', 'binary', elf, binf])
     with open(binf, 'rb') as f:
-        return f.read(), obj
+        return f.read()
 
 
-def header(game, model, what, fname):
-    tested = f' ({model.note[0].lower()}{model.note[1:-1]})' if model.note else ''
-    return [f'@ {game.name} for DB48x / DB50x {CREDIT}',
-            f'@ {what} for the {model.desc}{tested}.',
-            f'@ Load: "{fname}" RCL ASM \'{game.var}\' STO   '
-            f'Run: {game.var}',
-            f'@ Needs the special build of DB48x: {FIRMWARE}']
+def assemble(text, workdir, base='prog'):
+    """Assemble a source with every symbol defined: the machine code."""
+    return to_binary(assemble_obj(text, workdir, base), workdir, base)
 
 
-def state_file(game, model, code):
-    """A DB48x state file: RPL source run by Merge state. DB48x writes a
-    Code object as Code followed by an even number of hex digits."""
-    text = (f'@ {game.name} for DB48x / DB50x {CREDIT}\n'
-            f'@ Machine code for the {model.desc}, {len(code)} bytes.\n'
-            + (f'@ {model.note}\n' if model.note else '')
-            + f'@ Use Merge state to add {game.var} to your variables, '
-            f'then run {game.var}.\n'
-            f'Code {code.hex().upper()}\n'
-            f"'{game.var}' STO\n")
-    m = re.search(r'^Code[ \t\n]+([0-9A-Fa-f]+)(?=\s|$)', text, re.M)
-    if not m or len(m.group(1)) % 2 or bytes.fromhex(m.group(1)) != code:
+def link(obj, workdir, base, defs):
+    """Link at address 0 with the given symbol values: the machine code."""
+    elf = os.path.join(workdir, base + '.elf')
+    run([tool('ld'), '-Ttext=0', '-e', '0', '-o', elf, obj] +
+        [f'--defsym={k}=0x{v:X}' for k, v in defs.items()])
+    return to_binary(elf, workdir, base)
+
+
+def address_words(obj, symbols):
+    """Offsets of the words that hold DMCP or SDB addresses."""
+    out = run([tool('readelf'), '-rW', obj])
+    offsets = []
+    for line in out.splitlines():
+        m = re.match(r'^([0-9a-f]{8})\s+[0-9a-f]+\s+(\S+)\s+[0-9a-f]+\s+(\S+)',
+                     line)
+        if not m:
+            continue
+        off, kind, sym = int(m.group(1), 16), m.group(2), m.group(3)
+        if sym == '.text' and kind in ('R_ARM_ABS32', 'R_ARM_ABS16'):
+            continue        # A label's offset: the same on every model
+        if sym not in symbols:
+            fail(f'unexpected relocation {kind} against {sym} at {off:#x}')
+        if kind != 'R_ARM_ABS32':
+            fail(f'{sym} is used at {off:#x} in a way that is not a plain '
+                 f'word ({kind}): load it with ldr rX, ={sym}')
+        offsets.append(off)
+    if not offsets:
+        fail('found no DMCP addresses in the program')
+    return sorted(offsets)
+
+
+STUB = '''\
+ .syntax unified
+ .thumb
+ .cpu cortex-m4
+@ Put the right DMCP and SDB addresses in the program, then run it.
+@ The table has an entry for each address word: its offset in the
+@ program, its value on the DM42n / DM32, and its value on the DM42.
+start:
+ push {{r4, r5}}
+ ldr r1, =0xE000ED00     @ CPUID
+ ldr r1, [r1]
+ ubfx r1, r1, #4, #12    @ Part number
+ movw r2, #{m4:#x}       @ Cortex-M4: the original DM42
+ cmp r1, r2
+ ite eq
+ moveq r1, #8            @ The DM42 values
+ movne r1, #4            @ The DM42n / DM32 values
+ adr r2, table
+ adr r3, program
+loop:
+ cmp r2, r3
+ bhs done
+ ldr r4, [r2]            @ Offset of the word
+ ldr r5, [r2, r1]        @ Its value for this model
+ str r5, [r3, r4]
+ adds r2, #12
+ b loop
+done:
+ pop {{r4, r5}}
+ b program               @ Same registers as on entry: r0, r9, sp, lr
+ .ltorg
+ .balign 4
+table:
+{table}
+program:
+'''
+
+
+def stub_bytes(entries, workdir):
+    table = '\n'.join(f' .word 0x{o:X}, 0x{a:08X}, 0x{b:08X}'
+                      for o, a, b in entries)
+    stub = assemble(STUB.format(m4=CORTEX_M4, table=table), workdir, 'stub')
+    if len(stub) % 4:
+        fail('internal error: the stub is not a whole number of words')
+    return stub
+
+
+def patched(universal, stub_len, entries, column):
+    """What the stub leaves in memory on a model (column 1: DM42n / DM32,
+    column 2: DM42)."""
+    mem = bytearray(universal)
+    for e in entries:
+        struct.pack_into('<I', mem, stub_len + e[0], e[column])
+    return bytes(mem)
+
+
+def state_file(game, code):
+    """A DB48x state file that starts with the Code object itself (DB48x
+    writes Code followed by an even number of hex digits), then stores it."""
+    text = f"Code {code.hex().upper()}\n'{game.var}' STO\n"
+    m = re.match(r'^Code ([0-9A-F]+)\n', text)
+    if not m or bytes.fromhex(m.group(1)) != code:
         fail('internal error: the Code literal does not read back')
     return text
 
 
-def word_file(game, model, code, fname):
+def word_file(code):
     """The machine code as .word data for the calculator's ASM command."""
     padded = code + b'\0' * (-len(code) % 4)
     words = struct.unpack(f'<{len(padded) // 4}I', padded)
-    lines = header(game, model, 'The assembled program as data', fname)
-    lines += [f'@ {n}' for n in game.notes]
-    for i in range(0, len(words), 16):
-        lines.append(' .word ' + ','.join(f'0x{w:X}' for w in words[i:i + 16]))
-    return '\n'.join(lines) + '\n'
+    return ''.join(' .word ' + ','.join(f'0x{w:X}' for w in words[i:i + 16])
+                   + '\n' for i in range(0, len(words), 16))
 
 
-def compact_file(game, model, source, fname):
-    lines = header(game, model, 'Compact assembler source', fname)
-    if game.compact_note:
-        lines.append('@ ' + game.compact_note)
-    lines += [f'@ {n}' for n in game.notes]
-    return '\n'.join(lines) + '\n' + game.compact(source)
-
-
-def build(game, out, build_dir, models):
+def build(game, out, build_dir):
     os.makedirs(out, exist_ok=True)
     os.makedirs(build_dir, exist_ok=True)
     full = joined_source(game)
-    files = {f'{game.name}-source.s': full}
     lower = game.name.lower()
     with tempfile.TemporaryDirectory() as tmp:
-        for model in models:
-            source = set_model(game, full, model)
-            code, obj = assemble(source, tmp)
-            # Keep the binary (and the object, for symbols) for the tests
-            suffix = '' if model is MODELS[0] else '-' + model.key
-            shutil.copy(obj, os.path.join(build_dir, lower + suffix + '.o'))
-            with open(os.path.join(build_dir, lower + suffix + '.bin'), 'wb') as f:
-                f.write(code)
+        # The stripped source, for ASM on the DM42n / DM32
+        src_txt = strip_comments(set_model(game, full, DM42N))
+        if game.check:
+            game.check(src_txt)
+        if assemble(src_txt, tmp, 'stripped') != \
+                assemble(set_model(game, full, DM42N), tmp, 'full'):
+            fail('the stripped source does not give the same program')
 
-            names = {
-                'state': f'{game.name}-{model.label}.48s',
-                'words': f'{game.name}B-{model.label}.txt',
-                'compact': f'{game.name}-{model.label}.txt',
-            }
-            files[names['state']] = state_file(game, model, code)
-            files[names['words']] = word_file(game, model, code, names['words'])
-            files[names['compact']] = compact_file(game, model, source,
-                                                   names['compact'])
-            # The files given to ASM must give exactly the same program
-            for kind in ('words', 'compact'):
-                again, _ = assemble(files[names[kind]], tmp, 'check')
-                if again != code:
-                    fail(f'{names[kind]} does not assemble to the program')
-            print(f'{game.name} for the {model.desc}: {len(code)} bytes')
+        # One object with the addresses left open, linked for each model
+        obj = assemble_obj(undefine(game, full), tmp, 'open')
+        shutil.copy(obj, os.path.join(build_dir, lower + '.o'))
+        offsets = address_words(obj, game.symbols)
+        code = {m.key: link(obj, tmp, m.key,
+                            {s: m.addresses[s] for s in game.symbols})
+                for m in MODELS}
+        a, b = code['dm42n'], code['dm42']
+        if len(a) != len(b):
+            fail('internal error: the models have different layouts')
+        entries = [(o,) + struct.unpack_from('<I', a, o)
+                   + struct.unpack_from('<I', b, o) for o in offsets]
+        # Nothing else may differ between the models
+        if patched(b, 0, entries, 1) != a:
+            fail('internal error: the models differ outside the address words')
 
+        stub = stub_bytes(entries, tmp)
+        universal = stub + a
+        for col, m in ((1, DM42N), (2, DM42)):
+            if patched(universal, len(stub), entries, col) != stub + code[m.key]:
+                fail(f'internal error: the stub table is wrong for the {m.desc}')
+
+        bin_txt = word_file(universal)
+        if assemble(bin_txt, tmp, 'words') != universal:
+            fail('the .word file does not assemble to the program')
+
+        for name, data in ((lower + '.bin', a), (lower + '-dm42.bin', b),
+                           (lower + '-all.bin', universal)):
+            with open(os.path.join(build_dir, name), 'wb') as f:
+                f.write(data)
+
+    files = {f'{game.name}.48s': state_file(game, universal),
+             f'{game.name}_bin.txt': bin_txt,
+             f'{game.name}_src.txt': src_txt}
     for fname, text in files.items():
         with open(os.path.join(out, fname), 'w') as f:
             f.write(text)
-    for fname in sorted(files):
+    print(f'{game.name}: {len(a)} bytes, {len(entries)} address words, '
+          f'{len(stub)}-byte stub')
+    for fname in files:
         size = os.path.getsize(os.path.join(out, fname))
         print(f'  {os.path.join(out, fname)}  ({size} bytes)')
 
@@ -236,13 +366,10 @@ def main(game):
         description=f'Build {game.name} for the calculator.')
     ap.add_argument('--out', default=os.path.join(game.root, 'dist'),
                     help='folder for the release files (default dist/)')
-    ap.add_argument('--model', choices=[m.key for m in MODELS],
-                    help='build only this model (default: all)')
     ap.add_argument('--name', help=f'RPL variable name (default {game.var})')
     args = ap.parse_args()
     if args.name:
         if not re.fullmatch(r'[A-Za-z][A-Za-z0-9]*', args.name):
             fail('the name must be letters and digits, starting with a letter')
         game.var = args.name
-    models = [m for m in MODELS if args.model in (None, m.key)]
-    build(game, args.out, os.path.join(game.root, 'build'), models)
+    build(game, args.out, os.path.join(game.root, 'build'))

@@ -13,7 +13,8 @@
 @ Needs the special build of DB48x with the built-in assembler:
 @ https://github.com/gvessere/db48x/tree/built-in-assembler
 @ Storing a variable can move this code, so the only STO is the very last
-@ thing it does (a tail call to Evaluate). DM32/DM42n; DM42: DMCP = 0x08000201
+@ thing it does (a tail call to Evaluate). DM32/DM42n; the release program
+@ sets DMCP = 0x08000201 when it starts on a DM42 (see tools/gamebuild.py).
 
         DMCP            = 0x08000301
         LCD_WRITE_LINE  = DMCP + 32     @ void LCD_write_line(uint8_t *line)

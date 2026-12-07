@@ -53,29 +53,35 @@ says **Incompatible build ID**, load both again from the archive.
 ## Installing a game
 
 Download the game files from the
-[**latest release**](https://github.com/gvessere/db48-games/releases/latest).
-Every game comes with the same files, named for the calculator model:
+[**latest release**](https://github.com/gvessere/db48-games/releases/latest). Every game comes as three files:
 
 | File | What it is |
 |---|---|
-| `<Game>-DM42n-DM32.48s` | State file: load it with **Merge state**, no `ASM` step (DM42n and DM32; tested only on the DM42n) |
-| `<Game>-DM42.48s` | The same for the original DM42 |
-| `<Game>B-DM42n-DM32.txt`, `<Game>B-DM42.txt` | The program as `.word` data for `ASM` on the calculator. This is the smallest text to assemble, so use it when the source is too big for the calculator's memory |
-| `<Game>-DM42n-DM32.txt`, `<Game>-DM42.txt` | Compact assembler source for `ASM` on the calculator |
-| `<Game>-source.s` | The full source with all its comments |
-| `<Game>-<version>.zip` | All of the above |
+| `<Game>.48s` | The program, ready to run: one file for the DM42n, the DM32 and the original DM42. Load it with **Merge state**, or put it in the `library` folder (it starts with the program itself, no comment lines) |
+| `<Game>_bin.txt` | The same program as `.word` data for `ASM` on the calculator, on any of the three |
+| `<Game>_src.txt` | The source without its comments, for `ASM` on the DM42n or the DM32 |
 
 State files go in the calculator's `STATE` folder, text files in `DATA`.
 To assemble a text file on the calculator:
 
 ```
-"ChessB-DM42n-DM32.txt" RCL ASM 'Chess' STO
+"Chess_src.txt" RCL ASM 'Chess' STO
 ```
 
-then purge the text file to free its memory. Each game's page has the
-details: [Chess](chess/#install) (its compact source assembles on the
-DM42n; the state file or the `ChessB` file work everywhere),
-[Tetris](tetris/#install), [Bolt](bolt/#install).
+then purge the text file to free its memory. If `ASM` runs out of memory,
+use the `_bin.txt` file instead. Each game's page has the details:
+[Chess](chess/#install), [Tetris](tetris/#install), [Bolt](bolt/#install).
+
+### One program for every model
+
+The games call the calculator's system library (DMCP) at fixed addresses,
+which are different on the original DM42. The program in `<Game>.48s` and
+`<Game>_bin.txt` starts with a short stub that reads the processor's
+CPUID: on the DM42's Cortex-M4 it writes the DM42 addresses into the
+program, otherwise those of the DM42n / DM32, then runs the game. It does
+this each time the game starts, so the same file works on every model.
+The stub has been tested in an emulator; the DM42 and DM32 have not been
+tried on real hardware.
 
 ## Building on a PC
 
@@ -85,10 +91,11 @@ sources. Every game has the same layout:
 | Path | Contents |
 |---|---|
 | `<game>/src/` | The assembler sources |
-| `<game>/tools/build.py` | Builds the release files into `<game>/dist/` (all models), and the program for the tests into `<game>/build/` |
+| `<game>/tools/build.py` | Builds the three release files into `<game>/dist/`, and the programs for the tests into `<game>/build/` |
 | `<game>/tests/` | Tests that run the program in a Cortex-M4 emulator |
-| `tools/gamebuild.py` | The build shared by all games |
-| `build.py` | Builds every game into `dist/`, with one zip per game |
+| `tools/gamebuild.py` | The build shared by all games, with the start-up stub |
+| `tools/test_universal.py` | Runs each game's start-up stub in an emulator, as on each model |
+| `build.py` | Builds every game into `dist/` |
 
 You need Python 3 and the ARM binutils (`binutils-arm-none-eabi` on
 Debian/Ubuntu, `arm-none-eabi-binutils` on Homebrew); the tests also need
@@ -97,12 +104,14 @@ Debian/Ubuntu, `arm-none-eabi-binutils` on Homebrew); the tests also need
 ```
 python3 build.py            # every game -> dist/
 python3 build.py --test     # and run the tests
-python3 chess/tools/build.py --model dm42   # one game, one model
+python3 chess/tools/build.py   # one game
 ```
 
 The build assembles each program with GNU `as`, which gives the same bytes
-as the calculator's `ASM` for this code, and checks that the compact source
-and the `B` file assemble to exactly the same program.
+as the calculator's `ASM` for this code. It checks that the stripped source
+gives the same program as the full one, that the stub's table turns the
+release program into exactly each model's program, and that the
+`_bin.txt` file assembles back to the release program.
 
 ### Releases
 
