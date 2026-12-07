@@ -36,14 +36,16 @@
 @
 @  HOW THE PROGRAM IS ORGANISED
 @  ----------------------------
-@  The source is seven files joined in this order by tools/build.py:
+@  The source is nine files joined in this order by tools/build.py:
 @    head.s    this file: constants, the memory map, start and quit
 @    engine.s  the chess engine: board, move generation, search
+@    evaldata.s evaluation and move tables, levels (generated)
 @    ui.s      keys, power, drawing, the board, the panel, the game loop
 @    players.s the player names: the list, choosing, typing a new name
 @    history.s the list of past games, their replay and resuming them
 @    save.s    the ChessGame and ChessGames variables
 @    data.s    font, piece pictures and title lettering (generated)
+@    end.s     a label at the end of the program
 @
 @  HOW IT RUNS ON THE CALCULATOR
 @  -----------------------------
@@ -64,6 +66,8 @@
 @  So [r11, #U_LEVEL] is the level, [r11, #HIST] the move history, etc.
 @  The first 128 bytes are the chess board itself (0x88 layout, see
 @  engine.s), which is why squares can be read with ldrb rX, [r11, sq].
+@  While the machine thinks, the search also uses a bigger scratch area
+@  in RPL memory, borrowed as a text object (with_scratch in engine.s).
 @
 @  Register use, everywhere in the program:
 @    r11  the work area (never changed after start)
@@ -148,15 +152,21 @@
         .equ NODES, 136         @ Positions searched (to poll the keys)
         .equ BEST, 140          @ Best move found at the root of the search
         .equ MSP, 144           @ Move stack pointer: free space in MOVES
+        .equ U_NOISE, 148       @ Evaluation noise of the level (centipawns)
+        .equ U_GPLY, 152        @ Plies of the game before the search root
         .equ ABORT, 156         @ 1 when the search must stop now
+        .equ U_SDELTA, 160      @ Move list entry + this = its ordering score
+        .equ U_TTB, 164         @ Hash table: first entry
         .equ TEXT, 168          @ 70-byte position text for parse
+        .equ U_MBASE, 240       @ Where the move lists of a search start
+        .equ U_MLIM, 244        @ gen stops before this address
 @ Game and screen
         .equ U_BASE, 256        @ Address of the code (labels are offsets)
         .equ U_LCD, 260         @ Screen line 0
         .equ U_CUR, 264         @ Cursor, as a square on the screen 0..63
         .equ U_SEL, 268         @ Picked square (board 0..63), -1 if none
         .equ U_HUMAN, 272       @ Your colour, 0 or 8, 16 for two players
-        .equ U_LEVEL, 276       @ 1..5
+        .equ U_LEVEL, 276       @ 1..10
         .equ U_FLIP, 280        @ 1 if the board is turned around
         .equ U_NHIST, 284       @ Moves in the history
         .equ U_LAST, 288        @ Last move, 0 if none
@@ -195,7 +205,8 @@
         .equ U_HCACHE, 504      @ First row in the row cache, -1 if none
 @ Big areas
         .equ MOVES, 512         @ Move lists of the search, 2 bytes a move,
-        .equ MLIMIT, 1472       @ up to here (gen stops before it)
+        .equ MLIMIT, 1096       @ gen makes no list starting after this
+                                @ (a list takes up to 440 bytes)
         .equ HIST, 1536         @ Every move of the game, 2 bytes each
         .equ HISTMAX, 600       @ Longest game kept (plies)
 @ Player names and other things that did not fit below 512
@@ -216,7 +227,23 @@
                                 @ the RPL stack (see log_game)
         .equ U_GREPL, 3028      @ 1 if that list holds all the games and
                                 @ replaces ChessGames (after a resume)
-        .equ WORK, 3072         @ Size of the whole work area
+@ The position state that make keeps up to date along with the board.
+@ The search saves these nine words (STATEW bytes) and puts them back
+@ after unmake_board
+        .equ HASH1, 3032        @ Hash key of the position (two words, see zx)
+        .equ HASH2, 3036
+        .equ PSQS, 3040         @ Material and squares, mg * 65536 + eg
+        .equ COUNTS, 3044       @ Phase of each side, bishops (see cnt)
+        .equ HMC, 3048          @ Plies since the last capture or pawn move
+        .equ OCCW, 3052         @ Squares of the white pieces: bit n is
+        .equ OCCB, 3060         @ square n (0..63, a8 first), 2 words each
+        .equ STATEW, 36
+        .equ U_SCR, 3068        @ Scratch area of the search (see SC_)
+        .equ U_TTMASK, 3072     @ Hash table entries - 1
+        .equ U_TLIM, 3076       @ Search time limit (ms)
+        .equ U_TSOFT, 3080      @ No new iteration after this time (ms)
+        .equ U_MAXD, 3084       @ Deepest iteration
+        .equ WORK, 3088         @ Size of the whole work area
 @ (Offsets added to r11 with add must be ARM modified immediates: a byte
 @ shifted left, like 3072 = 0xC0 << 4. Those used with ldr/str need not.)
 @ Areas shared while nothing else uses them
@@ -231,7 +258,19 @@
 @ Search constants. Scores are in centipawns (a pawn is 100).
         .equ INF, 32000         @ Bigger than any score
         .equ MATE, 30000        @ Mate score, minus the plies to reach it
-        .equ MAXPLY, 24         @ Deepest ply of the capture search
+        .equ MAXPLY, 48         @ Deepest ply of the search
+        .equ F_CHECK, 0x100     @ search flags with the ply: in check,
+        .equ F_NONULL, 0x200    @ no null move (the last move was one)
+@ Scratch area of the search, at U_SCR (see with_scratch in engine.s)
+        .equ SC_HIST, 0         @ History scores, piece (16) x square (64)
+        .equ SC_KILL, 2048      @ Two killer moves per ply
+        .equ SC_REP, 2304       @ Hash keys of the positions, 256 (repetitions)
+        .equ SC_BOARD, 3328     @ Copy of the position (prep)
+        .equ SC_SCORES, 3584    @ Ordering scores of the moves
+        .equ SC_MOVES, 5632     @ Move lists (2048 bytes)
+        .equ FIXED, 7680        @ Hash table, 8 bytes an entry, from here
+        .equ STACKSCR, 5664     @ Scratch taken on the stack if memory is low
+        .equ RESERVE, 6144      @ RPL memory always left free
 
 @ Screen layout. The screen is 400 x 240 pixels, 1 bit per pixel.
         .equ FW, 9              @ Font: 9x15 bold
@@ -279,6 +318,10 @@ here:
         str r0, [r11, #U_REPLAY]
         add r0, r11, #MOVES     @ The move stack starts empty
         str r0, [r11, #MSP]
+        add r0, r11, #MLIMIT
+        str r0, [r11, #U_MLIM]
+        movs r0, #0             @ Fifty-move count of the position
+        str r0, [r11, #HMC]
         ldr r1, =SDB            @ No clock wakeups while we run: the
         ldr r0, [r1]            @ calculator only wakes up for keys
         and r2, r0, #ST_CLK_WKUP_ENABLE

@@ -560,11 +560,20 @@ ml_cmp:
         movs r0, #0
         pop {r4, pc}
 ml_digit:
-        ldrb r0, [r0]           @ Then the level digit 1..5
-        subs r0, #48
+        ldrb r1, [r0]           @ Then the level: 1..9, or 10
+        subs r1, #48
+        ldrb r2, [r0, #1]
+        cmp r1, #1
+        bne ml_one
+        cmp r2, #48
+        bne ml_one
+        movs r0, #10
+        pop {r4, pc}
+ml_one:
+        mov r0, r1
         cmp r0, #1
         blt ml_none
-        cmp r0, #5
+        cmp r0, #9
         ble ml_done
 ml_none:
         movs r0, #0

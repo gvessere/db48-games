@@ -18,8 +18,8 @@ from minify import minify           # noqa: E402
 
 GAME = gamebuild.Game(
     name='Chess', var='Chess', root=os.path.dirname(HERE),
-    sources=['head.s', 'engine.s', 'ui.s', 'players.s', 'history.s',
-             'save.s', 'data.s'],
+    sources=['head.s', 'engine.s', 'evaldata.s', 'ui.s', 'players.s',
+             'history.s', 'save.s', 'data.s', 'end.s'],
     compact=minify, symbols=('DMCP', 'SDB'),
     compact_note='Too big for ASM on the calculator: use the ChessB file.',
     notes=['Unfinished game in ChessGame, all games in ChessGames.'])

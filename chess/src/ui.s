@@ -184,7 +184,7 @@ now_ms:
         bx r3
 
 @ Called by the search every 1024 positions: EXIT stops it, and so does
-@ thinking for more than 30 seconds
+@ thinking for longer than U_TLIM
 @ Any other key pressed while thinking is taken out of the buffer and
 @ ignored. Sets ABORT = 1 to stop; search then unwinds without scores.
 poll:
@@ -201,7 +201,7 @@ pl_time:
         bl now_ms
         ldr r1, [r11, #U_T0]    @ Time since the search started
         subs r0, r0, r1
-        movw r1, #30000
+        ldr r1, [r11, #U_TLIM]
         cmp r0, r1
         blo pl_done
 pl_stop:
@@ -1690,7 +1690,7 @@ refresh_panel:
 @  continues the unfinished game if there is one (then F1 starts a new
 @  one), otherwise it starts a new game. F2 lists the past games.
 @  Keys: 1 2 3 choose the side (U_NEWSIDE 0, 8, 16), + - or the arrows
-@  change the level (1..5), 4 and 5 choose the players. Each change
+@  change the level (1..10), 4 and 5 choose the players. Each change
 @  redraws the screen.
 @    r4 side or counter    r5 x of a piece, or y of a line
 @ ----------------------------------------------------------------------------
@@ -1776,13 +1776,26 @@ ts_rank:
         ldr r2, =STR_LEVEL
         movs r3, #0
         bl text_at
-        movs r0, #92            @ The level digit, white on black
-        movs r1, #121
+        movs r0, #92            @ The level, white on black: one digit,
+        movs r1, #121           @ or 1 then 0 for level 10
         ldr r2, [r11, #U_LEVEL]
         adds r2, #48
+        cmp r2, #58
+        bne ts_lv1
+        movs r2, #49
         movs r3, #2
         bl draw_char
-        movs r0, #110
+        movs r0, #101
+        movs r1, #121
+        movs r2, #48
+ts_lv1:
+        movs r3, #2
+        bl draw_char
+        movs r0, #110           @ + / - after it
+        ldr r1, [r11, #U_LEVEL]
+        cmp r1, #10
+        it eq
+        moveq r0, #119
         movs r1, #121
         ldr r2, =STR_PLUSMINUS
         movs r3, #0
@@ -1891,11 +1904,11 @@ ts_k5:
         b ts_draw
 ts_kup:
         ldr r1, [r11, #U_LEVEL]
-        cmp r0, #K_ADD          @ + or up: level up, at most 5
+        cmp r0, #K_ADD          @ + or up: level up, at most 10
         it ne
         cmpne r0, #K_UP
         bne ts_kdn
-        cmp r1, #5
+        cmp r1, #10
         it lt
         addlt r1, #1
         str r1, [r11, #U_LEVEL]
@@ -2491,126 +2504,51 @@ uo_none:
         .ltorg
 
 @ ----------------------------------------------------------------------------
-@  Thinking: iterative deepening up to the level -> r0 = move
-@ ----------------------------------------------------------------------------
-@  Searches 1 ply deep, then 2, ... up to the level. Each pass is quick
-@  compared with the next, and puts the best move of the previous pass
-@  first (BEST), which makes the next pass faster. The answer is the
-@  best move of the last pass that finished (U_BDONE): a pass stopped
-@  by EXIT or the 30 s limit (poll) is thrown away. No new pass starts
-@  after 8 seconds, since it would probably not finish in time.
-@    r4 level    r5 depth of this pass
+@  think: the machine's move at its level -> r0 = move
+@  lvltab (evaldata.s) gives, for each level, the deepest iteration, the
+@  evaluation noise and the time budget: think_core (engine.s) starts no
+@  new iteration after half of it, and poll stops at all of it.
 @ ----------------------------------------------------------------------------
 think:
-        push {r4-r6, lr}
-        bl now_ms
-        str r0, [r11, #U_T0]    @ Start time for poll and the 8 s rule
-        movs r0, #0
-        str r0, [r11, #ABORT]
-        str r0, [r11, #BEST]
-        str r0, [r11, #U_BDONE]
-        str r0, [r11, #NODES]
-        add r0, r11, #MOVES
-        str r0, [r11, #MSP]
-        ldr r4, [r11, #U_LEVEL]
-        movs r5, #1
-th_loop:
-        mov r0, r5              @ search(depth, -INF, INF, ply 0)
-        ldr r1, =-INF
-        ldr r2, =INF
-        movs r3, #0
-        bl search
-        ldr r0, [r11, #ABORT]
-        cmp r0, #0
-        bne th_done             @ Stopped: keep the previous answer
-        ldr r0, [r11, #BEST]    @ This pass finished: its move counts
-        str r0, [r11, #U_BDONE]
-        bl now_ms               @ Don't start a new pass after 8 s
-        ldr r1, [r11, #U_T0]
-        subs r0, r0, r1
-        movw r1, #8000
-        cmp r0, r1
-        bhi th_done
-        adds r5, #1
-        cmp r5, r4
-        ble th_loop
-th_done:
+        push {r4, lr}
+        ldr r0, [r11, #U_LEVEL]
+        subs r0, #1
+        ldr r1, =lvltab
+        ldr r2, [r11, #U_BASE]
+        add r1, r1, r2
+        ldr r1, [r1, r0, lsl #2] @ depth | noise << 8 | seconds << 16
+        uxtb r0, r1
+        str r0, [r11, #U_MAXD]
+        ubfx r0, r1, #8, #8
+        str r0, [r11, #U_NOISE]
+        ubfx r0, r1, #16, #8
+        movw r2, #1000
+        mul r0, r0, r2
+        str r0, [r11, #U_TLIM]
+        lsr r0, r0, #1
+        str r0, [r11, #U_TSOFT]
+        ldr r0, =think_core
+        bl with_scratch
+        mov r4, r0
         bl flush_keys           @ Keys pressed while thinking are dropped
-        ldr r0, [r11, #U_BDONE]
-        cmp r0, #0              @ Even the first pass was stopped: take
-        it eq                   @ whatever it had found
-        ldreq r0, [r11, #BEST]
-        pop {r4-r6, pc}
+        mov r0, r4
+        pop {r4, pc}
 
-@ Suggestions: the three best moves, searched 3 plies deep. Each move is
-@ searched with the third best score so far as its lower bound
-@ Each legal move is played and its reply searched 2 plies deep (3 in
-@ all). Once three moves are listed, a move only needs searching well
-@ enough to tell whether it beats the third one, so the search window
-@ is (-INF, -third score) for the reply, which cuts most of the work.
-@ The list U_HINTM / U_HINTS is kept sorted, best first, by add_hint.
-@    r4 scan pointer    r5 end of the list    r6 move    r7 undo
-@    r8 score of the move    r10 score to beat
+@ ----------------------------------------------------------------------------
+@  suggest: the three best moves for the side to move, in U_HINTM and
+@  U_HINTS (see suggest_core in engine.s), at most 20 seconds
 @ ----------------------------------------------------------------------------
 suggest:
-        push {r4-r8, r10, lr}
-        bl now_ms
-        str r0, [r11, #U_T0]
+        push {r4, lr}
         movs r0, #0
-        str r0, [r11, #ABORT]
-        str r0, [r11, #U_HINTN]
-        str r0, [r11, #NODES]
-        add r4, r11, #MOVES     @ The root move list at the bottom of
-        mov r0, r4              @ MOVES, the search uses what follows
-        movs r1, #0
-        bl gen
-        mov r5, r0
-        str r5, [r11, #MSP]
-sg_loop:
-        cmp r4, r5
-        bhs sg_done
-        ldrh r6, [r4]
-        adds r4, #2
-        mov r0, r6
-        bl make
-        mov r7, r0
-        bl illegal_check
-        cmp r0, #0
-        bne sg_un               @ Illegal: skip it
-        ldr r10, =-INF          @ r10 = score to beat
-        ldr r0, [r11, #U_HINTN]
-        cmp r0, #3
-        blt sg_search           @ Fewer than three: anything goes in
-        ldr r10, [r11, #U_HINTS + 8] @ else beat the third
-sg_search:
-        movs r0, #2             @ The reply, 2 plies deep, ply 1
-        ldr r1, =-INF
-        rsbs r2, r10, #0
-        movs r3, #1
-        bl search
-        rsbs r8, r0, #0         @ r8 = score of this move
-        mov r0, r6
-        mov r1, r7
-        bl unmake
-        ldr r0, [r11, #ABORT]
-        cmp r0, #0
-        bne sg_done             @ EXIT or too long: show what we have
-        cmp r8, r10
-        ble sg_loop             @ Not good enough for the list
-        mov r0, r6              @ Insert in the sorted list
-        mov r1, r8
-        bl add_hint
-        b sg_loop
-sg_un:
-        mov r0, r6
-        mov r1, r7
-        bl unmake
-        b sg_loop
-sg_done:
-        add r0, r11, #MOVES
-        str r0, [r11, #MSP]
+        str r0, [r11, #U_NOISE]
+        movw r0, #20000
+        str r0, [r11, #U_TLIM]
+        ldr r0, =suggest_core
+        bl with_scratch
         bl flush_keys
-        pop {r4-r8, r10, pc}
+        pop {r4, pc}
+        .ltorg
 
 @ ----------------------------------------------------------------------------
 @  add_hint: r0 = move, r1 = score: insert into the list of the three

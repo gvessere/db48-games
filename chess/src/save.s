@@ -306,12 +306,13 @@ side_of_char:                   @ r0 = w, b or 2: set the side and start
         pop {r4, pc}
 
 @ level_flip: r0 = level digit, r1 = flip digit (characters): set them,
-@ ignoring a level outside 1..5
+@ ignoring a level outside 1..10 (level 10 is written ':', the character
+@ after 9)
 level_flip:                     @ r0 = level digit, r1 = flip digit
         subs r0, #48
         cmp r0, #1
         blt lf_flip
-        cmp r0, #5
+        cmp r0, #10
         bgt lf_flip
         str r0, [r11, #U_LEVEL]
 lf_flip:
@@ -536,7 +537,7 @@ build_save:                     @ Push the ChessGame text -> r0 = 0
         it eq
         moveq r0, #50           @ 2
         bl cw_char
-        ldr r0, [r11, #U_LEVEL] @ Level digit
+        ldr r0, [r11, #U_LEVEL] @ Level digit (':' for 10)
         adds r0, #48
         bl cw_char
         ldr r0, [r11, #U_FLIP]  @ Flip digit

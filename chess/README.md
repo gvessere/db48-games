@@ -74,11 +74,11 @@ Run the game with `Chess`.
 
 | File | Size | What it is |
 |---|---|---|
-| `Chess-DM42n-DM32.48s` | 39 KB | State file: the program as a `Code` object, for Merge state (DM42n, DM32; tested only on the DM42n) |
-| `Chess-DM42.48s` | 39 KB | The same for the original DM42 |
-| `ChessB-DM42n-DM32.txt`, `ChessB-DM42.txt` | 51 KB | The program as `.word` data: this is the file to give `ASM` on the calculator |
-| `Chess-DM42n-DM32.txt`, `Chess-DM42.txt` | 70 KB | Compact assembler source: no comments, short names. Too big to assemble on the calculator |
-| `Chess-source.s` | 237 KB | Full source with detailed comments, all of `src/` joined |
+| `Chess-DM42n-DM32.48s` | 52 KB | State file: the program as a `Code` object, for Merge state (DM42n, DM32; tested only on the DM42n) |
+| `Chess-DM42.48s` | 52 KB | The same for the original DM42 |
+| `ChessB-DM42n-DM32.txt`, `ChessB-DM42.txt` | 67 KB | The program as `.word` data: this is the file to give `ASM` on the calculator |
+| `Chess-DM42n-DM32.txt`, `Chess-DM42.txt` | 93 KB | Compact assembler source: no comments, short names. Too big to assemble on the calculator |
+| `Chess-source.s` | 293 KB | Full source with detailed comments, all of `src/` joined |
 
 All of them describe the same program. They are built from `src/` by
 `tools/build.py` (see [Building](#building)).
@@ -90,7 +90,7 @@ Title screen:
 | Key | Action |
 |---|---|
 | 1, 2, 3 | Play White or Black against Chess, or two players |
-| + / − | Level 1–5 |
+| + / − | Level 1–10 |
 | 4 | Choose the player (White in a two-player game) |
 | 5 | Choose the Black player (two-player games) |
 | ENTER | Start, or continue the unfinished game |
@@ -111,6 +111,53 @@ In a game:
 | EXIT while it thinks | Play now |
 
 Pawns always promote to queens.
+
+### Levels
+
+| Level | How it plays |
+|---|---|
+| 1 | Looks 1 move ahead and misjudges positions on purpose (by up to 1.5 pawns) |
+| 2 | 2 moves ahead, misjudges by up to 0.8 pawn |
+| 3 | 3 moves ahead, up to 0.4 pawn |
+| 4 | 4 moves ahead, up to 0.15 pawn |
+| 5 | Thinks about 2 seconds a move, as deep as it gets |
+| 6 | About 5 seconds |
+| 7 | About 10 seconds |
+| 8 | About 20 seconds |
+| 9 | About 40 seconds |
+| 10 | About 60 seconds |
+
+Levels 1 to 4 are quick and make mistakes a beginner can punish; the
+mistakes are the same each time in the same position. From level 5 on,
+the engine searches one move deeper at a time and starts no new pass
+after half its time, so it usually answers sooner than the time given;
+it stops at the full time in any case. EXIT plays the best move found so
+far.
+
+### The engine
+
+The engine searches with alpha-beta and the usual techniques of today's
+chess programs: a hash table of positions already searched (Zobrist
+keys), iterative deepening with aspiration windows, principal variation
+search, null-move pruning, late-move reductions, futility pruning, check
+extensions, killer moves and a history table for move ordering, and a
+capture search at the end of each line. It knows draws by repetition and
+by the fifty-move rule. Its evaluation adds material and square bonuses
+for the middle game and the end game, blended by how much material is
+left, plus a bishop pair bonus; all of it is updated move by move rather
+than recomputed.
+
+The hash table and the other tables of the search need more memory than
+native code has on its own, so while it thinks the program borrows RPL
+memory: it pushes a large text on the stack, uses its bytes, and drops it
+before it moves. It takes up to 64 KB and always leaves 6 KB free; with
+less free memory it still plays, only with a smaller table (or none).
+
+Compared with the previous version (5 levels, fixed depth), it searches
+about 19 times fewer positions to look 5 moves ahead, and each position
+costs about 40% less work, so in the same time it looks 2 or 3 moves
+further. Given the same thinking time in the emulator, it scored 7.5 out
+of 8 against the previous version.
 
 ### Players
 
@@ -199,17 +246,23 @@ display and timers off); EXIT/ON wakes it with the game as it was.
 | Path | Contents |
 |---|---|
 | `src/head.s` | Settings, memory layout, startup, main loop, quit |
-| `src/engine.s` | 0x88 board, move generator, alpha-beta search with quiescence |
+| `src/engine.s` | 0x88 board, move generator, search, evaluation, the memory borrowed for the search |
+| `src/evaldata.s` | Evaluation and move tables, the levels (generated) |
 | `src/ui.s` | Screen, keys, board drawing, animation, panel, title, power handling |
 | `src/players.s` | `ChessPlayers`, choosing players, typing names, the game's names, date and time |
 | `src/history.s` | `ChessGames` records: the list of past games, the replay and resuming |
 | `src/save.s` | `ChessGame` load/save and recording games |
 | `src/data.s` | Font, piece sprites and title lettering (generated) |
+| `src/end.s` | The end of the program |
 | `tools/build.py` | Builds the release files into `dist/` and the test program into `build/` |
 | `tools/minify.py` | Makes the compact source |
 | `tools/gendata.py`, `tools/sprites.py` | Generate `src/data.s` |
+| `tools/geneval.py` | Generates `src/evaldata.s`: evaluation tables and level settings |
 | `tests/emu.py` | Unicorn emulator with DMCP and DB48x API stubs |
 | `tests/test_game.py`, `tests/test_v4.py`, `tests/test_resume.py` | Full games, players, records, list and replay, resuming, undo, saves, auto-off |
+| `tests/test_engine.py` | Engine against python-chess: move generation (perft), position state, checks and pins, tactics |
+| `tests/bench.py`, `tests/profile.py` | Positions searched and instructions executed, per position and per routine |
+| `tests/match.py` | Plays this engine against another build with the same compute per move |
 | `tests/demo_screens.py` | Makes `screenshots.png` |
 
 The source is commented throughout. `src/head.s` starts with how the
@@ -239,7 +292,7 @@ Build and test on a PC (also needs Python 3 with `unicorn`, `pillow` and
 
 ```
 python3 tools/build.py
-for t in game v4 resume; do python3 tests/test_$t.py; done
+for t in engine game v4 resume; do python3 tests/test_$t.py; done
 ```
 
 `CHESS_MODEL=dm42` makes the emulator use the original DM42's addresses,

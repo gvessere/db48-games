@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+# Engine checks in the emulator, against python-chess:
+#   - make keeps the position state (hash keys, material and squares,
+#     phase and bishops, fifty-move count) equal to what init_hash works
+#     out from the board, along random games
+#   - unmake puts everything back
+#   - legal move generation matches python-chess (perft to depth 3)
+#   - the search finds mates and wins material in test positions, and
+#     sees draws by repetition
+#
+#   python3 tests/test_engine.py
+import os, sys, random, struct
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bench import Engine, OFF, fen_text, sq88_name
+import chess
+
+STATE = ['HASH1', 'HASH2', 'PSQS', 'COUNTS', 'HMC']
+
+
+def to88(sq):
+    return (7 - chess.square_rank(sq)) * 16 + chess.square_file(sq)
+
+
+def emove(m):
+    return to88(m.from_square) | to88(m.to_square) << 7
+
+
+def state(e):
+    return [e.word(OFF[n]) for n in STATE]
+
+
+def board_bytes(e):
+    return bytes(e.mu.mem_read(e.r11, 136))
+
+
+def check_state(e, where):
+    before = state(e)
+    hmc = before[4]
+    e.call('init_hash')
+    after = state(e)
+    assert after[:4] == before[:4], (where, before, after)
+    assert after[4] == hmc
+
+
+def random_games(e, games=12, plies=120):
+    rnd = random.Random(1)
+    n = 0
+    for g in range(games):
+        b = chess.Board()
+        e.set_position(b.fen())
+        for p in range(plies):
+            moves = [m for m in b.legal_moves
+                     if not m.promotion or m.promotion == chess.QUEEN]
+            if not moves:
+                break
+            m = rnd.choice(moves)
+            saved = board_bytes(e), state(e)
+            undo = e.call('make', emove(m))
+            check_state(e, (g, p, b.fen(), m.uci()))
+            assert e.word(OFF['HMC']) == (b.halfmove_clock + 1
+                                          if not (b.is_capture(m) or
+                                                  b.piece_type_at(m.from_square) == chess.PAWN)
+                                          else 0), (b.fen(), m)
+            # unmake puts back the board and the whole state
+            e.call('unmake', emove(m), undo)
+            assert (board_bytes(e), state(e)) == saved, (b.fen(), m.uci())
+            e.call('make', emove(m))
+            b.push(m)
+            assert e.mu.mem_read(e.r11, 128) == expected_board(b), b.fen()
+            n += 1
+    print(f'make/unmake state: {n} moves OK')
+
+
+def expected_board(b):
+    out = bytearray(128)
+    for sq, p in b.piece_map().items():
+        out[to88(sq)] = p.piece_type | (8 if p.color == chess.BLACK else 0)
+    return out
+
+
+def legal_moves(e):
+    """Legal moves of the engine: gen, then make + illegal_check"""
+    base = e.r11 + OFF['MOVES']
+    e.word(OFF['MSP'], base)
+    end = e.call('gen', base, 0)
+    out = []
+    for a in range(base, end, 2):
+        mv = struct.unpack('<H', bytes(e.mu.mem_read(a, 2)))[0]
+        u = e.call('make', mv)
+        bad = e.call('illegal_check')
+        e.call('unmake', mv, u)
+        if not bad:
+            out.append(mv)
+    return out
+
+
+def check_mstat(e, games=30, plies=100):
+    """mstat (legal? check?) against illegal_check and in_check"""
+    rnd = random.Random(2)
+    n = 0
+    for g in range(games):
+        b = chess.Board()
+        e.set_position(b.fen())
+        for p in range(plies):
+            if b.is_game_over():
+                break
+            incheck = e.call('in_check')
+            base = e.r11 + OFF['MOVES']
+            e.word(OFF['MSP'], base)
+            for mode in (0, 2):
+                end = e.call('gen', base, mode)
+                for a in range(base, end, 2):
+                    mv = struct.unpack('<H', bytes(e.mu.mem_read(a, 2)))[0]
+                    u = e.call('make', mv)
+                    got = e.call('mstat', mv, u, incheck)
+                    if e.call('illegal_check'):
+                        want = 2
+                    else:
+                        want = e.call('in_check')
+                    e.call('unmake', mv, u)
+                    if mode == 2 and (u >> 24) & 3 == 2 and got == 2:
+                        continue        # castling tests left to mstat
+                    assert got == want, (b.fen(), sq88_name(mv & 0x7F) +
+                                         sq88_name(mv >> 7), got, want)
+                    n += 1
+            moves = [m for m in b.legal_moves
+                     if not m.promotion or m.promotion == chess.QUEEN]
+            m = rnd.choice(moves)
+            e.call('make', emove(m))
+            b.push(m)
+    print(f'mstat: {n} moves OK')
+
+
+def perft(e, b, depth):
+    if depth == 0:
+        return 1
+    mine = sorted(legal_moves(e))
+    theirs = sorted(emove(m) for m in b.legal_moves
+                    if not m.promotion or m.promotion == chess.QUEEN)
+    assert mine == theirs, (b.fen(), set(mine) ^ set(theirs))
+    n = 0
+    for m in b.legal_moves:
+        if m.promotion and m.promotion != chess.QUEEN:
+            continue
+        u = e.call('make', emove(m))
+        b.push(m)
+        n += perft(e, b, depth - 1)
+        b.pop()
+        e.call('unmake', emove(m), u)
+    return n
+
+
+def perfts(e):
+    for fen, d in [
+            (chess.STARTING_FEN, 3),
+            ('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 2),
+            ('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', 3),
+            ('r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1', 2),
+            ('rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8', 2)]:
+        b = chess.Board(fen)
+        e.set_position(fen)
+        n = perft(e, b, d)
+        print(f'perft {d} {n:6d}  {fen}')
+
+
+def best(e, fen, depth):
+    e.set_position(fen)
+    mv, nodes, _ = e.think(depth)
+    return sq88_name(mv & 0x7F) + sq88_name(mv >> 7), nodes
+
+
+def tactics(e):
+    cases = [
+        # mate in 1 and 2 (checked with python-chess)
+        ('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', 4, {'d1d8'}),
+        ('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', 3, {'h5f7'}),
+        ('r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 1', 4, {'d5f6'}),
+        # win a piece / the queen
+        ('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3', 3, {'f3f7'}),
+        ('4k3/8/8/3q4/8/8/3R4/3K4 w - - 0 1', 4, {'d2d5'}),
+        ('k7/8/1K6/8/8/8/8/7R w - - 0 1', 4, {'h1h8'}),
+    ]
+    for fen, d, want in cases:
+        mv, nodes = best(e, fen, d)
+        print(f'{"OK " if mv in want else "BAD"} d{d} {mv} (want {"/".join(want)}) '
+              f'nodes {nodes}  {fen}')
+        assert mv in want
+
+
+def levels(e):
+    """Level 10 in saves (':') and in names (Chess level 10)"""
+    buf = e.r11 + OFF['U_BUF']
+    for name, want in ((b'Chess level 10\0', 10), (b'Chess level 7\0', 7),
+                       (b'Chess level 1\0', 1), (b'Chess level 0\0', 0),
+                       (b'Gery\0', 0)):
+        e.mu.mem_write(buf, name)
+        assert e.call('machine_level', buf) == want, name
+    for ch, want in ((':', 10), ('9', 9), ('1', 1), (';', 1)):
+        e.word(OFF['U_LEVEL'], 1)
+        e.call('level_flip', ord(ch), ord('0'))
+        assert e.word(OFF['U_LEVEL']) == want, ch
+    e.word(OFF['U_LEVEL'], 10)
+    e.call('put_machine', buf)
+    assert bytes(e.mu.mem_read(buf, 14)) == b'Chess level 10'
+    print('levels 1..10 in saves and names OK')
+
+
+def manual_scratch(e, gply, hmc):
+    """Set up a scratch area by hand (what with_scratch does), for calling
+    search directly"""
+    scr = 0x20140000
+    e.word(OFF['U_SCR'], scr)
+    e.word(OFF['U_TTB'], scr + OFF['FIXED'])
+    e.word(OFF['U_TTMASK'], 1023)
+    e.mu.mem_write(scr, b'\0' * (OFF['FIXED'] + 8192))
+    e.word(OFF['U_MBASE'], scr + OFF['SC_MOVES'])
+    e.word(OFF['MSP'], scr + OFF['SC_MOVES'])
+    e.word(OFF['U_MLIM'], scr + OFF['SC_MOVES'] + 2048 - 440)
+    e.word(OFF['U_SDELTA'], OFF['SC_SCORES'] - OFF['SC_MOVES'])
+    e.word(OFF['U_GPLY'], gply)
+    e.word(OFF['HMC'], hmc)
+    e.word(OFF['ABORT'], 0)
+    e.word(OFF['BEST'], 0)
+    e.word(OFF['U_NOISE'], 0)
+    e.word(OFF['U_TLIM'], 10**9)
+    return scr
+
+
+def repetition(e):
+    """Going back to a position of the game is a draw for the search"""
+    # White, a queen down, can repeat a position of the game with Nc3
+    fen = '3q2k1/8/8/8/8/8/8/1N5K w - - 0 1'
+    e.set_position(fen)
+    m = emove(chess.Move.from_uci('b1c3'))
+    u = e.call('make', m)
+    h = e.word(OFF['HASH1'])
+    e.call('unmake', m, u)
+    INF = 32000
+    for seen in (False, True):
+        e.set_position(fen)
+        scr = manual_scratch(e, 10, 10)
+        if seen:        # the position after Nc3 was there 4 plies earlier
+            e.mu.mem_write(scr + OFF['SC_REP'] + 4 * 7, struct.pack('<I', h & 0xFFFFFFFF))
+        sc = e.call('search', 3, -INF & 0xFFFFFFFF, INF, 0)
+        sc = sc - (1 << 32) if sc >= 1 << 31 else sc
+        best = e.word(OFF['BEST'])
+        u = sq88_name(best & 0x7F) + sq88_name(best >> 7)
+        print(f'repetition {"known" if seen else "unknown"}: {u} {sc}')
+        if seen:
+            assert u == 'b1c3' and sc == 0, (u, sc)
+        else:
+            assert sc < -500
+    e.word(OFF['MSP'], e.r11 + OFF['MOVES'])
+    e.word(OFF['U_MLIM'], e.r11 + OFF['MLIMIT'])
+    # A game from the start: prep replays its moves for the repetition
+    # keys and leaves the board as it was
+    e.set_position(chess.STARTING_FEN)
+    b = chess.Board()
+    for i, u in enumerate(['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6']):
+        mv = emove(chess.Move.from_uci(u))
+        e.mu.mem_write(e.r11 + OFF['HIST'] + 2 * i, struct.pack('<H', mv))
+        e.call('make', mv)
+        b.push_uci(u)
+    e.word(OFF['U_NHIST'], 6)
+    before = board_bytes(e), state(e)
+    e.think(3)
+    assert e.word(OFF['U_GPLY']) == 6
+    assert (board_bytes(e), state(e)) == before
+    print('repetition OK')
+
+
+def main():
+    e = Engine()
+    random_games(e)
+    check_mstat(e)
+    perfts(e)
+    tactics(e)
+    levels(e)
+    repetition(e)
+    print('engine OK')
+
+
+if __name__ == '__main__':
+    main()

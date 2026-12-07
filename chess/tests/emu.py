@@ -71,6 +71,12 @@ class Game:
         self.rlog = []
         self.rerrors = []
         self.now = (2026, 12, 4, 13, 56)
+        self.free = 70000       # what FreeMemory answers
+        self.gap = 37           # garbage between the code and new objects
+        self.scratch = []       # scratch texts pushed (address, size)
+        # Something recognisable at the start of the flash, as on the
+        # calculator (with_scratch finds its text by these bytes)
+        mu.mem_write(0x08000000, bytes((i * 37 + 11) & 255 for i in range(256)))
 
     def api(self, mu, addr, size, ud):
         name = API[(addr - ASTUB) // 4]
@@ -81,11 +87,27 @@ class Game:
         if name == 'Depth':
             res = len(self.rpl)
         elif name == 'PushText':
-            self.rpl.append(bytes(mu.mem_read(r0, r1)).decode())
+            if r1 > 4096:
+                # A scratch area (with_scratch): a real object in memory,
+                # after the code and some garbage, as on the calculator
+                assert r1 + 4 <= self.free, (r1, self.free)
+                addr = CODE + len(self.code) + 8 + self.gap
+                mu.mem_write(addr - 4, b'\x02\xaa\xbb\xcc')
+                mu.mem_write(addr, bytes(mu.mem_read(r0, r1)))
+                self.rpl.append(('bigtext', addr, r1))
+                self.scratch.append((addr, r1))
+            else:
+                self.rpl.append(bytes(mu.mem_read(r0, r1)).decode())
         elif name == 'PopText':
-            v = self.rpl.pop(); assert isinstance(v, str)
-            b = v.encode(); cap = struct.unpack('<I', mu.mem_read(r1, 4))[0]
-            mu.mem_write(r0, b[:cap]); mu.mem_write(r1, struct.pack('<I', len(b)))
+            v = self.rpl.pop()
+            cap = struct.unpack('<I', mu.mem_read(r1, 4))[0]
+            if isinstance(v, tuple):
+                assert v[0] == 'bigtext' and cap == 0, v
+                mu.mem_write(r1, struct.pack('<I', v[2]))
+            else:
+                assert isinstance(v, str)
+                b = v.encode()
+                mu.mem_write(r0, b[:cap]); mu.mem_write(r1, struct.pack('<I', len(b)))
         elif name == 'PopInteger':
             v = self.rpl.pop(); assert isinstance(v, int), v
             mu.mem_write(r0, struct.pack('<i', v))
@@ -237,6 +259,8 @@ class Game:
         elif t == 'ROLL':
             n = st.pop(); assert isinstance(n, int) and 1 <= n <= len(st)
             st.append(st.pop(-n))
+        elif t == 'FreeMemory':
+            st.append(self.free)
         elif t == 'Size':
             x = st.pop(); assert isinstance(x, (list, str)); st.append(len(x))
         else: raise RplError('rpl: unknown ' + t)
