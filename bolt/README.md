@@ -100,8 +100,7 @@ the calculator switches itself off after the auto-off time, as DB48x does
   DB48x does. Standing still sends nothing but the score line when the
   time changes; walking sends about 16 lines a frame; scrolling about 60
   of 240. When nothing has changed, nothing is drawn and the program
-  sleeps until the next step. The screen buffer starts at an odd address,
-  so the copy goes byte by byte.
+  sleeps until the next step.
 - **Levels.** Each level is 14 rows of up to 224 tiles, two tiles a byte,
   plus a list of enemies that appear as the camera reaches them. Blocks
   that are hit, broken or collected are one bit each in a separate map, so

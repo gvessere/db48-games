@@ -185,26 +185,27 @@ rf_snext:
         subs r6, #1
         b rf_spr
 @ Compare with the screen and copy, inverted (ink 1 -> black 0). Pixels
-@ are bytes 4 to 53 of LINEBUF, bytes 0 to 49 of the screen line. The
-@ screen buffer starts at an odd address on the calculator, so the copy
-@ goes byte by byte.
+@ are bytes 4 to 53 of LINEBUF, bytes 0 to 49 of the screen line: 25
+@ halfwords. (The screen buffer may start at an odd address: the
+@ Cortex-M4 handles halfword accesses there, and this copy has run on
+@ the DM42n.)
 rf_copy:
         ldr r0, [r11, #U_LCD]
         movs r1, #52
         mla r0, r10, r1, r0
         add r1, r11, #4
-        movs r2, #50
+        movs r2, #25
         movs r4, #0             @ r4 = 1 if the line changed
 rf_cmp:
-        ldrb r3, [r1], #1
+        ldrh r3, [r1], #2
         mvn r3, r3
-        uxtb r3, r3
-        ldrb r12, [r0]
+        uxth r3, r3
+        ldrh r12, [r0]
         cmp r3, r12
         itt ne
-        strbne r3, [r0]
+        strhne r3, [r0]
         movne r4, #1
-        adds r0, #1
+        adds r0, #2
         subs r2, #1
         bne rf_cmp
         cmp r4, #0
