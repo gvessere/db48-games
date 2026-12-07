@@ -12,6 +12,7 @@ a built-in assembler (`ASM`) and native `Code` objects (see
 |---|---|
 | [**Chess**](chess/): engine with five levels, sliding pieces, undo, move suggestions, two-player mode, player names, saved games and a record of past games that can be replayed or resumed | <a href="chess/"><img src="chess/screenshots.png" alt="Chess screens" width="420"></a> |
 | [**Tetris**](tetris/): smooth-scrolling Tetris with an upright view and a turned full-screen view | <a href="tetris/"><img src="tetris/screenshots.png" alt="Tetris, upright and turned" width="420"></a> |
+| [**Bolt**](bolt/): side-scrolling platform game: three levels, enemies to stomp and shells to kick, power-ups, smooth scrolling, original music and sound effects | <a href="bolt/"><img src="bolt/screenshots.png" alt="Bolt screens" width="420"></a> |
 
 ## Firmware
 
@@ -74,7 +75,7 @@ To assemble a text file on the calculator:
 then purge the text file to free its memory. Each game's page has the
 details: [Chess](chess/#install) (too big to assemble from source on the
 calculator: use the state file or the `ChessB` file),
-[Tetris](tetris/#install).
+[Tetris](tetris/#install), [Bolt](bolt/#install).
 
 ## Building on a PC
 
