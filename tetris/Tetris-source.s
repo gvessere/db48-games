@@ -139,7 +139,11 @@
         S_IRS   = 724           @ 1: initial rotation on
         S_SEL   = 728           @ Line selected on the setup screen
         S_KICKY = 732           @ Row tried by a wall kick
-        STATE   = 736
+        S_MUTE  = 736           @ 1: no music on the start screen
+        S_MPOS  = 740           @ Next note of the music
+        S_MNEXT = 744           @ Time to start it (ms)
+        S_MOFF  = 748           @ Time to silence the current note
+        STATE   = 752
 
         @ Actions, in the order of the key table
         A_LEFT  = 0
@@ -212,6 +216,8 @@ clear_board:
         str     r0, [r11, #S_NID]
         ldr     r0, [r11, #S_START]
         str     r0, [r11, #S_LEVEL]
+        movs    r0, #0
+        str     r0, [r11, #S_MPOS]      @ Music from the start
         bl      draw_panels
 
 ready:
@@ -219,7 +225,7 @@ ready:
         ldr     r0, =OV_START
         bl      draw_overlay
         bl      refresh
-        bl      wait_key
+        bl      music_key               @ Wait for a key, playing the theme
         cmp     r0, #K_EXIT
         beq     quit
         cmp     r0, #K_ENTER
@@ -358,6 +364,8 @@ quit_push:                              @ 7 words of keys,
         ldr     r0, [r11, #S_IRS]       @ the options,
         ldr     r1, [r11, #S_RS]
         orr     r0, r1, r0, lsl #1
+        ldr     r1, [r11, #S_MUTE]
+        orr     r0, r0, r1, lsl #2
         rpl     PushInteger
         cmp     r0, #0
         bne     quit_error
@@ -742,6 +750,83 @@ kr_loop:
         str     ip, [r11, #S_K1]
         str     ip, [r11, #S_K2]
         bx      lr
+
+music_key:                              @ -> r0 = next key pressed, playing
+        push    {r4-r6, lr}             @ the Tetris theme meanwhile
+        ldr     r0, [r11, #S_MUTE]
+        cmp     r0, #0
+        beq     mk_start
+        bl      wait_key
+        pop     {r4-r6, pc}
+mk_start:
+        ldr     r3, =CURRENT_MS         @ Resume the tune at S_MPOS now
+        blx     r3
+        str     r0, [r11, #S_MNEXT]
+        add     r0, r0, #0x10000000     @ Nothing to silence yet
+        str     r0, [r11, #S_MOFF]
+mk_loop:
+        ldr     r3, =KEY_EMPTY
+        blx     r3
+        cmp     r0, #0
+        bne     mk_time
+        ldr     r3, =KEY_POP
+        blx     r3
+        cmp     r0, #0
+        ble     mk_loop                 @ A key release
+        mov     r4, r0
+        ldr     r3, =BUZZER_OFF
+        blx     r3
+        mov     r0, r4
+        pop     {r4-r6, pc}
+mk_time:
+        ldr     r3, =CURRENT_MS
+        blx     r3
+        mov     r4, r0                  @ r4 = now
+        ldr     r1, [r11, #S_MOFF]      @ End of the note: a short silence
+        subs    r1, r4, r1              @ before the next one
+        bmi     mk_next
+        add     r0, r4, #0x10000000
+        str     r0, [r11, #S_MOFF]
+        ldr     r3, =BUZZER_OFF
+        blx     r3
+mk_next:
+        ldr     r1, [r11, #S_MNEXT]
+        subs    r1, r4, r1
+        bmi     mk_wait
+        ldr     r0, [r11, #S_DATA]      @ Time for the next note
+        ldr     r1, =MUSIC
+        add     r0, r1
+        ldr     r5, [r11, #S_MPOS]
+        add     r0, r0, r5, lsl #2
+        ldrh    r6, [r0, #2]            @ r6 = length in ms
+        cmp     r6, #0
+        bne     mk_note
+        str     r6, [r11, #S_MPOS]      @ End of the tune: again
+        b       mk_next
+mk_note:
+        ldrh    r0, [r0]                @ r0 = frequency in Hz, 0 for rest
+        adds    r5, #1
+        str     r5, [r11, #S_MPOS]
+        ldr     r1, [r11, #S_MNEXT]
+        add     r1, r6
+        str     r1, [r11, #S_MNEXT]
+        subs    r1, #25                 @ Silent for the last 25 ms
+        str     r1, [r11, #S_MOFF]
+        cmp     r0, #0
+        beq     mk_rest
+        movw    r1, #1000               @ The buzzer wants mHz
+        mul     r0, r0, r1
+        ldr     r3, =BUZZER_ON
+        blx     r3
+        b       mk_wait
+mk_rest:
+        ldr     r3, =BUZZER_OFF
+        blx     r3
+mk_wait:
+        movs    r0, #5
+        ldr     r3, =SYS_DELAY
+        blx     r3
+        b       mk_loop
 
 wait_key:                               @ -> r0 = next key pressed
         push    {r4, lr}
@@ -1408,8 +1493,11 @@ lc_opts:
         and     r1, r0, #1
         str     r1, [r11, #S_RS]
         lsrs    r0, r0, #1
+        and     r1, r0, #1
+        str     r1, [r11, #S_IRS]
+        lsrs    r0, r0, #1              @ Bit 2: music off
         and     r0, r0, #1
-        str     r0, [r11, #S_IRS]
+        str     r0, [r11, #S_MUTE]
         add     r0, sp, #8              @ Keys, 28 bytes
         addw    r1, r11, #S_KEYS
         movs    r2, #28
@@ -2139,7 +2227,7 @@ su_key:
         cmp     r0, #K_UP
         bne     su_down
         ldr     r1, [r11, #S_SEL]
-        adds    r1, #8                  @ Up: one line back, wrapping
+        adds    r1, #9                  @ Up: one line back, wrapping
         b       su_sel
 su_down:
         cmp     r0, #K_DOWN
@@ -2147,7 +2235,7 @@ su_down:
         ldr     r1, [r11, #S_SEL]
         adds    r1, #1
 su_sel:
-        movs    r2, #9
+        movs    r2, #10
         udiv    r3, r1, r2
         mls     r1, r3, r2, r1
         str     r1, [r11, #S_SEL]
@@ -2169,10 +2257,17 @@ su_enter:
         b       su_draw
 su_enter_irs:
         cmp     r1, #8
-        bne     su_bind
+        bne     su_enter_mus
         ldr     r0, [r11, #S_IRS]       @ IRS on or off
         eor     r0, r0, #1
         str     r0, [r11, #S_IRS]
+        b       su_draw
+su_enter_mus:
+        cmp     r1, #9
+        bne     su_bind
+        ldr     r0, [r11, #S_MUTE]      @ Music on or off
+        eor     r0, r0, #1
+        str     r0, [r11, #S_MUTE]
         b       su_draw
 su_bind:
         movs    r0, #11                 @ First key for the action
@@ -2347,7 +2442,7 @@ draw_setup:                             @ The whole setup screen
         bl      text_rec
         movs    r6, #0                  @ r6 = line
 ds_row:
-        movs    r0, #16
+        movs    r0, #15
         movs    r1, #30
         mla     r7, r6, r0, r1          @ r7 = y
         ldr     r0, =SET_LABELS
@@ -2392,8 +2487,14 @@ ds_opt:
         adds    r1, #2
         b       ds_val
 ds_irs:
+        cmp     r6, #8
+        bne     ds_mus
         ldr     r1, [r11, #S_IRS]       @ ON or OFF
         eor     r1, r1, #1
+        adds    r1, #4
+        b       ds_val
+ds_mus:
+        ldr     r1, [r11, #S_MUTE]      @ ON or OFF
         adds    r1, #4
 ds_val:
         ldr     r0, =SET_TEXT
@@ -2407,7 +2508,7 @@ ds_val:
         bl      text_rec
 ds_next:
         adds    r6, #1
-        cmp     r6, #9
+        cmp     r6, #10
         blt     ds_row
         movs    r6, #0                  @ Help at the bottom
 ds_help:
@@ -2416,7 +2517,7 @@ ds_help:
         bl      nth_rec
         mov     r2, r0
         lsrs    r0, r4, #1
-        sub     r1, r5, #70
+        sub     r1, r5, #62
         movs    r3, #12
         mla     r1, r6, r3, r1
         bl      text_rec
@@ -2434,23 +2535,23 @@ draw_prompt:                            @ r0 = first of two help strings
         movs    r0, #0
         str     r0, [r11, #S_COLOR]
         movs    r0, #3
-        sub     r1, r5, #72
+        sub     r1, r5, #64
         sub     r2, r4, #6
-        movs    r3, #66
+        movs    r3, #60
         bl      fill_rect
         ldr     r0, =SET_TEXT
         mov     r1, r6
         bl      nth_rec
         mov     r2, r0
         lsrs    r0, r4, #1
-        sub     r1, r5, #60
+        sub     r1, r5, #56
         bl      text_rec
         ldr     r0, =SET_TEXT
         adds    r1, r6, #1
         bl      nth_rec
         mov     r2, r0
         lsrs    r0, r4, #1
-        sub     r1, r5, #44
+        sub     r1, r5, #40
         bl      text_rec
         bl      refresh
         pop     {r4-r6, pc}
@@ -2610,6 +2711,20 @@ KEYNAMES:
 TILES:
  .word 0x66CC9933,0x66CC9933,0x552255,0x552255,0xAA55AA55,0xAA55AA55,0x99CC6633,0x99CC6633
  .word 0xFF00AAFF,0xAAFF0055,0xFF4949FF,0x49FF4949,0xAA11AA55,0xAA11AA55
+MUSIC:
+ .word 0x17C0293,0xBE01EE,0xBE020B,0x17C024B,0xBE020B,0xBE01EE,0x17C01B8,0xBE01B8
+ .word 0xBE020B,0x17C0293,0xBE024B,0xBE020B,0x23A01EE,0xBE020B,0x17C024B,0x17C0293
+ .word 0x17C020B,0x17C01B8,0x17C01B8,0x17C0000,0xBE0000,0x17C024B,0xBE02BA,0x17C0370
+ .word 0xBE0310,0xBE02BA,0x23A0293,0xBE020B,0x17C0293,0xBE024B,0xBE020B,0x17C01EE
+ .word 0xBE01EE,0xBE020B,0x17C024B,0x17C0293,0x17C020B,0x17C01B8,0x17C01B8,0x17C0000
+ .word 0x17C0293,0xBE01EE,0xBE020B,0x17C024B,0xBE020B,0xBE01EE,0x17C01B8,0xBE01B8
+ .word 0xBE020B,0x17C0293,0xBE024B,0xBE020B,0x23A01EE,0xBE020B,0x17C024B,0x17C0293
+ .word 0x17C020B,0x17C01B8,0x17C01B8,0x17C0000,0xBE0000,0x17C024B,0xBE02BA,0x17C0370
+ .word 0xBE0310,0xBE02BA,0x23A0293,0xBE020B,0x17C0293,0xBE024B,0xBE020B,0x17C01EE
+ .word 0xBE01EE,0xBE020B,0x17C024B,0x17C0293,0x17C020B,0x17C01B8,0x17C01B8,0x17C0000
+ .word 0x2F80293,0x2F8020B,0x2F8024B,0x2F801EE,0x2F8020B,0x2F801B8,0x2F8019F,0x2F801EE
+ .word 0x2F80293,0x2F8020B,0x2F8024B,0x2F801EE,0x17C020B,0x17C0293,0x2F80370,0x474033F
+ .word 0x17C0000,0x0
 FONT:
  .word 0x0,0x0,0x4000000,0x4041F04,0x0,0x1F000000,0x0,0x0
  .word 0x6060000,0x1911110E,0x11111315,0x406040E,0x4040404,0x110E0E04,0x2040810,0xE1F0101
@@ -2668,7 +2783,7 @@ OV_PAUSE:
 SET_LABELS:
  .word 0x46454C04,0x49520554,0x8544847,0x41544F52,0x52204554,0x544F5208,0x20455441,0x4F520A4C
  .word 0x45544154,0x30383120,0x464F5309,0x52442054,0x4809504F,0x20445241,0x504F5244,0x544F5208
- .word 0x4F495441,0x5249034E,0x53
+ .word 0x4F495441,0x5249034E,0x554D0553,0x434953
 SET_TEXT:
  .word 0x52505511,0x54484749,0x45495620,0x454B2057,0x54105359,0x454E5255,0x49562044,0x4B205745
  .word 0x3535945,0x7535253,0x53414C43,0x2434953,0x4F034E4F,0x550F4646,0x4F442050,0x20204E57

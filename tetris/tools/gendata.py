@@ -198,6 +198,22 @@ words("KICK180", bytes(kick180))
 words("DEFKEYS", bytes(defkeys))
 words("KEYNAMES", b"".join(n.ljust(4).encode() for n in keynames))
 words("TILES", bytes(v for t in tiles for v in t))
+
+# Intro music: Korobeiniki, the Russian folk song (1861) used as the
+# Tetris theme, part A twice then part B. Each note is two halfwords:
+# frequency in Hz (0 for a rest), then length in ms; a length of 0 ends.
+HZ = dict(R=0, Gs4=415, A4=440, B4=494, C5=523, D5=587, E5=659, F5=698,
+          G5=784, Gs5=831, A5=880)
+EIGHTH = 190                                    # ms
+part_a = ("E5 2 B4 1 C5 1 D5 2 C5 1 B4 1  A4 2 A4 1 C5 1 E5 2 D5 1 C5 1 "
+          "B4 3 C5 1 D5 2 E5 2  C5 2 A4 2 A4 2 R 2 "
+          "R 1 D5 2 F5 1 A5 2 G5 1 F5 1  E5 3 C5 1 E5 2 D5 1 C5 1 "
+          "B4 2 B4 1 C5 1 D5 2 E5 2  C5 2 A4 2 A4 2 R 2 ")
+part_b = ("E5 4 C5 4 D5 4 B4 4 C5 4 A4 4 Gs4 4 B4 4 "
+          "E5 4 C5 4 D5 4 B4 4 C5 2 E5 2 A5 4 Gs5 6 R 2 ")
+tune = (part_a * 2 + part_b).split()
+music = [(HZ[n], int(d) * EIGHTH) for n, d in zip(tune[0::2], tune[1::2])]
+words("MUSIC", hw([v for note in music for v in note] + [0, 0]))
 words("FONT", bytes(font))
 
 for tag, v in (("N", normal), ("R", rotated)):
@@ -239,7 +255,7 @@ def records(label, strings):
         data += bytes([len(s_)]) + s_.encode()
     words(label, data)
 records("SET_LABELS", ["LEFT", "RIGHT", "ROTATE R", "ROTATE L", "ROTATE 180",
-                       "SOFT DROP", "HARD DROP", "ROTATION", "IRS"])
+                       "SOFT DROP", "HARD DROP", "ROTATION", "IRS", "MUSIC"])
 records("SET_TEXT", ["UPRIGHT VIEW KEYS", "TURNED VIEW KEYS", "SRS", "CLASSIC", "ON", "OFF",
                      "UP DOWN  SELECT", "ENTER  CHANGE", "BSP  CLEAR", ". OTHER VIEW",
                      "EXIT  DONE", "PRESS A KEY", "EXIT  CANCEL", "PRESS A 2ND KEY",

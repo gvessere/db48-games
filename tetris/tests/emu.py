@@ -118,8 +118,10 @@ class Sim:
             if self.t > self.maxtime:
                 self.done = True
                 uc.emu_stop()
-        elif off in (244, 248):
-            pass
+        elif off in (244, 248):             # Buzzer on (mHz) / off
+            if not hasattr(self, 'tones'):
+                self.tones = []
+            self.tones.append((self.t, r0 // 1000 if off == 244 else 0))
         elif off == 380:
             self.advance()
             if not self.queue:
