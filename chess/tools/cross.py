@@ -154,8 +154,9 @@ def word_file(code, name, model):
         'less text).',
         f'@ Load: "ChessBin.txt" RCL ASM \'{name}\' STO  Run: {name}. '
         f'For the {MODELS[model]["desc"]}.',
-        '@ Needs the v3 firmware (runs from RPL memory). Unfinished game in '
-        'ChessGame, all games in ChessGames.',
+        '@ Needs the special build of DB48x: '
+        'https://github.com/gvessere/db48x/tree/built-in-assembler',
+        '@ Unfinished game in ChessGame, all games in ChessGames.',
     ]
     for i in range(0, len(words), 16):
         lines.append('.word ' + ','.join(f'0x{w:X}' for w in words[i:i + 16]))

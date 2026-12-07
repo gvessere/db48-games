@@ -18,10 +18,8 @@ a built-in assembler (`ASM`) and native `Code` objects (see
 The official DB48x releases don't include the assembler yet. Use the
 unofficial build
 [**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
-from [gvessere/db48x](https://github.com/gvessere/db48x). It is DB48X 0.10.0
-"Cosmic Labs" plus the
-[`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
-branch, which adds `ASM` and runs native code straight from RPL memory.
+from the [`built-in-assembler` branch of gvessere/db48x](https://github.com/gvessere/db48x/tree/built-in-assembler).
+It is DB48X 0.10.0 "Cosmic Labs" plus that branch, which adds `ASM`.
 
 > [!WARNING]
 > This build is not a release of the DB48X project, so please don't report

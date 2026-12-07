@@ -11,9 +11,8 @@
 @                       defines Chess directly: use Merge state on the
 @                       calculator, no ASM step needed.
 @
-@  Needs the DB48x firmware that runs native code from RPL memory (the v3
-@  assembler patch). Older builds copy native code into the small C heap
-@  and stop with Out of memory.
+@  Needs the special build of DB48x with the built-in assembler:
+@  https://github.com/gvessere/db48x/tree/built-in-assembler
 @
 @  HOW TO PLAY
 @  -----------
