@@ -21,7 +21,8 @@ such address is a literal word in the program (ldr rX, =KEY_POP), so the
 build assembles the program with DMCP and SDB left undefined: the object
 file then lists the place of each of those words. A short start-up stub in
 front of the program reads the CPU's CPUID register (the DM42's STM32L476
-is a Cortex-M4; the DM32 and DM42n are not), writes the right address into
+is a Cortex-M4; the DM42n's 160 MHz STM32U5, and presumably the DM32's, is
+a Cortex-M33), writes the right address into
 each of those words, and jumps to the program. It does this every time the
 program starts, so a copy moved between calculators still works.
 

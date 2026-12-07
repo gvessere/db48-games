@@ -77,8 +77,9 @@ use the `_bin.txt` file instead. Each game's page has the details:
 The games call the calculator's system library (DMCP) at fixed addresses,
 which are different on the original DM42. The program in `<Game>.48s` and
 `<Game>_bin.txt` starts with a short stub that reads the processor's
-CPUID: on the DM42's Cortex-M4 it writes the DM42 addresses into the
-program, otherwise those of the DM42n / DM32, then runs the game. It does
+CPUID: on the DM42's Cortex-M4 (STM32L476) it writes the DM42 addresses
+into the program, otherwise those of the DM42n / DM32 (their STM32U5 is a
+Cortex-M33), then runs the game. It does
 this each time the game starts, so the same file works on every model.
 The stub has been tested in an emulator; the DM42 and DM32 have not been
 tried on real hardware.
