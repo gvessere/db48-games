@@ -13,20 +13,24 @@
 @ Needs the special build of DB48x with the built-in assembler:
 @ https://github.com/gvessere/db48x/tree/built-in-assembler
 @ Storing a variable can move this code, so the only STO is the very last
-@ thing it does (a tail call to Evaluate). DM32/DM42n; DM42: DMCP = 0x08000201
+@ thing it does (a tail call to Evaluate).
+@ DMCP, the system library, sits at an address that depends on the
+@ calculator: the start reads the CPUID register and keeps it in S_DMCP,
+@ and calls add the function's offset to it.
 
-        DMCP            = 0x08000301
-        LCD_WRITE_LINE  = DMCP + 32     @ void LCD_write_line(uint8_t *line)
-        LINE_ADDR       = DMCP + 40     @ uint8_t *lcd_line_addr(int y)
-        CLEAR_BUF       = DMCP + 44     @ void lcd_clear_buf()
-        FORCED_REFRESH  = DMCP + 52     @ void lcd_forced_refresh()
-        BUZZER_ON       = DMCP + 244    @ void start_buzzer_freq(uint32_t mHz)
-        BUZZER_OFF      = DMCP + 248    @ void stop_buzzer()
-        KEY_EMPTY       = DMCP + 380    @ int key_empty()
-        KEY_POP         = DMCP + 392    @ int key_pop()
-        SYS_DELAY       = DMCP + 516    @ void sys_delay(uint32_t ms)
-        CURRENT_MS      = DMCP + 524    @ uint32_t sys_current_ms()
-        READ_KEY        = DMCP + 592    @ int read_key(int *k1, int *k2)
+        DMCP_DM42N      = 0x08000301    @ DMCP on the DM42n and DM32
+        DMCP_DM42       = 0x08000201    @ DMCP on the original DM42
+        LCD_WRITE_LINE  = 32            @ void LCD_write_line(uint8_t *line)
+        LINE_ADDR       = 40            @ uint8_t *lcd_line_addr(int y)
+        CLEAR_BUF       = 44            @ void lcd_clear_buf()
+        FORCED_REFRESH  = 52            @ void lcd_forced_refresh()
+        BUZZER_ON       = 244           @ void start_buzzer_freq(uint32_t mHz)
+        BUZZER_OFF      = 248           @ void stop_buzzer()
+        KEY_EMPTY       = 380           @ int key_empty()
+        KEY_POP         = 392           @ int key_pop()
+        SYS_DELAY       = 516           @ void sys_delay(uint32_t ms)
+        CURRENT_MS      = 524           @ uint32_t sys_current_ms()
+        READ_KEY        = 592           @ int read_key(int *k1, int *k2)
 
         K_SIGMA = 1
         K_ENTER = 13
@@ -144,7 +148,8 @@
         S_MPOS  = 740           @ Next note of the music
         S_MNEXT = 744           @ Time to start it (ms)
         S_MOFF  = 748           @ Time to silence the current note
-        STATE   = 752
+        S_DMCP  = 752           @ DMCP for this calculator (see here)
+        STATE   = 760
 
         @ Actions, in the order of the key table
         A_LEFT  = 0
@@ -174,6 +179,16 @@ clear_state:
         b       here
         .align  2
 here:
+        ldr     r0, =0xE000ED00 @ Which calculator? CPUID tells: the
+        ldr     r0, [r0]        @ original DM42's STM32L476 is a
+        ubfx    r0, r0, #4, #12 @ Cortex-M4 (part number 0xC24), the
+        movw    r1, #0xC24      @ DM42n's STM32U5 (and the DM32's) a
+        cmp     r0, r1          @ Cortex-M33
+        ldr     r0, =DMCP_DM42N @ The system library (DMCP) on the DM42n
+        bne     model_set       @ and DM32,
+        ldr     r0, =DMCP_DM42  @ or on the original DM42
+model_set:
+        str     r0, [r11, #S_DMCP] @ Calls add the entry offset to this
         movs    r0, #99
         str     r0, [r11, #S_SROW]
         movs    r0, #1
@@ -181,13 +196,15 @@ here:
         str     r0, [r11, #S_LEVEL]
 
         movs    r0, #0
-        ldr     r3, =LINE_ADDR
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #LINE_ADDR
         blx     r3
         mov     r10, r0                 @ r10 = screen line 0
         bl      load_best
         bl      default_keys
         bl      load_cfg
-        ldr     r3, =CURRENT_MS
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #CURRENT_MS
         blx     r3
         movw    r1, #0x9E37
         movt    r1, #0x79B9
@@ -270,12 +287,14 @@ play:
         bl      keys_reset
         bl      spawn
         bl      draw_panels
-        ldr     r3, =CURRENT_MS
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #CURRENT_MS
         blx     r3
         str     r0, [r11, #S_LAST]
 
 game_loop:
-        ldr     r3, =CURRENT_MS
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #CURRENT_MS
         blx     r3
         ldr     r1, [r11, #S_LAST]
         str     r0, [r11, #S_LAST]
@@ -326,7 +345,8 @@ fill_cell:
         bl      render_well
         bl      refresh
         movs    r0, #12
-        ldr     r3, =SYS_DELAY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #SYS_DELAY
         blx     r3
         subs    r4, #1
         bpl     fill_row
@@ -350,7 +370,8 @@ over_enter:
 
 quit:
         bl      keep_best
-        ldr     r3, =CLEAR_BUF
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #CLEAR_BUF
         blx     r3
         bl      refresh
         movs    r4, #6                  @ Push the settings, last first:
@@ -585,7 +606,8 @@ hk_resume:
         bl      keys_reset              @ The key that resumed does nothing
         movs    r0, #1
         str     r0, [r11, #S_FULL]
-        ldr     r3, =CURRENT_MS
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #CURRENT_MS
         blx     r3
         str     r0, [r11, #S_LAST]
 hk_ok:
@@ -621,11 +643,13 @@ input:                                  @ r0 = elapsed ms -> r0 = 0 go on,
         addw    r5, r11, #S_KACT        @ key buffer or the scan of the keys
         addw    r6, r11, #S_KUP         @ held sees it first. A key counts as
 in_queue:                               @ released after 30 ms up, so a scan
-        ldr     r3, =KEY_EMPTY          @ that misses a held key now and then
+        ldr     r3, [r11, #S_DMCP]      @ that misses a held key now and then
+        addw    r3, r3, #KEY_EMPTY
         blx     r3                      @ does not make it act again
         cmp     r0, #0
         bne     in_scan
-        ldr     r3, =KEY_POP
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #KEY_POP
         blx     r3
         cmp     r0, #0                  @ 0 is a release
         ble     in_queue
@@ -644,7 +668,8 @@ in_scan:
         str     r0, [r11, #S_K2]
         add     r0, r11, #S_K1
         add     r1, r11, #S_K2
-        ldr     r3, =READ_KEY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #READ_KEY
         blx     r3
         movs    r7, #1                  @ r7 = key
 in_key:
@@ -760,27 +785,32 @@ music_key:                              @ -> r0 = next key pressed, playing
         bl      wait_key
         pop     {r4-r6, pc}
 mk_start:
-        ldr     r3, =CURRENT_MS         @ Resume the tune at S_MPOS now
+        ldr     r3, [r11, #S_DMCP]      @ Resume the tune at S_MPOS now
+        addw    r3, r3, #CURRENT_MS
         blx     r3
         str     r0, [r11, #S_MNEXT]
         add     r0, r0, #0x10000000     @ Nothing to silence yet
         str     r0, [r11, #S_MOFF]
 mk_loop:
-        ldr     r3, =KEY_EMPTY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #KEY_EMPTY
         blx     r3
         cmp     r0, #0
         bne     mk_time
-        ldr     r3, =KEY_POP
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #KEY_POP
         blx     r3
         cmp     r0, #0
         ble     mk_loop                 @ A key release
         mov     r4, r0
-        ldr     r3, =BUZZER_OFF
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #BUZZER_OFF
         blx     r3
         mov     r0, r4
         pop     {r4-r6, pc}
 mk_time:
-        ldr     r3, =CURRENT_MS
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #CURRENT_MS
         blx     r3
         mov     r4, r0                  @ r4 = now
         ldr     r1, [r11, #S_MOFF]      @ End of the note: a short silence
@@ -788,7 +818,8 @@ mk_time:
         bmi     mk_next
         add     r0, r4, #0x10000000
         str     r0, [r11, #S_MOFF]
-        ldr     r3, =BUZZER_OFF
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #BUZZER_OFF
         blx     r3
 mk_next:
         ldr     r1, [r11, #S_MNEXT]
@@ -817,31 +848,37 @@ mk_note:
         beq     mk_rest
         movw    r1, #1000               @ The buzzer wants mHz
         mul     r0, r0, r1
-        ldr     r3, =BUZZER_ON
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #BUZZER_ON
         blx     r3
         b       mk_wait
 mk_rest:
-        ldr     r3, =BUZZER_OFF
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #BUZZER_OFF
         blx     r3
 mk_wait:
         movs    r0, #5
-        ldr     r3, =SYS_DELAY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #SYS_DELAY
         blx     r3
         b       mk_loop
 
 wait_key:                               @ -> r0 = next key pressed
         push    {r4, lr}
 wk_loop:
-        ldr     r3, =KEY_EMPTY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #KEY_EMPTY
         blx     r3
         cmp     r0, #0
         beq     wk_pop
         movs    r0, #10
-        ldr     r3, =SYS_DELAY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #SYS_DELAY
         blx     r3
         b       wk_loop
 wk_pop:
-        ldr     r3, =KEY_POP
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #KEY_POP
         blx     r3
         cmp     r0, #0
         ble     wk_loop
@@ -850,11 +887,13 @@ wk_pop:
 flush_keys:                             @ Drop keys typed in a hurry
         push    {r4, lr}
 fk_loop:
-        ldr     r3, =KEY_EMPTY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #KEY_EMPTY
         blx     r3
         cmp     r0, #0
         bne     fk_done
-        ldr     r3, =KEY_POP
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #KEY_POP
         blx     r3
         b       fk_loop
 fk_done:
@@ -1218,7 +1257,8 @@ cl_scan_next:
         cmp     r5, #4
         it      eq
         ldreq   r0, =1650000            @ Higher note for four rows
-        ldr     r3, =BUZZER_ON
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #BUZZER_ON
         blx     r3
         movs    r7, #3
 cl_flash:
@@ -1227,14 +1267,17 @@ cl_flash:
         bl      flash_rows
         bl      refresh
         movs    r0, #45
-        ldr     r3, =SYS_DELAY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #SYS_DELAY
         blx     r3
-        ldr     r3, =BUZZER_OFF
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #BUZZER_OFF
         blx     r3
         bl      render_well
         bl      refresh
         movs    r0, #45
-        ldr     r3, =SYS_DELAY
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #SYS_DELAY
         blx     r3
         subs    r7, #1
         bne     cl_flash
@@ -1545,7 +1588,8 @@ src_cfgload:
 @   to the panel, where a 1 bit is white.
 @ ---------------------------------------------------------------------------
 refresh:
-        ldr     r3, =FORCED_REFRESH
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #FORCED_REFRESH
         bx      r3
 
 refresh_game:                           @ Send only the lines the falling
@@ -1620,7 +1664,8 @@ write_line:                             @ r0 = screen line to send, done
         rsb     r1, r0, #240
         strb    r1, [r4, #1]            @ Line number, counted from the bottom
         mov     r0, r4
-        ldr     r3, =LCD_WRITE_LINE
+        ldr     r3, [r11, #S_DMCP]
+        addw    r3, r3, #LCD_WRITE_LINE
         blx     r3
         movs    r1, #0
         strb    r1, [r4]

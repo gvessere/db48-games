@@ -803,19 +803,22 @@ wait_or_key:
         push {r4, lr}
         mov r4, r0
 wok_loop:
-        ldr r3, =KEY_EMPTY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_EMPTY
         blx r3
         cmp r0, #0
         beq wok_key
         cmp r4, #0
         ble wok_none
         movs r0, #20
-        ldr r3, =SYS_DELAY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_DELAY
         blx r3
         subs r4, #20
         b wok_loop
 wok_key:
-        ldr r3, =KEY_POP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
         blx r3
         movs r0, #1
         pop {r4, pc}

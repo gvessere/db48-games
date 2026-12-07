@@ -20,7 +20,13 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R9,
                                UC_ARM_REG_R11)
 from PIL import Image
 
-DMCP = 0x08000301
+# CALC_MODEL=dm42 runs the program as on the original DM42: a Cortex-M4 in
+# CPUID, with DMCP and its system data (SDB) at the DM42's addresses. The
+# default is the DM42n (Cortex-M33), whose addresses the DM32 shares.
+MODEL = os.environ.get('CALC_MODEL', os.environ.get('CHESS_MODEL', 'dm42n'))
+CPUID = 0x410FC241 if MODEL == 'dm42' else 0x411FD210
+DMCP = 0x08000201 if MODEL == 'dm42' else 0x08000301
+SDB = 0x10002000 if MODEL == 'dm42' else 0x20000000
 STUB0 = DMCP - 1
 FUNCS = {244: 'BUZZER_ON', 248: 'BUZZER_OFF', 32: 'LCD_WRITE_LINE', 24: 'LCD_POWER_ON', 28: 'LCD_POWER_OFF', 40: 'LINE_ADDR',
          52: 'FORCED_REFRESH', 228: 'RTC_WAKEUP_DELAY', 380: 'KEY_EMPTY',
@@ -58,6 +64,10 @@ class Game:
         mu.mem_map(0x08000000, 0x10000)
         mu.mem_map(0x20000000, 0x200000)
         mu.mem_map(0x30000000, 0x10000)
+        if SDB < 0x20000000:
+            mu.mem_map(SDB & ~0xFFFF, 0x10000)
+        mu.mem_map(0xE000E000, 0x1000)          # CPUID tells the model
+        mu.mem_write(0xE000ED00, struct.pack('<I', CPUID))
         mu.mem_write(CODE, code)
         mu.mem_write(FB, b'\xff' * (52 * 241 + 8))
         for off in FUNCS:

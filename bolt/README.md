@@ -19,40 +19,37 @@ releases don't have these yet. Use the unofficial build
 from the [`built-in-assembler` branch of gvessere/db48x](https://github.com/gvessere/db48x/tree/built-in-assembler).
 The [main page](../README.md#firmware) explains how to install it.
 
-The posted firmware is for the **DM42n only**. The game also has files for
-the DM32 (same addresses as the DM42n) and the original DM42 (the `-DM42`
-files), not tested on those models.
+The game runs on either hardware: the original DM42, or the DM42n and
+DM32. It finds out which calculator it is on when it starts.
 
 ## Install
 
-Download the files from the
-[latest release](https://github.com/gvessere/db48-games/releases/latest)
-(`Bolt-<version>.zip` has them all).
+Download the two files from the [latest release](https://github.com/gvessere/db48-games/releases/latest):
 
-The quickest way: copy `Bolt-DM42n-DM32.48s` (or `Bolt-DM42.48s` for an
-original DM42) to the calculator's `STATE` folder, and load it with
-**Merge state** from the setup menu. Merging adds the `Bolt` variable and
-keeps everything else. Then run `Bolt`.
+| File | What it is |
+|---|---|
+| `Bolt.48s` | The program, ready to run |
+| `Bolt_src.txt` | The source without its comments, for `ASM` on the calculator |
 
-Or assemble it on the calculator: copy a text file to the `DATA` folder,
+The quickest way: copy `Bolt.48s` to the calculator's `STATE` folder and
+load it with **Merge state** from the setup menu. Merging adds the `Bolt`
+variable and keeps everything else. The file starts with the program
+itself, with no comment lines, so it can also go in the `library` folder.
+
+Or assemble it on the calculator: copy `Bolt_src.txt` to the `DATA` folder,
 then
 
 ```
-"BoltB-DM42n-DM32.txt" RCL ASM 'Bolt' STO
+"Bolt_src.txt" RCL ASM 'Bolt' STO
 ```
 
-and purge the text file afterwards to free its memory. The `B` file is the
-assembled program as `.word` data, the smallest text to assemble. The
-compact source, `Bolt-DM42n-DM32.txt`, is larger and may not fit in the
-calculator's memory.
+and purge the text file afterwards to free its memory. It gives exactly
+the same program as `Bolt.48s`.
 
-| File | Size | What it is |
-|---|---|---|
-| `Bolt-DM42n-DM32.48s` | 35 KB | State file: the program as a `Code` object, for Merge state (DM42n, DM32; tested only in the emulator so far) |
-| `Bolt-DM42.48s` | 35 KB | The same for the original DM42 |
-| `BoltB-DM42n-DM32.txt`, `BoltB-DM42.txt` | 43 KB | The assembled program as `.word` data for `ASM` |
-| `Bolt-DM42n-DM32.txt`, `Bolt-DM42.txt` | 68 KB | Compact assembler source for `ASM` (no comments, short names) |
-| `Bolt-source.s` | 150 KB | The full source with its comments, all of `src/` joined |
+Run the game with `Bolt`.
+
+Both files are built from `src/` by `tools/build.py` (see
+[Building](#building)).
 
 ## Playing
 
@@ -130,8 +127,7 @@ build shared by all games, [`tools/gamebuild.py`](../tools/gamebuild.py).
 ```
 python3 tools/gendata.py                # after changing art, levels or music
 python3 tools/gendata.py --preview DIR  # also PNGs of the sprites and levels
-python3 tools/build.py                  # all models -> dist/
-python3 tools/build.py --model dm42     # only the original DM42
+python3 tools/build.py                  # -> dist/
 ```
 
 To hear the music on a PC, `tools/music.py` can write a WAV file:
@@ -167,3 +163,6 @@ for t in tests/test_*.py; do python3 $t; done
 ```
 
 `tests/demo_screens.py` makes `screenshots.png`.
+
+`CALC_MODEL=dm42` makes the emulator act as an original DM42 (its
+processor and DMCP addresses) instead of a DM42n.

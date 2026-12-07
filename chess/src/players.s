@@ -256,7 +256,8 @@ set_game_date:
         push {r4, lr}
         add r0, r11, #U_RTC
         add r1, r11, #U_RTCD
-        ldr r3, =RTC_READ
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #RTC_READ
         blx r3
         add r4, r11, #U_GDATE
         add r0, r11, #U_RTCD    @ Year, 4 digits

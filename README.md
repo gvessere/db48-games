@@ -52,30 +52,28 @@ says **Incompatible build ID**, load both again from the archive.
 
 ## Installing a game
 
-Download the game files from the
-[**latest release**](https://github.com/gvessere/db48-games/releases/latest).
-Every game comes with the same files, named for the calculator model:
+Download the game files from the [**latest release**](https://github.com/gvessere/db48-games/releases/latest). Every game
+comes as two files:
 
 | File | What it is |
 |---|---|
-| `<Game>-DM42n-DM32.48s` | State file: load it with **Merge state**, no `ASM` step (DM42n and DM32; tested only on the DM42n) |
-| `<Game>-DM42.48s` | The same for the original DM42 |
-| `<Game>B-DM42n-DM32.txt`, `<Game>B-DM42.txt` | The program as `.word` data for `ASM` on the calculator. This is the smallest text to assemble, so use it when the source is too big for the calculator's memory |
-| `<Game>-DM42n-DM32.txt`, `<Game>-DM42.txt` | Compact assembler source for `ASM` on the calculator |
-| `<Game>-source.s` | The full source with all its comments |
-| `<Game>-<version>.zip` | All of the above |
+| `<Game>.48s` | The program, ready to run. Load it with **Merge state**, or put it in the `library` folder (it starts with the program itself, no comment lines) |
+| `<Game>_src.txt` | The source without its comments, for `ASM` on the calculator |
+
+The games run on either hardware: the original DM42, or the DM42n and
+DM32. Each one reads the processor's ID when it starts and calls the
+calculator's system library at the right addresses.
 
 State files go in the calculator's `STATE` folder, text files in `DATA`.
 To assemble a text file on the calculator:
 
 ```
-"ChessB-DM42n-DM32.txt" RCL ASM 'Chess' STO
+"Chess_src.txt" RCL ASM 'Chess' STO
 ```
 
 then purge the text file to free its memory. Each game's page has the
-details: [Chess](chess/#install) (its compact source assembles on the
-DM42n; the state file or the `ChessB` file work everywhere),
-[Tetris](tetris/#install), [Bolt](bolt/#install).
+details: [Chess](chess/#install), [Tetris](tetris/#install),
+[Bolt](bolt/#install).
 
 ## Building on a PC
 
@@ -85,10 +83,10 @@ sources. Every game has the same layout:
 | Path | Contents |
 |---|---|
 | `<game>/src/` | The assembler sources |
-| `<game>/tools/build.py` | Builds the release files into `<game>/dist/` (all models), and the program for the tests into `<game>/build/` |
+| `<game>/tools/build.py` | Builds the two release files into `<game>/dist/`, and the program for the tests into `<game>/build/` |
 | `<game>/tests/` | Tests that run the program in a Cortex-M4 emulator |
 | `tools/gamebuild.py` | The build shared by all games |
-| `build.py` | Builds every game into `dist/`, with one zip per game |
+| `build.py` | Builds every game into `dist/` |
 
 You need Python 3 and the ARM binutils (`binutils-arm-none-eabi` on
 Debian/Ubuntu, `arm-none-eabi-binutils` on Homebrew); the tests also need
@@ -97,12 +95,14 @@ Debian/Ubuntu, `arm-none-eabi-binutils` on Homebrew); the tests also need
 ```
 python3 build.py            # every game -> dist/
 python3 build.py --test     # and run the tests
-python3 chess/tools/build.py --model dm42   # one game, one model
+python3 chess/tools/build.py   # one game
 ```
 
 The build assembles each program with GNU `as`, which gives the same bytes
-as the calculator's `ASM` for this code, and checks that the compact source
-and the `B` file assemble to exactly the same program.
+as the calculator's `ASM` for this code. It checks that the stripped source
+gives exactly the same program as the full one. `--test` runs every
+game's tests twice, with the emulator acting as a DM42n and as an
+original DM42.
 
 ### Releases
 

@@ -18,10 +18,8 @@ yet. Use the unofficial build
 [**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
 from the [`built-in-assembler` branch of gvessere/db48x](https://github.com/gvessere/db48x/tree/built-in-assembler).
 
-The posted firmware is for the **DM42n only** and has not been tested on
-other models. The game itself also runs on the DM32 (same DMCP base as the
-DM42n, `0x08000301`) and on the original DM42 (the `-DM42` files), but on
-those you would have to build the `built-in-assembler` branch yourself.
+The game runs on either hardware: the original DM42, or the DM42n and
+DM32. It finds out which calculator it is on when it starts.
 
 ### Installing the firmware (DM42n)
 
@@ -45,36 +43,32 @@ the calculator.
 
 ## Install
 
-Download the files from the
-[latest release](https://github.com/gvessere/db48-games/releases/latest)
-(`Tetris-<version>.zip` has them all).
+Download the two files from the [latest release](https://github.com/gvessere/db48-games/releases/latest):
 
-The quickest way: copy `Tetris-DM42n-DM32.48s` (or `Tetris-DM42.48s` for an
-original DM42) to the calculator's `STATE` folder, and load it with
-**Merge state** from the setup menu. Merging adds the `TETRIS` variable and
-keeps everything else. No `ASM` step, and nothing to purge afterwards.
+| File | What it is |
+|---|---|
+| `Tetris.48s` | The program, ready to run |
+| `Tetris_src.txt` | The source without its comments, for `ASM` on the calculator |
 
-Or assemble it on the calculator: Tetris is small enough to build from its
-source. Copy one of the text files to the calculator's `DATA` folder, then
+The quickest way: copy `Tetris.48s` to the calculator's `STATE` folder and
+load it with **Merge state** from the setup menu. Merging adds the `TETRIS`
+variable and keeps everything else. The file starts with the program
+itself, with no comment lines, so it can also go in the `library` folder.
+
+Or assemble it on the calculator: copy `Tetris_src.txt` to the `DATA` folder,
+then
 
 ```
-"Tetris-DM42n-DM32.txt" RCL ASM 'TETRIS' STO
+"Tetris_src.txt" RCL ASM 'TETRIS' STO
 ```
 
-and run the game with `TETRIS`. Purge the text file afterwards to free its
-memory. If the calculator runs out of memory assembling the source, use the
-binary form, `TetrisB-DM42n-DM32.txt`, the same way: it is less than half
-the size.
+and purge the text file afterwards to free its memory. It gives exactly
+the same program as `Tetris.48s`.
 
-| File | Size | What it is |
-|---|---|---|
-| `Tetris-DM42n-DM32.48s` | 18 KB | State file: the program as a `Code` object, for Merge state (DM42n, DM32; tested only on the DM42n) |
-| `Tetris-DM42.48s` | 18 KB | The same for the original DM42 |
-| `Tetris-DM42n-DM32.txt`, `Tetris-DM42.txt` | 57 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
-| `TetrisB-DM42n-DM32.txt`, `TetrisB-DM42.txt` | 24 KB | The assembled program as `.word` data for `ASM` (same program, less memory, loads faster) |
-| `Tetris-source.s` | 87 KB | The full source with its original layout, all of `src/` joined |
+Run the game with `TETRIS`.
 
-They are built from `src/` by `tools/build.py` (see [Building](#building)).
+Both files are built from `src/` by `tools/build.py` (see
+[Building](#building)).
 
 ## Playing
 
@@ -149,7 +143,7 @@ An older `TetrisBest` variable is read once if there is no `TetrisCfg` yet.
   only the lines the falling piece covered, with `LCD_write_line` as DB48x
   does. Anything else (a piece locking, the score, a view switch) sends the
   whole screen.
-- On the DM32 panel a 1 bit is white, and screen lines are mirrored; the
+- On the screen a 1 bit is white, and screen lines are mirrored; the
   turned view simply swaps lines and bits.
 - Each key has two pieces of state: whether its current press has been
   acted on, and how long it has been up. A press acts once, from whichever
@@ -166,13 +160,11 @@ the HP48 font from the DB48x sources, path as its argument).
 and the program for the tests in `build/`, with the build shared by all
 games, [`tools/gamebuild.py`](../tools/gamebuild.py). It assembles the
 program with GNU `as` (`arm-none-eabi-as`), which gives the same bytes as
-the calculator's `ASM` for this code, and checks that both text files give
-exactly the same program.
+the calculator's `ASM` for this code.
 
 ```
 python3 tools/gendata.py ~/db48x/fonts
-python3 tools/build.py                  # all models -> dist/
-python3 tools/build.py --model dm42     # only the original DM42
+python3 tools/build.py                  # -> dist/
 ```
 
 ## Tests
@@ -196,3 +188,6 @@ DMCP calls and a display that only shows the lines the code sends.
 python3 tools/build.py
 for t in keys taps rotation music game; do python3 tests/test_$t.py; done
 ```
+
+`CALC_MODEL=dm42` makes the emulator act as an original DM42 (its
+processor and DMCP addresses) instead of a DM42n.

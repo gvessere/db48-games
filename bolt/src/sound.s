@@ -1,7 +1,7 @@
 @ ============================================================================
 @  Sound: music and effects on the beeper
 @ ============================================================================
-@  The DM42n's beeper plays one tone at a time: start_buzzer_freq takes
+@  The calculator's beeper plays one tone at a time: start_buzzer_freq takes
 @  the frequency in millihertz, stop_buzzer silences it. There are two
 @  channels:
 @    music   a tune (MUS_ in data.s), looping or played once
@@ -110,7 +110,8 @@ buzz:
         str r0, [r11, #U_CUR]
         cmp r0, #0
         bne bz_on
-        ldr r3, =BUZZER_OFF
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #BUZZER_OFF
         bx r3
 bz_on:
         subs r0, #NOTE_LOW
@@ -118,7 +119,8 @@ bz_on:
         ldr r2, [r11, #U_BASE]
         add r1, r2
         ldr r0, [r1, r0, lsl #2]
-        ldr r3, =BUZZER_ON
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #BUZZER_ON
         bx r3
 
 @ sound_silence: beeper off now (pause, switching off, between screens).
@@ -126,7 +128,8 @@ bz_on:
 sound_silence:
         movs r0, #0
         str r0, [r11, #U_CUR]
-        ldr r3, =BUZZER_OFF
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #BUZZER_OFF
         bx r3
 
 @ music_play: r0 = label of a tune: play it from its start (uses r0, r1)
@@ -207,7 +210,7 @@ wait_key_music:
         bl now_ms
         mov r4, r0
 wkm_loop:
-        ldr r1, =SDB
+        ldr r1, [r11, #U_SDB]
         ldr r0, [r1]
         tst r0, #ST_PGM_END
         beq wkm_key
@@ -215,11 +218,13 @@ wkm_loop:
         bl wait_key
         b wkm_done
 wkm_key:
-        ldr r3, =KEY_EMPTY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_EMPTY
         blx r3
         cmp r0, #0
         bne wkm_time
-        ldr r3, =KEY_POP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
         blx r3
         cmp r0, #0
         ble wkm_loop

@@ -6,10 +6,9 @@
 @  HOW TO LOAD IT
 @  --------------
 @  tools/build.py assembles this source on a PC and writes the release
-@  files to dist/: a state file for Merge state (no ASM step), and the
-@  program as .word data for ASM on the calculator, and a compact source
-@  without comments, which ASM assembles on the DM42n (this full source
-@  is too big for it). See README.md.
+@  files to dist/: Chess.48s, the program for Merge state or the library
+@  folder, and Chess_src.txt, this source without its comments, which ASM
+@  assembles on the calculator. See README.md.
 @
 @  Needs the special build of DB48x with the built-in assembler:
 @  https://github.com/gvessere/db48x/tree/built-in-assembler
@@ -60,9 +59,12 @@
 @  our own data is computed at run time from U_BASE (see start below).
 @
 @  The screen, the keyboard, timers and power are driven by calling DMCP,
-@  the SwissMicros system library, at fixed addresses in flash: DMCP
-@  keeps a table of entry points at its base address, and each function
-@  is at a fixed offset from it (the same offsets as in Tetris).
+@  the SwissMicros system library: DMCP keeps a table of entry points at
+@  its base address in flash, and each function is at a fixed offset from
+@  it (the same offsets as in Tetris). The base address, and that of
+@  DMCP's system data (SDB), depend on the calculator, so start reads
+@  the CPUID register and keeps both in the work area (U_DMCP, U_SDB).
+@  The same program runs on any of them.
 @
 @  All the program's variables live in one block on the processor stack
 @  (WORK bytes), and register r11 points to its start for the whole run.
@@ -77,40 +79,40 @@
 @    r9   the DB48x API table (kept as DB48x gave it, used by rpl)
 @    r0-r3, r12, lr  scratch, as in any C function
 @    r4-r8, r10  saved by each routine that uses them (push/pop)
-@
-@  For DM32/DM42n. For an original DM42 use DMCP = 0x08000201
-@  and SDB = 0x10002000 (tools/build.py does this for you).
 @ ============================================================================
 
         .syntax unified         @ Modern ARM syntax: one form for 16-bit and
         .thumb                  @ 32-bit instructions, Thumb-2 code (Cortex-M4)
 
 @ ----------------------------------------------------------------------------
-@  DMCP entry points. DMCP is the base of the system library's function
-@  table; the +1 makes the address odd, which tells blx to stay in Thumb
-@  mode. Each function is called with   ldr r3, =NAME   blx r3
+@  DMCP entry points: offsets in the system library's function table.
+@  The base (U_DMCP, set by start) is odd, which tells blx to stay in
+@  Thumb mode. Each function is called with
+@      ldr r3, [r11, #U_DMCP]   addw r3, r3, #NAME   blx r3
 @ ----------------------------------------------------------------------------
-        .equ DMCP, 0x08000301
-        .equ LCD_WRITE_LINE, DMCP + 32  @ Send one prepared line to the LCD
-        .equ LINE_ADDR, DMCP + 40       @ Address of a line of the screen buffer
-        .equ FORCED_REFRESH, DMCP + 52  @ Send the whole screen buffer
-        .equ KEY_EMPTY, DMCP + 380      @ 1 if no key is waiting
-        .equ KEY_POP, DMCP + 392        @ Take the next key code (0 if none)
-        .equ SYS_DELAY, DMCP + 516      @ Wait some milliseconds
-        .equ CURRENT_MS, DMCP + 524     @ Milliseconds since power-up
-        .equ LCD_POWER_ON, DMCP + 24    @ Display power on
-        .equ LCD_POWER_OFF, DMCP + 28   @ Display power off
-        .equ RTC_WAKEUP_DELAY, DMCP + 228 @ Settle the clock after waking up
-        .equ SYS_TIMER_DISABLE, DMCP + 500 @ Stop one of the system timers
-        .equ SYS_CRITICAL_START, DMCP + 528 @ No interrupts until _END
-        .equ SYS_CRITICAL_END, DMCP + 532
-        .equ SYS_SLEEP, DMCP + 536      @ Low-power sleep until an event
-        .equ LCD_REFRESH_WAIT, DMCP + 648 @ Wait until the LCD is updated
-        .equ RTC_READ, DMCP + 204       @ Read the clock: r0 = time, r1 = date
+        .equ DMCP_DM42N, 0x08000301 @ DMCP on the DM42n and DM32
+        .equ DMCP_DM42, 0x08000201 @ DMCP on the original DM42
+        .equ LCD_WRITE_LINE, 32  @ Send one prepared line to the LCD
+        .equ LINE_ADDR, 40       @ Address of a line of the screen buffer
+        .equ FORCED_REFRESH, 52  @ Send the whole screen buffer
+        .equ KEY_EMPTY, 380      @ 1 if no key is waiting
+        .equ KEY_POP, 392        @ Take the next key code (0 if none)
+        .equ SYS_DELAY, 516      @ Wait some milliseconds
+        .equ CURRENT_MS, 524     @ Milliseconds since power-up
+        .equ LCD_POWER_ON, 24    @ Display power on
+        .equ LCD_POWER_OFF, 28   @ Display power off
+        .equ RTC_WAKEUP_DELAY, 228 @ Settle the clock after waking up
+        .equ SYS_TIMER_DISABLE, 500 @ Stop one of the system timers
+        .equ SYS_CRITICAL_START, 528 @ No interrupts until _END
+        .equ SYS_CRITICAL_END, 532
+        .equ SYS_SLEEP, 536      @ Low-power sleep until an event
+        .equ LCD_REFRESH_WAIT, 648 @ Wait until the LCD is updated
+        .equ RTC_READ, 204       @ Read the clock: r0 = time, r1 = date
 
 @ DMCP's system data block starts with calc_state, a word of flags that
 @ DMCP and the program use to agree on power states (see power_wait).
-        .equ SDB, 0x20000000    @ DMCP system data: calc_state is first
+        .equ SDB_DM42N, 0x20000000 @ DMCP system data: calc_state is first
+        .equ SDB_DM42, 0x10002000 @ (on the DM42n / DM32, original DM42)
         .equ ST_RUNNING, 0x2    @ calc_state bits, as in dmcp.h
         .equ ST_SUSPENDED, 0x4  @ We have switched off (LCD off)
         .equ ST_OFF, 0x10       @ The calculator is off
@@ -269,6 +271,8 @@
                                 @ stack between searches (with_scratch)
         .equ U_TGEN, 3916       @ Search number, 0..3, in hash table entries
         .equ U_TTNOISE, 3920    @ Evaluation noise of the hash table entries
+        .equ U_DMCP, 3924       @ DMCP for this calculator (see here)
+        .equ U_SDB, 3928        @ DMCP's system data for this calculator
         .equ WORK, 3936         @ Size of the whole work area
 @ (Offsets added to r11 with add must be ARM modified immediates: a byte
 @ shifted left, like 3072 = 0xC0 << 4. Those used with ldr/str need not.)
@@ -330,8 +334,22 @@ start:
         b here
         .align 2                @ adr needs a word-aligned target
 here:
+        ldr r0, =0xE000ED00     @ Which calculator? CPUID tells: the
+        ldr r0, [r0]            @ original DM42's STM32L476 is a
+        ubfx r0, r0, #4, #12    @ Cortex-M4 (part number 0xC24), the
+        movw r1, #0xC24         @ DM42n's STM32U5 (and the DM32's) a
+        cmp r0, r1              @ Cortex-M33
+        ldr r0, =DMCP_DM42N     @ The system library (DMCP) and its
+        ldr r1, =SDB_DM42N      @ data (SDB) on the DM42n / DM32,
+        bne model_set
+        ldr r0, =DMCP_DM42      @ or on the original DM42
+        ldr r1, =SDB_DM42
+model_set:
+        str r0, [r11, #U_DMCP]  @ Calls add the entry offset to this
+        str r1, [r11, #U_SDB]
         movs r0, #0             @ Where is line 0 of the screen buffer?
-        ldr r3, =LINE_ADDR
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LINE_ADDR
         blx r3
         str r0, [r11, #U_LCD]
         movs r0, #2             @ Defaults: level 2,
@@ -359,7 +377,7 @@ here:
         str r0, [r11, #U_TGEN]
         movs r0, #4             @ Suggestions at level 4 to begin with
         str r0, [r11, #U_HLEVEL]
-        ldr r1, =SDB            @ No clock wakeups while we run: the
+        ldr r1, [r11, #U_SDB]   @ No clock wakeups while we run: the
         ldr r0, [r1]            @ calculator only wakes up for keys
         and r2, r0, #ST_CLK_WKUP_ENABLE
         str r2, [r11, #U_CLKWK] @ (remember the bit to restore it at quit)
@@ -410,7 +428,7 @@ main_quit:
         bl release_scratch      @ (the scratch text is dropped already)
         bl clear_screen         @ Leave a blank screen, DB48x redraws it
         bl refresh
-        ldr r1, =SDB            @ Clock wakeups back as they were
+        ldr r1, [r11, #U_SDB]   @ Clock wakeups back as they were
         ldr r0, [r1]
         ldr r2, [r11, #U_CLKWK]
         orr r0, r0, r2

@@ -187,8 +187,7 @@ rf_snext:
 @ Compare with the screen and copy, inverted (ink 1 -> black 0). Pixels
 @ are bytes 4 to 53 of LINEBUF, bytes 0 to 49 of the screen line: 25
 @ halfwords. (The screen buffer may start at an odd address: the
-@ Cortex-M4 handles halfword accesses there, and this copy has run on
-@ the DM42n.)
+@ processor handles halfword accesses there.)
 rf_copy:
         ldr r0, [r11, #U_LCD]
         movs r1, #52
@@ -298,7 +297,8 @@ write_line:
         adds r1, #1
         str r1, [r11, #U_SENT]
         mov r0, r4
-        ldr r3, =LCD_WRITE_LINE
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LCD_WRITE_LINE
         blx r3
         movs r1, #0
         strb r1, [r4]
@@ -520,7 +520,8 @@ cs_fill:
 
 @ refresh: send the whole screen
 refresh:
-        ldr r3, =FORCED_REFRESH
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #FORCED_REFRESH
         bx r3
 
 @ ----------------------------------------------------------------------------
@@ -737,11 +738,13 @@ poll_keys:
         push {r4, r5, r6, lr}
         movs r5, #0
 pk_loop:
-        ldr r3, =KEY_EMPTY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_EMPTY
         blx r3
         cmp r0, #0
         bne pk_held
-        ldr r3, =KEY_POP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
         blx r3
         mov r4, r0
         cmp r4, #K_EXIT
@@ -767,7 +770,8 @@ pk_held:
         str r0, [r11, #U_K2]
         add r0, r11, #U_K1
         add r1, r0, #4
-        ldr r3, =READ_KEY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #READ_KEY
         blx r3
         ldr r0, [r11, #U_K1]
         bl key_bits
@@ -830,12 +834,14 @@ kb_jump:
 
 @ now_ms: -> r0 = milliseconds since power-up
 now_ms:
-        ldr r3, =CURRENT_MS
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #CURRENT_MS
         bx r3
 
 @ wait_ms: r0 = milliseconds to wait
 wait_ms:
-        ldr r3, =SYS_DELAY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_DELAY
         bx r3
 
 @ wait_key: -> r0 = next key pressed (sleeps meanwhile, see power_wait)
@@ -843,7 +849,8 @@ wait_key:
         push {r4, lr}
 wk_loop:
         bl power_wait
-        ldr r3, =KEY_POP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
         blx r3
         cmp r0, #0
         ble wk_loop
@@ -855,11 +862,13 @@ wk_loop:
 flush_keys:
         push {r4, lr}
 fk_loop:
-        ldr r3, =KEY_EMPTY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_EMPTY
         blx r3
         cmp r0, #0
         bne fk_done
-        ldr r3, =KEY_POP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
         blx r3
         b fk_loop
 fk_done:
@@ -870,7 +879,7 @@ fk_done:
 @ wakes it up). Same as in Chess, see there for the details.
 power_wait:
         push {r4, r5, r6, lr}
-        ldr r4, =SDB
+        ldr r4, [r11, #U_SDB]
 pw_loop:
         ldr r5, [r4]
         tst r5, #ST_PGM_END
@@ -879,7 +888,8 @@ pw_loop:
         bne pw_sleep
         b pw_state
 pw_keys:
-        ldr r3, =KEY_EMPTY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_EMPTY
         blx r3
         cmp r0, #0
         beq pw_state
@@ -887,7 +897,8 @@ pw_sleep:
         ldr r0, [r4]
         bic r0, r0, #ST_RUNNING
         str r0, [r4]
-        ldr r3, =SYS_SLEEP
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_SLEEP
         blx r3
 pw_state:
         ldr r5, [r4]
@@ -898,21 +909,25 @@ pw_state:
         bne pw_loop
         bl sound_silence
         bl invert_screen
-        ldr r3, =LCD_REFRESH_WAIT
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LCD_REFRESH_WAIT
         blx r3
-        ldr r3, =SYS_CRITICAL_START
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_CRITICAL_START
         blx r3
         ldr r0, [r4]
         orr r0, r0, #ST_SUSPENDED
         str r0, [r4]
         movs r0, #0
-        ldr r3, =LCD_POWER_OFF
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LCD_POWER_OFF
         blx r3
         bl timers_off
         ldr r0, [r4]
         orr r0, r0, #ST_OFF
         str r0, [r4]
-        ldr r3, =SYS_CRITICAL_END
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_CRITICAL_END
         blx r3
         b pw_loop
 pw_other:
@@ -936,9 +951,11 @@ pw_awake:
         str r0, [r4]
         tst r0, #ST_OFF
         beq pw_done
-        ldr r3, =LCD_POWER_ON
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LCD_POWER_ON
         blx r3
-        ldr r3, =RTC_WAKEUP_DELAY
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #RTC_WAKEUP_DELAY
         blx r3
         ldr r0, [r4]
         bic r0, r0, #ST_OFF
@@ -954,10 +971,12 @@ pw_done:
 timers_off:
         push {r4, lr}
         movs r0, #0
-        ldr r3, =SYS_TIMER_DISABLE
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_TIMER_DISABLE
         blx r3
         movs r0, #1
-        ldr r3, =SYS_TIMER_DISABLE
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_TIMER_DISABLE
         blx r3
         pop {r4, pc}
 
@@ -977,6 +996,7 @@ is_byte:
         adds r0, #52
         subs r1, #1
         bne is_line
-        ldr r3, =FORCED_REFRESH
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #FORCED_REFRESH
         bx r3
         .ltorg
