@@ -58,7 +58,7 @@
 @  The screen, the keyboard, timers and power are driven by calling DMCP,
 @  the SwissMicros system library, at fixed addresses in flash: DMCP
 @  keeps a table of entry points at its base address, and each function
-@  is at a fixed offset from it (the same offsets as in HPTRISV).
+@  is at a fixed offset from it (the same offsets as in Tetris).
 @
 @  All the program's variables live in one block on the processor stack
 @  (WORK bytes), and register r11 points to its start for the whole run.
