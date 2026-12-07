@@ -30,7 +30,8 @@
 @  of the players. They are all written when you quit.
 @  The title screen also shows the players (4 and 5 choose them, Guest or
 @  a name, or type a new one) and F2 lists the past games: pick one with
-@  ENTER to replay it move by move.
+@  ENTER to replay it move by move, or F1 to resume it (F1 new game puts
+@  the game in progress in that list, so it can be resumed later).
 @  While waiting for a key the calculator sleeps, and when the auto-off
 @  time is up it switches off like DB48x does (screen inverted): press
 @  EXIT to resume.
@@ -42,7 +43,7 @@
 @    engine.s  the chess engine: board, move generation, search
 @    ui.s      keys, power, drawing, the board, the panel, the game loop
 @    players.s the player names: the list, choosing, typing a new name
-@    history.s the list of past games and their replay
+@    history.s the list of past games, their replay and resuming them
 @    save.s    the ChessGame and ChessGames variables
 @    data.s    font, piece pictures and title lettering (generated)
 @
@@ -213,6 +214,10 @@
                                 @ a capital
         .equ U_RESULT, 2992     @ Result of the replayed game, 15 chars + 0
         .equ U_NAMEBUF, 3008    @ Name being typed, 15 chars + 0
+        .equ U_GLIST, 3024      @ 1 if a list of game records waits on
+                                @ the RPL stack (see log_game)
+        .equ U_GREPL, 3028      @ 1 if that list holds all the games and
+                                @ replaces ChessGames (after a resume)
         .equ WORK, 3072         @ Size of the whole work area
 @ (Offsets added to r11 with add must be ARM modified immediates: a byte
 @ shifted left, like 3072 = 0xC0 << 4. Those used with ldr/str need not.)
@@ -271,6 +276,8 @@ here:
         str r0, [r11, #U_HUMAN] @ you play White,
         str r0, [r11, #U_NEWSIDE]
         str r0, [r11, #U_LOGN]  @ no game to add to ChessGames yet
+        str r0, [r11, #U_GLIST]
+        str r0, [r11, #U_GREPL]
         str r0, [r11, #U_REPLAY]
         add r0, r11, #MOVES     @ The move stack starts empty
         str r0, [r11, #MSP]
@@ -313,11 +320,12 @@ main_play:
 @ very last thing we do is jump to Evaluate with an RPL command that
 @ stores it all (SRC_QUIT in save.s). Evaluate then returns straight to
 @ DB48x, not to us. The stack is then, from the bottom:
-@    L  the new game records (a list), or 0 if no game was played
+@    L  the new game records (a list), or 0 if no game was played.
+@       After a resume (U_GREPL) it is the whole new ChessGames instead
 @    P  the player list, or 0 if it did not change
 @    G  the unfinished game (a text), or 0 to purge ChessGame
-@ L is already there if games were played (log_game keeps it on the
-@ stack). If a push fails (no memory) the stack is not what SRC_QUIT
+@ L is already there if games were played or one was resumed (U_GLIST).
+@ SRC_QUIT adds L to ChessGames, SRC_QUITR stores it as ChessGames. If a push fails (no memory) the stack is not what SRC_QUIT
 @ expects, so it is left as it is and nothing is stored.
 @    r4 depth when we started quitting    r5 depth expected at the end
 main_quit:
@@ -331,7 +339,7 @@ main_quit:
         rpl Depth
         mov r4, r0
         adds r5, r4, #2         @ P and G to come,
-        ldr r0, [r11, #U_LOGN]
+        ldr r0, [r11, #U_GLIST]
         cmp r0, #0
         bne mq_players
         adds r5, #1             @ and L too: push 0 for it
@@ -352,6 +360,10 @@ mq_check:
         cmp r0, r5
         bne mq_error
         ldr r0, =SRC_QUIT       @ r0, r1 = command text and its length
+        ldr r1, [r11, #U_GREPL] @ (SRC_QUITR when L replaces ChessGames)
+        cmp r1, #0
+        it ne
+        ldrne r0, =SRC_QUITR
         ldr r2, [r11, #U_BASE]  @ (label offset -> real address; the
         add r0, r2              @ text ends with a zero)
         mov r4, r0

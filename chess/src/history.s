@@ -14,6 +14,10 @@
 @  the newest game. A game number g counts from the oldest (0) instead:
 @  g < U_HSTORED is entry g + 1 of ChessGames, larger g are in the list
 @  waiting on the stack.
+@  Resuming a game (F1 in the list) takes its record out. That is done by
+@  building, on the stack, the list of every game but that one: it then
+@  replaces ChessGames at quit (U_GREPL), and U_HSTORED is 0 from then on
+@  since all the games are in the list on the stack.
 @  Records are read with Evaluate and an RPL command built in U_BUF, like
 @    IFERR 'ChessGames' RCL 12 Get Explode DROP THEN END
 @  which leaves the five texts of the record on the stack (Explode puts a
@@ -27,6 +31,9 @@ count_games:
         push {r4, lr}
         movs r0, #0
         str r0, [r11, #U_HSTORED]
+        ldr r1, [r11, #U_GREPL] @ After a resume every game is in the
+        cmp r1, #0              @ list on the stack: none to count here
+        bne cg_done
         rpl Depth
         mov r4, r0
         ldr r0, =SRC_COUNT
@@ -173,11 +180,13 @@ total_games:
         bx lr
 
 @ ----------------------------------------------------------------------------
-@  history_screen: the list of past games, newest first
+@  history_screen: the list of past games, newest first -> r0 = 1 if a
+@  game was resumed (the title screen then goes straight to it)
 @  HROWMAX games per page, two lines each: date, time and result, then
 @  White - Black. Up and
 @  down move the selection, 4 and 6 go a page back or forward, ENTER
-@  replays the selected game, EXIT goes back to the title screen.
+@  replays the selected game, F1 resumes it, EXIT goes back to the title
+@  screen.
 @  The rows of the page shown are kept in the row cache, read again only
 @  when the page changes (each read leaves a little garbage in RPL
 @  memory, so the list does not reread rows it already has).
@@ -203,6 +212,7 @@ history_screen:
         bl text_at
         bl refresh
         bl wait_key
+        movs r0, #0
         pop {r4-r7, pc}
 hs_some:
         movs r0, #0
@@ -296,6 +306,17 @@ hs_pgdn:
         movgt r1, r2
         b hs_set
 hs_play:
+        cmp r0, #K_F1           @ F1: resume it
+        bne hs_view
+        sub r0, r4, r1          @ g = total - 1 - row
+        subs r0, #1
+        bl resume_game
+        cmp r0, #0
+        bne hs_resumed
+        mvn r0, #0              @ Not resumed: the screens it showed used
+        str r0, [r11, #U_HCACHE] @ the cache memory
+        b hs_draw
+hs_view:
         cmp r0, #K_5            @ ENTER or 5: replay it
         it ne
         cmpne r0, #K_ENTER
@@ -310,6 +331,10 @@ hs_set:
         str r1, [r11, #U_HSEL]
         b hs_draw
 hs_done:
+        movs r0, #0
+        pop {r4-r7, pc}
+hs_resumed:
+        movs r0, #1
         pop {r4-r7, pc}
 
 @ ----------------------------------------------------------------------------
@@ -359,6 +384,239 @@ dh_text:
         mov r3, r6
         bl buf_at
         pop {r4-r6, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  resume_game: r0 = game number: continue that game -> r0 = 1 if done,
+@  0 if not (the record could not be read, or the game was over and the
+@  player did not confirm)
+@  1. The record is read once to see its result: a finished game (any
+@     result but *) is shown with its result and needs ENTER to go on.
+@  2. A game in progress is recorded first, as unfinished, so it can be
+@     resumed later in the same way (it is added at the end of the list,
+@     so game numbers do not change).
+@  3. The record is read again and becomes the game: moves into HIST,
+@     players, start time. The side and the level come from the names:
+@     Chess level N as White means you played Black at level N, as Black
+@     you played White, and two names mean two players.
+@  4. Its record is taken out: every game is put in one list on the stack
+@     (ChessGames + the new records), the list is opened with Explode,
+@     the record is taken out of the middle with ROLL DROP and the rest
+@     made a list again. That list replaces ChessGames at quit.
+@    r4 game number    r5 total games    r6 length of the moves
+@ ----------------------------------------------------------------------------
+resume_game:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r0, r4              @ 1. Its result
+        movs r1, #1
+        bl fetch_record
+        cmp r0, #0
+        beq rg_no
+        add r0, r11, #U_BUF     @ (moves: not now)
+        movs r1, #0
+        bl pop_into
+        add r0, r11, #U_RESULT
+        movs r1, #15
+        bl pop_into
+        add r0, r11, #U_BUF     @ (players and date: not now)
+        movs r1, #0
+        bl pop_into
+        add r0, r11, #U_BUF
+        movs r1, #0
+        bl pop_into
+        add r0, r11, #U_BUF
+        movs r1, #0
+        bl pop_into
+        add r0, r11, #U_RESULT  @ Finished? (anything but *)
+        ldrb r1, [r0]
+        cmp r1, #42
+        bne rg_over
+        ldrb r1, [r0, #1]
+        cmp r1, #0
+        beq rg_go
+rg_over:
+        bl confirm_over
+        cmp r0, #0
+        beq rg_no
+rg_go:
+        ldr r0, [r11, #U_SAVED] @ 2. Record the game in progress
+        cmp r0, #0
+        beq rg_load
+        bl log_game
+rg_load:
+        mov r0, r4              @ 3. The record becomes the game
+        movs r1, #1
+        bl fetch_record
+        cmp r0, #0
+        beq rg_no
+        add r0, r11, #HIST      @ Moves, straight into the history
+        movw r1, #HISTMAX * 2
+        bl pop_into
+        ldr r6, [r11, #U_TLEN]
+        movw r0, #HISTMAX * 2
+        cmp r6, r0
+        it gt
+        movgt r6, r0
+        add r0, r11, #U_RESULT
+        movs r1, #15
+        bl pop_into
+        add r0, r11, #B_NAME
+        movs r1, #15
+        bl pop_into
+        add r0, r11, #W_NAME
+        movs r1, #15
+        bl pop_into
+        add r0, r11, #U_GDATE
+        movs r1, #16
+        bl pop_into
+        add r0, r11, #W_NAME    @ Side and level from the names
+        bl machine_level
+        cmp r0, #0
+        beq rg_wplayer
+        str r0, [r11, #U_LEVEL] @ The machine played White
+        movs r0, #8
+        b rg_side
+rg_wplayer:
+        add r0, r11, #B_NAME
+        bl machine_level
+        cmp r0, #0
+        beq rg_two
+        str r0, [r11, #U_LEVEL] @ The machine played Black
+        movs r0, #0
+        b rg_side
+rg_two:
+        movs r0, #16            @ Two players
+rg_side:
+        str r0, [r11, #U_HUMAN]
+        bl start_position
+        bl reset_state
+        mov r0, r6
+        bl load_pairs
+        bl game_status
+        bl unfinished
+        bl total_games          @ 4. Take its record out
+        mov r5, r0
+        ldr r0, =SRC_ALL0       @ Every game in one list: ChessGames
+        movs r1, #SRC_ALL0_END - SRC_ALL0 @ alone,
+        ldr r2, [r11, #U_GLIST]
+        cmp r2, #0
+        beq rg_all
+        ldr r0, =SRC_ALL        @ or ChessGames + the new records,
+        movs r1, #SRC_ALL_END - SRC_ALL
+        ldr r2, [r11, #U_GREPL]
+        cmp r2, #0
+        beq rg_all
+        movs r1, #0             @ or the list there already
+rg_all:
+        cmp r1, #0
+        beq rg_cut
+        ldr r2, [r11, #U_BASE]
+        add r0, r2
+        rpl Evaluate
+rg_cut:
+        add r0, r11, #U_BUF     @ Explode DROP k ROLL DROP n-1 ToList,
+        ldr r1, =STR_CUT1       @ k = total - g: where the record is
+        bl put_str              @ once the list is opened
+        sub r1, r5, r4
+        bl put_num
+        ldr r1, =STR_CUT2
+        bl put_str
+        subs r1, r5, #1
+        bl put_num
+        ldr r1, =STR_TOLIST
+        bl put_str
+        add r1, r11, #U_BUF
+        sub r1, r0, r1
+        add r0, r11, #U_BUF
+        rpl Evaluate
+        movs r0, #1             @ From now on all the games are in that
+        str r0, [r11, #U_GLIST] @ list, which replaces ChessGames
+        str r0, [r11, #U_GREPL]
+        subs r0, r5, #1
+        str r0, [r11, #U_LOGN]
+        movs r0, #0
+        str r0, [r11, #U_HSTORED]
+        movs r0, #1
+        pop {r4-r6, pc}
+rg_no:
+        movs r0, #0
+        pop {r4-r6, pc}
+
+@ machine_level: r0 = a player's name -> r0 = N if it is Chess level N,
+@ 0 if it is a person
+machine_level:
+        push {r4, lr}
+        ldr r1, =STR_MACHINE    @ Chess level
+        ldr r2, [r11, #U_BASE]
+        add r1, r2
+ml_cmp:
+        ldrb r2, [r1], #1
+        cmp r2, #0
+        beq ml_digit            @ All of it matched
+        ldrb r3, [r0], #1
+        cmp r2, r3
+        beq ml_cmp
+        movs r0, #0
+        pop {r4, pc}
+ml_digit:
+        ldrb r0, [r0]           @ Then the level digit 1..5
+        subs r0, #48
+        cmp r0, #1
+        blt ml_none
+        cmp r0, #5
+        ble ml_done
+ml_none:
+        movs r0, #0
+ml_done:
+        pop {r4, pc}
+
+@ confirm_over: the game to resume is finished (result in U_RESULT): say
+@ so -> r0 = 1 if ENTER (resume anyway), 0 if EXIT
+confirm_over:
+        push {r4, lr}
+        bl clear_screen
+        movs r0, #20
+        movs r1, #40
+        ldr r2, =STR_OVER
+        movs r3, #5
+        bl text_at
+        add r0, r11, #U_BUF     @ Result: 1-0
+        ldr r1, =STR_RESULTC
+        bl put_str
+        add r1, r11, #U_RESULT
+        bl put_cstr
+        movs r0, #20
+        movs r1, #90
+        movs r3, #0
+        bl buf_at
+        movs r0, #20
+        movs r1, #120
+        ldr r2, =STR_OVERHELP1
+        movs r3, #0
+        bl text_at
+        movs r0, #20
+        movs r1, #160
+        ldr r2, =STR_OVERHELP2
+        movs r3, #0
+        bl text_at
+        movs r0, #20
+        movs r1, #177
+        ldr r2, =STR_OVERHELP3
+        movs r3, #0
+        bl text_at
+        bl refresh
+co_key:
+        bl wait_key
+        cmp r0, #K_EXIT
+        beq co_no
+        cmp r0, #K_ENTER
+        bne co_key
+        movs r0, #1
+        pop {r4, pc}
+co_no:
+        movs r0, #0
+        pop {r4, pc}
         .ltorg
 
 @ ----------------------------------------------------------------------------
@@ -658,8 +916,18 @@ STR_FREND:      .asciz " Get Explode DROP THEN END"
 STR_NOGAMES:    .asciz "No games yet"
 STR_PRESSKEY:   .asciz "Press a key"
 STR_PASTGAMES:  .asciz "Past games ("
-STR_HISTKEYS:   .asciz "ENTER replay  4 6 page  EXIT back"
+STR_HISTKEYS:   .asciz "ENTER replay  F1 resume  EXIT back"
 STR_VS:         .asciz " - "
+SRC_ALL0:       .ascii "IFERR 'ChessGames' RCL THEN DROP 0 ToList END"
+SRC_ALL0_END:
+SRC_ALL:        .ascii "IFERR 'ChessGames' RCL SWAP + THEN DROP END"
+SRC_ALL_END:
+STR_CUT1:       .asciz "Explode DROP "
+STR_CUT2:       .asciz " ROLL DROP "
+STR_OVER:       .asciz "Game over"
+STR_OVERHELP1:  .asciz "Undo moves (F2) to play on from earlier."
+STR_OVERHELP2:  .asciz "ENTER  resume it anyway"
+STR_OVERHELP3:  .asciz "EXIT   back to the list"
 STR_REPLAY:     .asciz "Replay"
 STR_RESULTC:    .asciz "Result: "
 STR_PLY:        .asciz "Ply "

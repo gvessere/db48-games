@@ -1852,7 +1852,10 @@ ts_key:
         cmp r0, #K_F2           @ F2: the past games
         bne ts_k1
         bl history_screen
-        b ts_draw
+        cmp r0, #0              @ A game was resumed there: play it
+        beq ts_draw
+        movs r0, #2
+        pop {r4-r6, pc}
 ts_k1:
         cmp r0, #K_1            @ 1: play White
         bne ts_k2

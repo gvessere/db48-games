@@ -625,7 +625,7 @@ lgm_res:
         bne lgm_done            @ (no memory: give up on this record)
         ldr r0, =SRC_LOG1       @ The first record of this run,
         movs r1, #SRC_LOG1_END - SRC_LOG1
-        ldr r2, [r11, #U_LOGN]
+        ldr r2, [r11, #U_GLIST]
         cmp r2, #0
         beq lgm_eval
         ldr r0, =SRC_LOGN       @ or one more
@@ -637,6 +637,8 @@ lgm_eval:
         ldr r0, [r11, #U_LOGN]
         adds r0, #1
         str r0, [r11, #U_LOGN]
+        movs r0, #1             @ The list is on the stack now
+        str r0, [r11, #U_GLIST]
 lgm_done:
         pop {r4, pc}
         .ltorg
@@ -665,6 +667,12 @@ SRC_QUIT:       .ascii "IF DUP 0 == THEN DROP IFERR 'ChessGame' PURGE THEN DROP 
                 .ascii "IF DUP 0 == THEN DROP ELSE 'ChessPlayers' STO END "
                 .ascii "IF DUP 0 == THEN DROP ELSE "
                 .asciz "IFERR 'ChessGames' RCL SWAP + THEN DROP END 'ChessGames' STO END"
+@ SRC_QUITR: the same, but after a resume L holds every game and simply
+@ becomes ChessGames
+SRC_QUITR:      .ascii "IF DUP 0 == THEN DROP IFERR 'ChessGame' PURGE THEN DROP END "
+                .ascii "ELSE 'ChessGame' STO END "
+                .ascii "IF DUP 0 == THEN DROP ELSE 'ChessPlayers' STO END "
+                .asciz "IF DUP 0 == THEN DROP ELSE 'ChessGames' STO END"
 SRC_PLUS:       .ascii "+"
 @ Header of the ChessGame text
 STR_SAVEHDR:    .asciz "CHESS3"
