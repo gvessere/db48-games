@@ -30,7 +30,8 @@
 @  of the players. They are all written when you quit.
 @  The title screen also shows the players (4 and 5 choose them, Guest or
 @  a name, or type a new one) and F2 lists the past games: pick one with
-@  ENTER to replay it move by move.
+@  ENTER to replay it move by move, or F1 to resume it (F1 new game puts
+@  the game in progress in that list, so it can be resumed later).
 @  While waiting for a key the calculator sleeps, and when the auto-off
 @  time is up it switches off like DB48x does (screen inverted): press
 @  EXIT to resume.
@@ -42,7 +43,7 @@
 @    engine.s  the chess engine: board, move generation, search
 @    ui.s      keys, power, drawing, the board, the panel, the game loop
 @    players.s the player names: the list, choosing, typing a new name
-@    history.s the list of past games and their replay
+@    history.s the list of past games, their replay and resuming them
 @    save.s    the ChessGame and ChessGames variables
 @    data.s    font, piece pictures and title lettering (generated)
 @
