@@ -3,8 +3,7 @@
 provided to you by Gery Vessere & Claude Code
 
 A smooth-scrolling Tetris in native ARM Thumb-2 code for the DB48x firmware
-on SwissMicros calculators, after HPTris on the HP48. Pieces fall one pixel
-at a time, cleared rows flash and the stack slides down, and the fastest
+on SwissMicros calculators. Pieces fall one pixel at a time, cleared rows flash and the stack slides down, and the fastest
 levels drop 60 rows a second. Two views, switchable at any time with **.**:
 upright, or turned 90 degrees to play full screen with the calculator on
 its side (screen on the left, keys on the right).

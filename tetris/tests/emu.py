@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Run hptris.bin in a Cortex-M4 emulator with fake DMCP and DB48x API calls.
+# Run tetris.bin in a Cortex-M4 emulator with fake DMCP and DB48x API calls.
 import struct, sys, random
 from unicorn import *
 from unicorn.arm_const import *
@@ -11,7 +11,7 @@ D = 0x08000300
 SENTINEL = 0x20042000
 
 class Sim:
-    def __init__(self, script, snaps=(), maxtime=60000, best=1234, poke=None, binfile='hptrisN.bin', rot=False, ghost=False):
+    def __init__(self, script, snaps=(), maxtime=60000, best=1234, poke=None, binfile='tetris.bin', rot=False, ghost=False):
         self.ghost = ghost
         self.rot = rot
         self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)

@@ -1,6 +1,6 @@
 @ TETRIS for DB50x, provided to you by Gery Vessere & Claude Code.
-@ Smooth Tetris in native ARM code,
-@ after HPTris on the HP48. Two views: upright, or turned 90 degrees
+@ Smooth Tetris in native ARM code.
+@ Two views: upright, or turned 90 degrees
 @ (screen on the left, keys on the right). Press . to switch at any time.
 @ Load: "TETRIS.TXT" RCL ASM 'TETRIS' STO   Run: TETRIS
 @ Keys can be changed for each view on the setup screen (F1 before a

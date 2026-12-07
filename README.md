@@ -11,7 +11,7 @@ a built-in assembler (`ASM`) and native `Code` objects (see
 | Game | |
 |---|---|
 | [**Chess**](chess/): engine with five levels, sliding pieces, undo, move suggestions, two-player mode, player names, saved games and a record of past games that can be replayed or resumed | <a href="chess/"><img src="chess/screenshots.png" alt="Chess screens" width="420"></a> |
-| [**Tetris**](tetris/): smooth-scrolling Tetris after HPTris on the HP48, with an upright view and a turned full-screen view | <a href="tetris/"><img src="tetris/screenshots.png" alt="Tetris, upright and turned" width="420"></a> |
+| [**Tetris**](tetris/): smooth-scrolling Tetris with an upright view and a turned full-screen view | <a href="tetris/"><img src="tetris/screenshots.png" alt="Tetris, upright and turned" width="420"></a> |
 
 ## Firmware
 
