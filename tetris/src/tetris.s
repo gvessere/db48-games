@@ -11,6 +11,8 @@
 @ Rotation: SRS (Tetris Guideline, with wall kicks and SRS+ 180 kicks) or
 @ Classic (NES); IRS: hold a rotate key as a piece appears to turn it.
 @ Settings and best score: variable TetrisCfg, saved when you quit.
+@ Needs the special build of DB48x with the built-in assembler:
+@ https://github.com/gvessere/db48x/tree/built-in-assembler
 @ Storing a variable can move this code, so the only STO is the very last
 @ thing it does (a tail call to Evaluate). DM32/DM42n; DM42: DMCP = 0x08000201
 

@@ -17,9 +17,7 @@ Chess needs a special build of DB48x with the built-in ARM assembler
 (`ASM`) and native `Code` objects. Official DB48x releases don't have these
 yet. Use the unofficial build
 [**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
-from [gvessere/db48x](https://github.com/gvessere/db48x) (the
-[`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
-branch).
+from the [`built-in-assembler` branch of gvessere/db48x](https://github.com/gvessere/db48x/tree/built-in-assembler).
 
 The posted firmware is for the **DM42n only** and has not been tested on
 other models. The game itself also has addresses for the DM32 (same DMCP

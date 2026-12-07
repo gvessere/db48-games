@@ -11,8 +11,8 @@
 @                       defines Chess directly: use Merge state on the
 @                       calculator, no ASM step needed.
 @
-@  Needs the special build of DB48x with the built-in assembler (see the
-@  README).
+@  Needs the special build of DB48x with the built-in assembler:
+@  https://github.com/gvessere/db48x/tree/built-in-assembler
 @
 @  HOW TO PLAY
 @  -----------

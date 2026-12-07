@@ -1,7 +1,8 @@
 @ Chess for DB48x/DB50x by Gery Vessere & Claude Code
 @ Assembled program as data (same Code object as Chess.txt, less text).
 @ Load: "ChessBin.txt" RCL ASM 'Chess' STO  Run: Chess. For the DM32 / DM42n.
-@ Needs the special build of DB48x. Unfinished game in ChessGame, all games in ChessGames.
+@ Needs the special build of DB48x: https://github.com/gvessere/db48x/tree/built-in-assembler
+@ Unfinished game in ChessGame, all games in ChessGames.
 .word 0x4FF8E92D,0x6D40F5AD,0xA00346EB,0x1A404947,0x100F8CB,0xBF00E000,0x4B452000,0xF8CB4798,0x20020104,0x114F8CB,0xF8CB2000,0xF8CB0110,0xF8CB01AC,0xF8CB0164,0xF8CB0BD0,0xF8CB0BD4
 .word 0xF50B01E8,0xF8CB7000,0xF04F0090,0x68085100,0x6280F400,0x21BCF8CB,0x6080F420,0xF0026008,0xF001F92D,0xF003FD29,0xF000F9F3,0xF001FDAE,0x2800FBD7,0x2802D014,0xF8DBD007,0x280001A8
 .word 0xF003D001,0xF001FBFE,0xF001FD17,0xF003FD9A,0xF8DBFB47,0x280001A8,0xF003D1E9,0xE7E6FBF2,0xFEADF000,0xFEB9F000,0x5100F04F,0xF8DB6808,0xEA4021BC,0x60080002,0xC004F8D9,0x460447E0
