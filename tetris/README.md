@@ -20,8 +20,7 @@ from the [`built-in-assembler` branch of gvessere/db48x](https://github.com/gves
 
 The posted firmware is for the **DM42n only** and has not been tested on
 other models. The game itself also runs on the DM32 (same DMCP base as the
-DM42n, `0x08000301`) and on the original DM42 (`Tetris-DM42.48s`, or
-change the `DMCP` line at the top of `TETRIS.TXT` to `0x08000201`), but on
+DM42n, `0x08000301`) and on the original DM42 (the `-DM42` files), but on
 those you would have to build the `built-in-assembler` branch yourself.
 
 ### Installing the firmware (DM42n)
@@ -46,28 +45,36 @@ the calculator.
 
 ## Install
 
-The quickest way: copy `Tetris.48s` (or `Tetris-DM42.48s` for an original
-DM42) to the calculator's `STATE` folder, and load it with **Merge state**
-from the setup menu. Merging adds the `TETRIS` variable and keeps everything
-else. No `ASM` step, and nothing to purge afterwards.
+Download the files from the
+[latest release](https://github.com/gvessere/db48-games/releases/latest)
+(`Tetris-<version>.zip` has them all).
+
+The quickest way: copy `Tetris-DM42n-DM32.48s` (or `Tetris-DM42.48s` for an
+original DM42) to the calculator's `STATE` folder, and load it with
+**Merge state** from the setup menu. Merging adds the `TETRIS` variable and
+keeps everything else. No `ASM` step, and nothing to purge afterwards.
 
 Or assemble it on the calculator: Tetris is small enough to build from its
 source. Copy one of the text files to the calculator's `DATA` folder, then
 
 ```
-"TETRIS.TXT" RCL ASM 'TETRIS' STO
+"Tetris-DM42n-DM32.txt" RCL ASM 'TETRIS' STO
 ```
 
 and run the game with `TETRIS`. Purge the text file afterwards to free its
-memory.
+memory. If the calculator runs out of memory assembling the source, use the
+binary form, `TetrisB-DM42n-DM32.txt`, the same way: it is less than half
+the size.
 
 | File | Size | What it is |
 |---|---|---|
-| `Tetris.48s` | 18 KB | State file: the program as a `Code` object, for Merge state (DM32, DM42n; tested only on the DM42n) |
+| `Tetris-DM42n-DM32.48s` | 18 KB | State file: the program as a `Code` object, for Merge state (DM42n, DM32; tested only on the DM42n) |
 | `Tetris-DM42.48s` | 18 KB | The same for the original DM42 |
-| `TETRIS.TXT` | 57 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
-| `TETRISB.TXT` | 26 KB | The assembled program as `.word` data for `ASM` (same program, loads faster) |
-| `Tetris-source.s` | 87 KB | The full source with its original layout; read and edit this one |
+| `Tetris-DM42n-DM32.txt`, `Tetris-DM42.txt` | 57 KB | Assembler source for `ASM`, comments kept, spacing squeezed |
+| `TetrisB-DM42n-DM32.txt`, `TetrisB-DM42.txt` | 24 KB | The assembled program as `.word` data for `ASM` (same program, less memory, loads faster) |
+| `Tetris-source.s` | 87 KB | The full source with its original layout, all of `src/` joined |
+
+They are built from `src/` by `tools/build.py` (see [Building](#building)).
 
 ## Playing
 
@@ -155,13 +162,17 @@ An older `TetrisBest` variable is read once if there is no `TetrisCfg` yet.
 
 `tools/gendata.py` makes `src/data.s` (tables, font, view layouts; it needs
 the HP48 font from the DB48x sources, path as its argument).
-`tools/build.py` makes `TETRIS.TXT`, `TETRISB.TXT`, `Tetris-source.s`,
-`Tetris.48s` and `Tetris-DM42.48s` from `src/`, and checks the program with GNU `as` (`arm-none-eabi-as`),
-which gives the same bytes as the calculator's `ASM` for this code.
+`tools/build.py` makes the release files in `dist/` (see [Install](#install))
+and the program for the tests in `build/`, with the build shared by all
+games, [`tools/gamebuild.py`](../tools/gamebuild.py). It assembles the
+program with GNU `as` (`arm-none-eabi-as`), which gives the same bytes as
+the calculator's `ASM` for this code, and checks that both text files give
+exactly the same program.
 
 ```
 python3 tools/gendata.py ~/db48x/fonts
-python3 tools/build.py
+python3 tools/build.py                  # all models -> dist/
+python3 tools/build.py --model dm42     # only the original DM42
 ```
 
 ## Tests

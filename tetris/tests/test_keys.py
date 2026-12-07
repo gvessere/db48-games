@@ -5,7 +5,7 @@
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *
-BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tetris.bin')
+BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'tetris.bin')
 
 def track(view, script):
     seen = []

@@ -5,7 +5,7 @@
 import os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *
-BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tetris.bin')
+BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'tetris.bin')
 
 s = press(1500, 35) + press(2500, 35) + press(3000, 13)
 r = random.Random(9); t = 3500; view = 0

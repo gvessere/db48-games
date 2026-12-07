@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-# Run Chess.txt (assembled with GNU as) in Unicorn with a fake DMCP:
+# Run Chess (built by tools/build.py) in Unicorn with a fake DMCP:
 # screen buffer, line/full refresh, key queue, clock. Records what the LCD
 # shows (only what was sent with write_line / forced refresh).
-import struct, subprocess, re, os
+import struct, subprocess, re, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.path.join(ROOT, 'build', 'chess.bin')
 from unicorn import *
 from unicorn.arm_const import *
 from PIL import Image
 
 # CHESS_MODEL=dm42 emulates the original DM42 (other DMCP and SDB addresses),
-# to test code built with tools/cross.py --model dm42
-MODEL = os.environ.get('CHESS_MODEL', 'dm32')
+# to test the DM42 build (build/chess-dm42.bin)
+MODEL = os.environ.get('CHESS_MODEL', 'dm42n')
+BASE = os.path.join(ROOT, 'build', 'chess-dm42' if MODEL == 'dm42' else 'chess')
+BIN = BASE + '.bin'
 DMCP = 0x08000201 if MODEL == 'dm42' else 0x08000301
 SDB = 0x10002000 if MODEL == 'dm42' else 0x20000000
 FUNCS = {24: 'LCD_POWER_ON', 28: 'LCD_POWER_OFF', 228: 'RTC_WAKEUP_DELAY', 500: 'SYS_TIMER_DISABLE',
@@ -22,11 +23,12 @@ CODE, FB, STACK_TOP = 0x20100000, 0x20180000, 0x20080000
 STUB0 = DMCP - 1
 
 def build():
-    subprocess.check_call([os.path.join(ROOT, 'tools', 'build.sh')])
+    subprocess.check_call([sys.executable, os.path.join(ROOT, 'tools', 'build.py')],
+                          stdout=subprocess.DEVNULL)
     return open(BIN, 'rb').read()
 
 def symbols():
-    out = subprocess.check_output(['arm-none-eabi-nm', os.path.join(ROOT, 'build', 'chess.o')]).decode()
+    out = subprocess.check_output(['arm-none-eabi-nm', BASE + '.o']).decode()
     return {l.split()[2]: int(l.split()[0], 16) for l in out.splitlines() if len(l.split()) == 3}
 
 API = ['Version','Depth','PushInteger','PopInteger','PushUnsigned','PushReal','PopReal','PushFloat','PopFloat','PushText','PopText','Evaluate','Error','Interrupted']

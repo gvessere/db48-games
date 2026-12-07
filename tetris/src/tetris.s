@@ -2,7 +2,6 @@
 @ Smooth Tetris in native ARM code.
 @ Two views: upright, or turned 90 degrees
 @ (screen on the left, keys on the right). Press . to switch at any time.
-@ Load: "TETRIS.TXT" RCL ASM 'TETRIS' STO   Run: TETRIS
 @ Keys can be changed for each view on the setup screen (F1 before a
 @ game). Upright: 4 6 move, 8 or up rotate right, 7 or 5 rotate left,
 @ 9 rotate 180, 2 or down soft drop. Turned: 7 1 move, 4 rotate right,

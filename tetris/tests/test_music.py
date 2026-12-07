@@ -5,7 +5,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *
-BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tetris.bin')
+BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'tetris.bin')
 ok = True
 def check(what, good, detail=''):
     global ok
