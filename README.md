@@ -21,7 +21,7 @@ unofficial build
 from [gvessere/db48x](https://github.com/gvessere/db48x). It is DB48X 0.10.0
 "Cosmic Labs" plus the
 [`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
-branch, which adds `ASM` and runs native code straight from RPL memory.
+branch, which adds `ASM`.
 
 > [!WARNING]
 > This build is not a release of the DB48X project, so please don't report

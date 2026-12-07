@@ -13,14 +13,13 @@ into a binary form that the calculator's `ASM` turns into the program.
 
 ## Requirements
 
-Chess needs a DB48x build with the built-in ARM assembler (`ASM`), native
-`Code` objects, and the change that runs native code straight from RPL
-memory. Official DB48x releases don't have these yet. Use the unofficial
-build [**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
+Chess needs a special build of DB48x with the built-in ARM assembler
+(`ASM`) and native `Code` objects. Official DB48x releases don't have these
+yet. Use the unofficial build
+[**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
 from [gvessere/db48x](https://github.com/gvessere/db48x) (the
 [`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
-branch). Builds without the RPL-memory change copy the code into the small
-C heap and stop with "Out of memory".
+branch).
 
 The posted firmware is for the **DM42n only** and has not been tested on
 other models. The game itself also has addresses for the DM32 (same DMCP

@@ -13,15 +13,13 @@ its side (screen on the left, keys on the right).
 
 ## Requirements
 
-Tetris needs a DB48x build with the built-in ARM assembler (`ASM`) and
-native `Code` objects. Official DB48x releases don't have these yet. Use
-the unofficial build
+Tetris needs a special build of DB48x with the built-in ARM assembler
+(`ASM`) and native `Code` objects. Official DB48x releases don't have these
+yet. Use the unofficial build
 [**DB48X 0.10.0s**](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
 from [gvessere/db48x](https://github.com/gvessere/db48x) (the
 [`built-in-assembler`](https://github.com/gvessere/db48x/tree/built-in-assembler)
-branch), which runs native code straight from RPL memory. Tetris is now
-about 9 KB, too big for earlier builds of the assembler, which copy the code
-into the small C heap.
+branch).
 
 The posted firmware is for the **DM42n only** and has not been tested on
 other models. The game itself also runs on the DM32 (same DMCP base as the
