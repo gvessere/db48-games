@@ -9,6 +9,7 @@
 #   - the search finds mates and wins material in test positions, and
 #     sees draws by repetition
 #   - game_status declares draws by threefold repetition and fifty moves
+#   - the first search of a game clears its scratch area, the next keeps it
 #
 #   python3 tests/test_engine.py
 import os, sys, random, struct
@@ -396,7 +397,27 @@ def game_draws(e):
     print('game draws: repetition and fifty moves OK')
 
 
+def scratch_kept():
+    """prep is told the area is new on the first search (history and hash
+    table cleared, not left with what the flash held) and kept after"""
+    from emu import CODE, UC_HOOK_CODE
+    from unicorn.arm_const import UC_ARM_REG_R0
+    e = Engine()
+    seen = []
+
+    def h(mu, addr, size, ud):
+        if addr - CODE == e.sym['prep']:
+            seen.append(mu.reg_read(UC_ARM_REG_R0))
+    e.hook(UC_HOOK_CODE, h)
+    e.set_position(chess.STARTING_FEN)
+    e.think(2)
+    e.think(2)
+    assert seen == [0, 1], seen
+    print('scratch area: new, then kept OK')
+
+
 def main():
+    scratch_kept()
     e = Engine()
     random_games(e)
     check_mstat(e)

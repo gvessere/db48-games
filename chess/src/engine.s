@@ -1537,7 +1537,8 @@ ws_next:
         b ws_low
 ws_found:
         movs r0, #0             @ Forget the mark
-        str r0, [r12]
+        movs r8, #0             @ (r8 held a word of it: a new area,
+        str r0, [r12]           @ to be cleared, not one kept)
         str r0, [r12, #4]
         str r0, [r12, #8]
         str r0, [r12, #12]
