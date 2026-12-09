@@ -4,7 +4,8 @@
 #     phase and bishops, fifty-move count) equal to what init_hash works
 #     out from the board, along random games
 #   - unmake puts everything back
-#   - legal move generation matches python-chess (perft to depth 3)
+#   - legal move generation matches python-chess (perft to depth 3), and
+#     the captures-only and quiet-only lists split the full one in two
 #   - see (does a capture lose material?) agrees with a full static
 #     exchange written here
 #   - the search finds mates and wins material in test positions, and
@@ -96,6 +97,39 @@ def legal_moves(e):
         if not bad:
             out.append(mv)
     return out
+
+
+def gen_list(e, mode):
+    base = e.r11 + OFF['MOVES']
+    e.word(OFF['MSP'], base)
+    end = e.call('gen', base, mode)
+    return list(struct.unpack(f'<{(end - base) // 2}H',
+                              bytes(e.mu.mem_read(base, end - base))))
+
+
+def check_split(e, games=30, plies=100):
+    """gen mode 1 (captures, promotions) + mode 4 (the rest) = mode 0"""
+    rnd = random.Random(5)
+    n = 0
+    for g in range(games):
+        b = chess.Board()
+        e.set_position(b.fen())
+        for p in range(plies):
+            if b.is_game_over():
+                break
+            for c in (0, 2):
+                full = gen_list(e, c)
+                caps = gen_list(e, 1 | c)
+                quiet = gen_list(e, 4 | c)
+                assert sorted(caps + quiet) == sorted(full), b.fen()
+                assert len(set(full)) == len(full)
+            n += 1
+            moves = [m for m in b.legal_moves
+                     if not m.promotion or m.promotion == chess.QUEEN]
+            m = rnd.choice(moves)
+            e.call('make', emove(m))
+            b.push(m)
+    print(f'gen split: {n} positions OK')
 
 
 def check_mstat(e, games=30, plies=100):
@@ -420,6 +454,7 @@ def main():
     scratch_kept()
     e = Engine()
     random_games(e)
+    check_split(e)
     check_mstat(e)
     check_see(e)
     perfts(e)

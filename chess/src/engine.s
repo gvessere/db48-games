@@ -73,6 +73,8 @@
 @    - a hash table remembers, for positions already searched, the best
 @      move and how deep and good it was: often enough to answer at
 @      once, and otherwise the best move is tried first
+@    - without a hash table move, the captures are listed first and the
+@      other moves only if no capture cuts off (staged generation)
 @    - moves are tried best first: the hash table move, then captures
 @      (most valuable victim, least valuable attacker), then two killer
 @      moves per ply (quiet moves that cut off before at that ply), the
@@ -119,7 +121,9 @@
         .equ SF_PRE, 92         @ 1 if the hash move is in front, unscored
         .equ SF_SCORED, 96      @ 1 once the moves have ordering scores
         .equ SF_PREV, 100       @ The move that led here (U_PREV)
-        .equ SF_SIZE, 104
+        .equ SF_STAGE, 104      @ 0 all moves listed, 1 captures so far,
+                                @ 2 the other moves added
+        .equ SF_SIZE, 112
         .equ MATEX, 29800       @ Scores beyond this are mates
         .equ QUIET, 19000       @ Ordering scores below this: quiet moves
         .equ SEECHK, 19600      @ Captures see must look at (score_list)
@@ -338,7 +342,13 @@ s_gen:
         ldr r0, [r11, #MSP]     @ Our list starts at the free space
         str r0, [sp, #SF_LIST]
         mov r8, r0
-        movs r1, #2             @ All moves, castling checked in mstat
+        ldr r2, [sp, #SF_TTM]   @ With a hash move, all the moves at once
+        cmp r2, #0              @ (castling checked in mstat). Without,
+        ite eq                  @ the captures and promotions first: the
+        moveq r1, #1            @ others are only listed (s_quiet) when
+        movne r1, #2            @ these run out, or only losing captures
+        and r3, r1, #1          @ are left, and often a capture cuts off
+        str r3, [sp, #SF_STAGE] @ before
         bl gen
         mov r10, r0
         str r10, [r11, #MSP]    @ Replies build their lists after ours
@@ -365,7 +375,7 @@ s_tf:
         str r0, [sp, #SF_PRE]
 s_loop:
         cmp r8, r10
-        bhs s_end
+        bhs s_more
         ldr r0, [sp, #SF_PRE]
         cmp r0, #0
         beq s_sc
@@ -378,22 +388,30 @@ s_sc:
         ldr r0, [sp, #SF_SCORED]
         cmp r0, #0
         bne s_pick
-        ldr r0, [sp, #SF_PREV]  @ The countermove of the move that led
-        movs r2, #0             @ here, if any
+        movs r0, #1
+        str r0, [sp, #SF_SCORED]
+        str r8, [sp, #SF_SC]    @ Score the moves left
+s_scl:
+        ldr r0, [sp, #SF_PREV]  @ (from SF_SC on) with the countermove
+        movs r2, #0             @ of the move that led here, if any
         cbz r0, s_sc1
         bl cm_slot
         ldrh r2, [r0]
 s_sc1:
-        mov r0, r8              @ Score the moves left
+        ldr r0, [sp, #SF_SC]
         mov r1, r10
         uxtb r3, r7
         bl score_list
-        movs r0, #1
-        str r0, [sp, #SF_SCORED]
 s_pick:
         mov r0, r8
         mov r1, r10
         bl pick_move            @ r0 = best move left, r1 = its score
+        cmp r1, #0              @ Only losing captures left before the
+        bge s_pk                @ other moves are listed: list them
+        ldr r2, [sp, #SF_STAGE]
+        cmp r2, #1
+        beq s_quiet
+s_pk:
         movw r2, #SEECHK
         subs r2, r1, r2
         cmp r2, #100
@@ -596,6 +614,23 @@ s_undo:
         add r1, r11, #HASH1
         bl copy_state
         b s_loop
+s_more:
+        ldr r0, [sp, #SF_STAGE] @ The list is done: the other moves now,
+        cmp r0, #1              @ if only the captures were listed
+        bne s_end
+s_quiet:
+        movs r0, #2
+        str r0, [sp, #SF_STAGE]
+        mov r0, r10             @ After the captures (all tried, or the
+        str r0, [sp, #SF_SC]    @ losing ones left), scored on their own
+        movs r1, #6
+        bl gen
+        mov r10, r0
+        str r10, [r11, #MSP]
+        movs r0, #1
+        str r0, [sp, #SF_SCORED]
+        cmp r8, r10
+        blo s_scl
 s_end:
         ldr r0, [sp, #SF_LIST]
         str r0, [r11, #MSP]
@@ -2091,7 +2126,9 @@ at_yes:
 @  gen: r0 output pointer, r1 mode -> r0 end of the list
 @  mode bit 0: captures and promotions only. Bit 1: castling without its
 @  attack tests (the search makes them in mstat, only for the castling
-@  moves it tries). Moves are pseudo-legal.
+@  moves it tries). Bit 2: the other moves only (no captures, no
+@  promotions), so that bits 0 and 2 split the moves in two. Moves are
+@  pseudo-legal.
 @  Goes through the pieces of the side to move with the bits of OCCW or
 @  OCCB (lowest bit first: rbit reverses the bits, clz counts the zeros
 @  in front), and writes their moves. Makes no list (returns r0) if it
@@ -2178,10 +2215,20 @@ g_jump:
         add r1, r11, #OCCW
         tst r10, #1
         bne g_jcap
+        tst r10, #4
+        bne g_jq
         add r1, r1, r6
         ldrd r0, r1, [r1]
         bic r2, r2, r0
         bic r3, r3, r1
+        b g_jw
+g_jq:
+        ldrd r0, r12, [r1]      @ Quiet moves only: empty squares
+        bic r2, r2, r0
+        bic r3, r3, r12
+        ldrd r0, r12, [r1, #8]
+        bic r2, r2, r0
+        bic r3, r3, r12
         b g_jw
 g_jcap:
         eor r0, r6, #8
@@ -2236,6 +2283,8 @@ g_cray:
         cmp r0, #0
         beq g_cray
 g_hit:
+        tst r10, #4             @ (no captures in a quiet list)
+        bne g_dnext
         and r0, r0, #8          @ Ours blocks, theirs is a capture
         cmp r0, r6
         beq g_dnext
@@ -2361,9 +2410,13 @@ g_p0:
         strh r0, [r4], #2
         b g_pcap
 g_ppro:
+        tst r10, #4             @ (not in a quiet list)
+        bne g_next
         orr r0, r5, r12, lsl #7
         strh r0, [r4], #2
 g_pcap:
+        tst r10, #4             @ Quiet list: no captures
+        bne g_next
         add r12, r5, r1         @ Captures: forward-left first,
         sub r12, r12, #1
         movs r3, #2             @ then forward-right (+2)
