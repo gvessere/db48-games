@@ -5,7 +5,8 @@
 #     out from the board, along random games
 #   - unmake puts everything back
 #   - legal move generation matches python-chess (perft to depth 3)
-#   - see (static exchange) agrees with a reference written here
+#   - see (does a capture lose material?) agrees with a full static
+#     exchange written here
 #   - the search finds mates and wins material in test positions, and
 #     sees draws by repetition
 #   - game_status declares draws by threefold repetition and fifty moves
@@ -302,7 +303,7 @@ def ref_see(b, m):
 
 
 def check_see(e, games=40, plies=80):
-    """see on every capture along random games, against ref_see"""
+    """see on every capture along random games, against ref_see >= 0"""
     rnd = random.Random(3)
     n = neg = 0
     for g in range(games):
@@ -317,12 +318,11 @@ def check_see(e, games=40, plies=80):
                     continue
                 before = board_bytes(e)
                 got = e.call('see', emove(m))
-                got = got - (1 << 32) if got >= 1 << 31 else got
                 assert board_bytes(e) == before, (b.fen(), m.uci())
-                want = ref_see(b, m)
+                want = int(ref_see(b, m) >= 0)
                 assert got == want, (b.fen(), m.uci(), got, want)
                 n += 1
-                neg += got < 0
+                neg += not got
             moves = [m for m in b.legal_moves
                      if not m.promotion or m.promotion == chess.QUEEN]
             m = rnd.choice(moves)

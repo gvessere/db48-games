@@ -401,8 +401,19 @@ s_pick:
         bl see                  @ A capture that may lose material
         ldr r12, [r11, #U_SDELTA]
         cmp r0, #0
-        bge s_seeok
-        asr r0, r0, #4          @ It does: its loss as score, pick again
+        bne s_seeok
+        ldrh r0, [r8]           @ It does: (victim - piece) / 16 as score
+        lsr r1, r0, #7          @ (below zero), pick again
+        ldrb r1, [r11, r1]
+        and r1, r1, #7
+        and r0, r0, #0x7F
+        ldrb r0, [r11, r0]
+        and r0, r0, #7
+        adr r2, seeval
+        ldrh r1, [r2, r1, lsl #1]
+        ldrh r0, [r2, r0, lsl #1]
+        sub r0, r1, r0
+        asr r0, r0, #4
         strh r0, [r8, r12]
         b s_pick
 s_seeok:
@@ -731,7 +742,7 @@ q_dp:
         pop {r0, r12}
         ldr lr, [r11, #U_SDELTA]
         cmp r1, #0
-        bge q_put
+        bne q_put
 q_hope:
         mvn r12, #0
 q_put:
@@ -816,71 +827,63 @@ lntab:
 seeval: .hword 100, 100, 320, 330, 500, 900, 20000, 0
 
 @ ----------------------------------------------------------------------------
-@  see: r0 capture -> r0 what it wins, in centipawns (static exchange)
-@  Plays out the captures on the target square, each side taking with
-@  its least valuable piece (lva), and lets each side stop when going
-@  on would lose: gain[d] is what the side making capture d has won if
-@  the piece it took with is not taken back. The pieces that took are
-@  lifted off the board as it goes, so that the pieces behind them
+@  see: r0 capture -> r0 1 if it does not lose material, 0 if it does
+@  Static exchange: plays out the captures on the target square, each
+@  side taking with its least valuable piece (lva), and stops as soon as
+@  the answer is known. swap is what the side that just took stands to
+@  lose if its piece is taken back, less what it won; res is 1 while the
+@  side that made the first capture comes out even or ahead. A side
+@  only takes when that is not worse for it than stopping. The pieces
+@  that took are lifted off the board, so that the pieces behind them
 @  (x-rays) join in, and put back at the end. Pins are ignored.
-@    r4 target    r5 value of the piece on it    r6 d    r7 pieces off
-@    r8 side to take next    sp: gain (32 words), then pieces off
-@    (square | piece << 8, 32 halfwords)
+@    r4 target    r5 swap    r6 res    r7 pieces off    r8 side to take
+@    sp: the pieces off (square | piece << 8, 32 halfwords)
 @ ----------------------------------------------------------------------------
-        .equ SE_REM, 128
-        .equ SE_SIZE, 192
 see:
-        push {r4-r8, r10, lr}
-        sub sp, sp, #SE_SIZE
+        push {r4-r8, lr}
+        sub sp, sp, #64
         lsr r4, r0, #7          @ r4 = to
         and r1, r0, #0x7F       @ r1 = from
         adr r12, seeval
         ldrb r2, [r11, r4]      @ The victim (0: en passant, a pawn)
         and r2, r2, #7
-        ldrh r2, [r12, r2, lsl #1]
-        str r2, [sp]            @ gain[0]
+        ldrh r5, [r12, r2, lsl #1]
         ldrb r2, [r11, r1]      @ The piece taking
-        and r3, r2, #8
-        eor r8, r3, #8          @ The other side takes back
         and r3, r2, #7
-        ldrh r5, [r12, r3, lsl #1]
+        ldrh r3, [r12, r3, lsl #1]
+        subs r5, r3, r5         @ Worth no more than the victim: even if
+        ble se_yes              @ taken back, no loss
+        and r8, r2, #8
         orr r3, r1, r2, lsl #8
-        strh r3, [sp, #SE_REM]
+        strh r3, [sp]
         movs r7, #1
         movs r3, #0
         strb r3, [r11, r1]      @ Lift it off its square
-        movs r6, #0
+        movs r6, #1
 se_loop:
+        eor r8, r8, #8          @ The other side's turn to take
         mov r0, r4
         mov r1, r8
         bl lva                  @ r0 square, r1 piece (r0 < 0: none)
         cmp r0, #0
         blt se_back
-        adds r6, #1
-        sub r2, r6, #1
-        ldr r3, [sp, r2, lsl #2] @ gain[d - 1]
-        sub r10, r5, r3          @ gain[d]
-        str r10, [sp, r6, lsl #2]
-        rsb r3, r3, #0
-        cmp r3, r10              @ Whatever this side chooses, it loses:
-        it lt                    @ the exchange stops here
-        movlt r3, r10
-        cmp r3, #0
-        blt se_back
+        eor r6, r6, #1
         and r2, r1, #7
         adr r12, seeval
-        ldrh r5, [r12, r2, lsl #1]
+        ldrh r2, [r12, r2, lsl #1]
+        subs r5, r2, r5
+        cmp r5, r6
+        blt se_back             @ Settled
         orr r3, r0, r1, lsl #8
-        add r12, sp, #SE_REM
+        mov r12, sp
         strh r3, [r12, r7, lsl #1]
         adds r7, #1
         movs r3, #0
         strb r3, [r11, r0]
-        eor r8, r8, #8
-        cmp r6, #30
+        cmp r7, #31
         blt se_loop
 se_back:
-        add r12, sp, #SE_REM     @ Put the pieces back
+        mov r12, sp             @ Put the pieces back
 se_rs:
         subs r7, #1
         ldrh r3, [r12, r7, lsl #1]
@@ -889,24 +892,13 @@ se_rs:
         strb r3, [r11, r0]
         cmp r7, #0
         bne se_rs
-se_prop:
-        cmp r6, #0               @ From the last capture back: each side
-        beq se_done              @ takes or stops, whichever is better
-        sub r2, r6, #1
-        ldr r3, [sp, r2, lsl #2]
-        ldr r10, [sp, r6, lsl #2]
-        rsb r3, r3, #0
-        cmp r3, r10
-        it lt
-        movlt r3, r10
-        rsb r3, r3, #0
-        str r3, [sp, r2, lsl #2]
-        mov r6, r2
-        b se_prop
-se_done:
-        ldr r0, [sp]
-        add sp, sp, #SE_SIZE
-        pop {r4-r8, r10, pc}
+        mov r0, r6
+        add sp, sp, #64
+        pop {r4-r8, pc}
+se_yes:
+        movs r0, #1
+        add sp, sp, #64
+        pop {r4-r8, pc}
 
 
 @ ----------------------------------------------------------------------------
@@ -1011,7 +1003,7 @@ pm_ret:
 @  16500, other quiet moves their history score (below 16384). Captures
 @  with a piece worth more than the victim get SEECHK + 16 * victim -
 @  attacker: when search picks one, it asks see, and one that loses
-@  material goes back with its loss / 16 (below zero) as score. The
+@  material goes back with (victim - attacker) / 16 (below zero). The
 @  hash move is not in the list any more (search tries it first).
 @    r4 move pointer    r5 end    r6 countermove    r7 killers of the ply
 @    r8 history table   lr U_SDELTA
