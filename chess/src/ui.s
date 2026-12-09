@@ -1778,6 +1778,7 @@ refresh_panel:
 @    y = 155                    5 Black: name)
 @    y = 176  ENTER and F1 (when a game is waiting) on the left,
 @    y = 193  F2 and EXIT on the right
+@    y = 222  the version (tag and commit) in the bottom right corner
 @  The selected side and the level are shown white on black. ENTER
 @  continues the unfinished game if there is one (then F1 starts a new
 @  one), otherwise it starts a new game. F2 lists the past games.
@@ -1942,6 +1943,11 @@ ts_right:
         movs r0, #200
         movs r1, #193
         ldr r2, =STR_QUIT
+        movs r3, #0
+        bl text_at
+        movw r0, #396 - FW * VERSION_LEN @ The version, bottom right
+        movs r1, #240 - FH - 3
+        ldr r2, =STR_VERSION
         movs r3, #0
         bl text_at
         bl refresh
@@ -3370,6 +3376,7 @@ ah_put:
 @ Title screen
 STR_CHESS:      .asciz "Chess"
 STR_BY:         .asciz "by Gery Vessere & Claude Code"
+STR_VERSION:    .asciz "$VERSION$"   @ Set by the build: tag and commit
 STR_PLAYAS:     .asciz "Play as"
 STR_1W:         .asciz "1 White"
 STR_2B:         .asciz "2 Black"

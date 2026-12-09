@@ -12,6 +12,8 @@
 #     sees draws by repetition
 #   - game_status declares draws by threefold repetition and fifty moves
 #   - the first search of a game clears its scratch area, the next keeps it
+#   - the program carries the version of the build (shown on the title
+#     screen)
 #
 #   python3 tests/test_engine.py
 import os, sys, random, struct
@@ -450,7 +452,21 @@ def scratch_kept():
     print('scratch area: new, then kept OK')
 
 
+def version_text():
+    """The build put the version (gamebuild.version) in STR_VERSION"""
+    from emu import ROOT, build
+    sys.path.insert(0, os.path.join(ROOT, '..', 'tools'))
+    import gamebuild
+    from match import symbols_of
+    code = build()
+    v = gamebuild.version(ROOT)
+    at = symbols_of(os.path.join(ROOT, 'build', 'chess.o'))['STR_VERSION']
+    assert code[at:at + len(v) + 1] == v.encode() + b'\0', (v, code[at:at + 32])
+    print(f'version: {v} OK')
+
+
 def main():
+    version_text()
     scratch_kept()
     e = Engine()
     random_games(e)

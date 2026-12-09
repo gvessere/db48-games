@@ -73,7 +73,7 @@ Both files are built from `src/` by `tools/build.py` (see
 
 ## Playing
 
-Title screen:
+Title screen (the version, tag and commit, is in its bottom right corner):
 
 | Key | Action |
 |---|---|

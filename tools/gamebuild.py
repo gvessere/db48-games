@@ -21,6 +21,11 @@ build/<game>.o (for its symbols).
 The program is assembled on the PC with GNU as (arm-none-eabi-as). The
 build checks that the stripped source assembles to the same program as the
 full source, and that the Code literal in the state file reads back.
+
+The version of the build comes from git (see version()): in the sources,
+$VERSION$ becomes that text and $VERSION_LEN$ its length, so that a game
+can show it. Tagging a commit vN.N on GitHub builds and publishes a
+release with that version (.github/workflows/build.yml).
 """
 
 import argparse
@@ -64,12 +69,41 @@ def tool(name):
     return path
 
 
+def version(root):
+    """The version of the source, from git describe and the commit:
+    'v1.1 a299f1b' on a tagged commit, 'v1.1+3 a299f1b' three commits
+    after the tag, a '*' at the end if there are uncommitted changes, just
+    the commit if there is no tag yet, 'dev' without git. BUILD_VERSION in
+    the environment replaces it."""
+    if os.environ.get('BUILD_VERSION'):
+        return os.environ['BUILD_VERSION']
+
+    def git(*args):
+        r = subprocess.run(['git', '-C', root] + list(args),
+                           capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else None
+    commit = git('rev-parse', '--short=7', 'HEAD')
+    if not commit:
+        return 'dev'
+    dirty = '*' if git('status', '--porcelain', '--untracked-files=no') else ''
+    desc = git('describe', '--tags', '--match', 'v[0-9]*', '--abbrev=0')
+    if not desc:
+        return commit + dirty
+    ahead = git('rev-list', '--count', desc + '..HEAD')
+    tag = desc + ('+' + ahead if ahead and ahead != '0' else '')
+    return f'{tag} {commit}{dirty}'
+
+
 def joined_source(game):
     parts = []
     for name in game.sources:
         with open(os.path.join(game.root, 'src', name)) as f:
             parts.append(f.read())
-    return '\n'.join(parts) + '\n'
+    text = '\n'.join(parts) + '\n'
+    v = version(game.root)
+    if not re.fullmatch(r'[ -~]+', v) or '"' in v:
+        fail(f'bad version text: {v!r}')
+    return text.replace('$VERSION_LEN$', str(len(v))).replace('$VERSION$', v)
 
 
 def strip_comments(text):
@@ -156,7 +190,7 @@ def build(game, out, build_dir):
     for fname, text in files.items():
         with open(os.path.join(out, fname), 'w') as f:
             f.write(text)
-    print(f'{game.name}: {len(code)} bytes')
+    print(f'{game.name} {version(game.root)}: {len(code)} bytes')
     for fname in files:
         size = os.path.getsize(os.path.join(out, fname))
         print(f'  {os.path.join(out, fname)}  ({size} bytes)')

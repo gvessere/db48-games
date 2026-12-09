@@ -314,6 +314,8 @@
 @ Screen layout. The screen is 400 x 240 pixels, 1 bit per pixel.
         .equ FW, 9              @ Font: 9x15 bold
         .equ FH, 15
+        .equ VERSION_LEN, $VERSION_LEN$ @ Characters in STR_VERSION (the
+                                @ build puts the version there)
         .equ FMASK, 0x1FF       @ The FW bits of a font row
         .equ BX, 8              @ Board left
         .equ BY, 8              @ Board top
