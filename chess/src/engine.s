@@ -911,16 +911,26 @@ se_done:
 
 @ ----------------------------------------------------------------------------
 @  pick_move: r0 first move, r1 end -> r0 move, r1 score
-@  Finds the move with the best ordering score from r0 on, and swaps it
-@  (and its score) to the front: one step of a selection sort, so that
-@  moves are only sorted as far as the search gets before a cutoff.
-@  Scores are at the move's address + U_SDELTA.
+@  Finds the move with the best ordering score from r0 on (the first one
+@  if several have it), and swaps it (and its score) to the front: one
+@  step of a selection sort, so that moves are only sorted as far as the
+@  search gets before a cutoff. Scores are at the move's address +
+@  U_SDELTA. From 8 moves on, the scores are read two at a time (words,
+@  maybe unaligned): SSUB16 compares both halves at once and SEL keeps
+@  the better score of each half, and the pair number where it was, so
+@  ties keep the first one as one at a time does.
+@    r4 where the best score is    r3 best score    r2 scan pointer
+@    r5 best pair of scores    r6 their pair numbers    r7 pair number
+@    r8 scratch    r12 end of the pairs
 @ ----------------------------------------------------------------------------
 pick_move:
-        push {r4, r5}
+        push {r4-r8}
         ldr r12, [r11, #U_SDELTA]
         add r1, r1, r12         @ r1 = end of the scores
         add r4, r0, r12         @ r4 = where the best score is
+        sub r2, r1, r4
+        cmp r2, #16
+        bge pm_simd
         ldrsh r3, [r4]          @ r3 = best score
         add r2, r4, #2
 pm_l:
@@ -932,7 +942,47 @@ pm_l:
         mov r3, r5
         sub r4, r2, #2
         b pm_l
+pm_simd:
+        bic r2, r2, #3
+        add r12, r4, r2         @ r12 = end of the pairs
+        ldr r5, [r4]            @ The first pair is the best so far
+        movs r6, #0
+        ldr r7, =0x00010001
+        add r2, r4, #4
+pm_sl:
+        ldr r3, [r2], #4
+        ssub16 r8, r5, r3       @ GE: ours at least as good, keep it
+        sel r5, r5, r3
+        sel r6, r6, r7
+        add r7, r7, #0x00010001
+        cmp r2, r12
+        blo pm_sl
+        sxth r3, r5             @ Low half: even moves, pair * 2
+        uxth r8, r6
+        add r4, r4, r8, lsl #2
+        asr r5, r5, #16         @ High half: odd moves, pair * 2 + 1
+        lsr r6, r6, #16
+        cmp r5, r3
+        blt pm_tail
+        bgt pm_hi
+        cmp r6, r8              @ Equal: the first of the two
+        bhs pm_tail
+pm_hi:
+        mov r3, r5
+        ldr r4, [r11, #U_SDELTA]
+        add r4, r4, r0
+        add r4, r4, r6, lsl #2
+        add r4, r4, #2
+pm_tail:
+        cmp r12, r1             @ An odd one left at the end
+        bhs pm_d
+        ldrsh r5, [r12]
+        cmp r5, r3
+        ble pm_d
+        mov r3, r5
+        mov r4, r12
 pm_d:
+        ldr r12, [r11, #U_SDELTA]
         add r2, r0, r12
         cmp r4, r2
         beq pm_first            @ Already in front
@@ -950,8 +1000,9 @@ pm_first:
         ldrh r0, [r0]
 pm_ret:
         mov r1, r3
-        pop {r4, r5}
+        pop {r4-r8}
         bx lr
+        .ltorg
 
 @ ----------------------------------------------------------------------------
 @  score_list: r0 first move, r1 end, r2 countermove (0 if none), r3 ply
