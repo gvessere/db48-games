@@ -140,8 +140,10 @@ far.
 The engine searches with alpha-beta and the usual techniques of today's
 chess programs: a hash table of positions already searched (Zobrist
 keys), iterative deepening with aspiration windows, principal variation
-search, null-move pruning, late-move reductions, futility pruning, check
-extensions, killer moves and a history table for move ordering, and a
+search, null-move pruning, late-move reductions and pruning, futility
+pruning, check extensions, killer moves, countermoves and a history table
+for move ordering, static exchange evaluation (which captures lose
+material once all the exchanges on the square are played out), and a
 capture search at the end of each line. It knows draws by repetition and
 by the fifty-move rule. Its evaluation adds material and square bonuses
 for the middle game and the end game, blended by how much material is

@@ -5,6 +5,7 @@
 #     out from the board, along random games
 #   - unmake puts everything back
 #   - legal move generation matches python-chess (perft to depth 3)
+#   - see (static exchange) agrees with a reference written here
 #   - the search finds mates and wins material in test positions, and
 #     sees draws by repetition
 #
@@ -269,10 +270,70 @@ def repetition(e):
     print('repetition OK')
 
 
+SEEVAL = {None: 100, chess.PAWN: 100, chess.KNIGHT: 320, chess.BISHOP: 330,
+          chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 20000}
+
+
+def ref_see(b, m):
+    """Static exchange as see does it: least valuable attacker first
+    (bishops, rooks, queens by the first piece on each ray, x-rays
+    through pieces that took), pins ignored, each side may stop"""
+    b = b.copy()
+    to = m.to_square
+    gain = [SEEVAL[b.piece_type_at(to)]]
+    p = b.remove_piece_at(m.from_square)
+    cur, side = SEEVAL[p.piece_type], not p.color
+    while True:
+        att = [(b.piece_type_at(s), s) for s in b.attackers(side, to)]
+        if not att:
+            break
+        t, s = min(att)
+        gain.append(cur - gain[-1])
+        if max(-gain[-2], gain[-1]) < 0:
+            break
+        cur = SEEVAL[t]
+        b.remove_piece_at(s)
+        side = not side
+    for d in range(len(gain) - 1, 0, -1):
+        gain[d - 1] = -max(-gain[d - 1], gain[d])
+    return gain[0]
+
+
+def check_see(e, games=40, plies=80):
+    """see on every capture along random games, against ref_see"""
+    rnd = random.Random(3)
+    n = neg = 0
+    for g in range(games):
+        b = chess.Board()
+        e.set_position(b.fen())
+        for p in range(plies):
+            if b.is_game_over():
+                break
+            for m in b.legal_moves:
+                if not b.is_capture(m) or (m.promotion and
+                                           m.promotion != chess.QUEEN):
+                    continue
+                before = board_bytes(e)
+                got = e.call('see', emove(m))
+                got = got - (1 << 32) if got >= 1 << 31 else got
+                assert board_bytes(e) == before, (b.fen(), m.uci())
+                want = ref_see(b, m)
+                assert got == want, (b.fen(), m.uci(), got, want)
+                n += 1
+                neg += got < 0
+            moves = [m for m in b.legal_moves
+                     if not m.promotion or m.promotion == chess.QUEEN]
+            m = rnd.choice(moves)
+            e.call('make', emove(m))
+            b.push(m)
+    print(f'see: {n} captures OK ({neg} lose material)')
+
+
 def main():
     e = Engine()
     random_games(e)
     check_mstat(e)
+    check_see(e)
     perfts(e)
     tactics(e)
     levels(e)

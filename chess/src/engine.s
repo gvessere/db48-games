@@ -75,24 +75,29 @@
 @      once, and otherwise the best move is tried first
 @    - moves are tried best first: the hash table move, then captures
 @      (most valuable victim, least valuable attacker), then two killer
-@      moves per ply (quiet moves that cut off before at that ply), then
-@      the other quiet moves by their history score (how often each
-@      piece moving to each square has cut off)
+@      moves per ply (quiet moves that cut off before at that ply), the
+@      countermove (the quiet move that last refuted the move just
+@      played), then the other quiet moves by their history score (how
+@      often each piece moving to each square has cut off), and last the
+@      captures that lose material by static exchange (see)
 @    - principal variation search: after the first move, the others are
 @      only tested against a zero window (can it beat alpha at all?),
 @      searched properly only when they can
 @    - null move: if the side to move could pass and still be above
 @      beta, the position is good enough: cut without a full search
 @    - late move reductions: quiet moves late in the list are searched
-@      one or two plies less, and again in full if they turn out good
+@      less, by about ln(depth) ln(move number) / 2.25 plies, and again
+@      in full if they turn out good
 @    - futility pruning: near the leaves, quiet moves are skipped when
-@      the position is far below alpha
+@      the position is far below alpha, and late move pruning skips the
+@      quiet moves after the first 3 + depth²
 @    - check extension: a position in check is searched one ply more
 @    - the root search starts with a narrow window around the previous
 @      score (aspiration), widened only if the score falls outside
 @  Draws by repetition and by the fifty-move rule score 0. At depth 0
 @  qsearch goes on with captures and promotions only, so that the
-@  evaluation is not taken in the middle of an exchange.
+@  evaluation is not taken in the middle of an exchange, leaving out
+@  those that lose material by static exchange.
 @ ============================================================================
 
 @ Frame of search, offsets from sp
@@ -113,9 +118,11 @@
         .equ SF_R, 88           @ Plies taken off by the reduction
         .equ SF_PRE, 92         @ 1 if the hash move is in front, unscored
         .equ SF_SCORED, 96      @ 1 once the moves have ordering scores
+        .equ SF_PREV, 100       @ The move that led here (U_PREV)
         .equ SF_SIZE, 104
         .equ MATEX, 29800       @ Scores beyond this are mates
         .equ QUIET, 19000       @ Ordering scores below this: quiet moves
+        .equ SEECHK, 19600      @ Captures see must look at (score_list)
         .equ ASPW, 40           @ Half width of the aspiration window
 
 @ ----------------------------------------------------------------------------
@@ -138,6 +145,8 @@ search:
         mov r5, r1
         mov r6, r2
         mov r7, r3
+        ldr r0, [r11, #U_PREV]
+        str r0, [sp, #SF_PREV]
         ldr r0, [r11, #NODES]   @ Count this position
         adds r0, #1
         str r0, [r11, #NODES]
@@ -301,6 +310,8 @@ s_nu1:
         cmp r4, #6
         it ge
         subge r0, r0, #1
+        movs r1, #0             @ No move led there (no countermove)
+        str r1, [r11, #U_PREV]
         rsb r1, r6, #0          @ Window (-beta, -beta + 1)
         adds r2, r1, #1
         uxtb r3, r7
@@ -367,9 +378,14 @@ s_sc:
         ldr r0, [sp, #SF_SCORED]
         cmp r0, #0
         bne s_pick
+        ldr r0, [sp, #SF_PREV]  @ The countermove of the move that led
+        movs r2, #0             @ here, if any
+        cbz r0, s_sc1
+        bl cm_slot
+        ldrh r2, [r0]
+s_sc1:
         mov r0, r8              @ Score the moves left
         mov r1, r10
-        movs r2, #0
         uxtb r3, r7
         bl score_list
         movs r0, #1
@@ -378,6 +394,20 @@ s_pick:
         mov r0, r8
         mov r1, r10
         bl pick_move            @ r0 = best move left, r1 = its score
+        movw r2, #SEECHK
+        subs r2, r1, r2
+        cmp r2, #100
+        bhs s_have              @ (unsigned: below SEECHK too)
+        bl see                  @ A capture that may lose material
+        ldr r12, [r11, #U_SDELTA]
+        cmp r0, #0
+        bge s_seeok
+        asr r0, r0, #4          @ It does: its loss as score, pick again
+        strh r0, [r8, r12]
+        b s_pick
+s_seeok:
+        ldrh r0, [r8]
+        ldrsh r1, [r8, r12]
 s_have:
         add r8, r8, #2
         str r0, [sp, #SF_MV]
@@ -411,20 +441,48 @@ s_have:
         cmp r2, #1
         bgt s_undo              @ Futile quiet move: skip it
 s_lmr:
-        tst r7, #F_CHECK        @ Reduce quiet moves after the third,
-        bne s_srch              @ by 2 after the eighth when deep (not
-        tst r7, #0xFF           @ at the root, nor in check)
+        tst r7, #F_CHECK        @ Not at the root, nor in check:
+        bne s_srch
+        tst r7, #0xFF
         beq s_srch
-        cmp r4, #3
-        blt s_srch
-        cmp r2, #3
-        ble s_srch
-        mov r12, #1
-        cmp r2, #8
-        ble s_srch
-        cmp r4, #5
-        it ge
-        movge r12, #2
+        sub r1, r6, r5
+        cmp r1, #1
+        bne s_lr
+        cmp r4, #3              @ Late move pruning (not on the principal
+        bgt s_lr                @ variation): near the leaves, quiet
+        mul r1, r4, r4          @ moves after the first 3 + depth² are
+        adds r1, #3             @ skipped
+        cmp r2, r1
+        bgt s_undo
+s_lr:
+        cmp r4, #3              @ Late move reductions: quiet moves after
+        blt s_srch              @ the third, by 1/2 + ln(depth) ln(n) /
+        cmp r2, #3              @ 2.25 plies (lntab is 16 ln), one less
+        ble s_srch              @ on the principal variation, leaving at
+        adr r1, lntab           @ least one ply
+        mov r3, r4
+        cmp r3, #63
+        it gt
+        movgt r3, #63
+        ldrb r3, [r1, r3]
+        mov r12, r2
+        cmp r12, #63
+        it gt
+        movgt r12, #63
+        ldrb r12, [r1, r12]
+        mul r12, r12, r3
+        movs r3, #114           @ 65536 / (256 * 2.25)
+        mul r12, r12, r3
+        add r12, r12, #32768
+        lsr r12, r12, #16
+        sub r1, r6, r5
+        cmp r1, #1
+        it ne
+        subne r12, r12, #1
+        sub r1, r4, #2
+        cmp r12, r1
+        it gt
+        movgt r12, r1
 s_srch:
         ldr r0, [sp, #SF_LEGAL]
         cmp r0, #1
@@ -433,6 +491,8 @@ s_srch:
         rsb r1, r6, #0
         rsb r2, r5, #0
         ldr r3, [sp, #SF_CF]
+        ldr r12, [sp, #SF_MV]
+        str r12, [r11, #U_PREV]
         bl search
         rsb r0, r0, #0
         b s_got
@@ -443,6 +503,8 @@ s_zw:
         mvn r1, r5              @ Window (-alpha - 1, -alpha)
         rsb r2, r5, #0
         ldr r3, [sp, #SF_CF]
+        ldr r12, [sp, #SF_MV]
+        str r12, [r11, #U_PREV]
         bl search
         rsb r0, r0, #0
         cmp r0, r5
@@ -454,6 +516,8 @@ s_zw:
         mvn r1, r5
         rsb r2, r5, #0
         ldr r3, [sp, #SF_CF]
+        ldr r12, [sp, #SF_MV]
+        str r12, [r11, #U_PREV]
         bl search
         rsb r0, r0, #0
         cmp r0, r5
@@ -465,6 +529,8 @@ s_pv:
         rsb r1, r6, #0
         rsb r2, r5, #0
         ldr r3, [sp, #SF_CF]
+        ldr r12, [sp, #SF_MV]
+        str r12, [r11, #U_PREV]
         bl search
         rsb r0, r0, #0
 s_got:
@@ -494,9 +560,14 @@ s_got:
         movw r3, #QUIET         @ killer and gains history
         cmp r2, r3
         bge s_cut
+        lsr r2, r1, #7          @ (a losing capture is not quiet)
+        ldrb r2, [r11, r2]
+        cmp r2, #0
+        bne s_cut
         mov r0, r1
         mov r1, r4
         uxtb r2, r7
+        ldr r3, [sp, #SF_PREV]
         bl good_quiet
 s_cut:
         ldr r0, [sp, #SF_LIST]  @ Give the list back
@@ -642,13 +713,27 @@ q_sc:
         add r12, r12, #128
         b q_put
 q_dp:
-        adr r1, qval
-        ldrh r1, [r1, r3, lsl #1]
-        add r1, r1, r4
-        add r1, r1, #200
-        cmp r1, r5
-        it le
-        mvnle r12, #0
+        adr r2, qval
+        ldrh r2, [r2, r3, lsl #1]
+        add r2, r2, r4
+        add r2, r2, #200
+        cmp r2, r5
+        ble q_hope
+        adr r2, seeval          @ Taking with a piece worth more than
+        ldrh r1, [r2, r1, lsl #1] @ the victim: skip it if it loses
+        ldrh r2, [r2, r3, lsl #1] @ material (see)
+        cmp r1, r2
+        ble q_put
+        push {r0, r12}
+        ldrh r0, [r0]
+        bl see
+        mov r1, r0
+        pop {r0, r12}
+        ldr lr, [r11, #U_SDELTA]
+        cmp r1, #0
+        bge q_put
+q_hope:
+        mvn r12, #0
 q_put:
         strh r12, [r0, lr]
         adds r0, #2
@@ -721,6 +806,108 @@ q_ret:
         pop {r4-r8, r10, pc}
 @ qval: what a capture of each piece type wins (0 is en passant: a pawn)
 qval:   .hword 100, 100, 320, 330, 500, 900, 0, 0
+@ lntab: 16 ln(n) for n = 0..63 (0 for 0), for late move reductions
+lntab:
+        .byte 0, 0, 11, 18, 22, 26, 29, 31, 33, 35, 37, 38, 40, 41, 42, 43
+        .byte 44, 45, 46, 47, 48, 49, 49, 50, 51, 52, 52, 53, 53, 54, 54, 55
+        .byte 55, 56, 56, 57, 57, 58, 58, 59, 59, 59, 60, 60, 61, 61, 61, 62
+        .byte 62, 62, 63, 63, 63, 64, 64, 64, 64, 65, 65, 65, 66, 66, 66, 66
+@ seeval: the same for see, with the king worth more than everything
+seeval: .hword 100, 100, 320, 330, 500, 900, 20000, 0
+
+@ ----------------------------------------------------------------------------
+@  see: r0 capture -> r0 what it wins, in centipawns (static exchange)
+@  Plays out the captures on the target square, each side taking with
+@  its least valuable piece (lva), and lets each side stop when going
+@  on would lose: gain[d] is what the side making capture d has won if
+@  the piece it took with is not taken back. The pieces that took are
+@  lifted off the board as it goes, so that the pieces behind them
+@  (x-rays) join in, and put back at the end. Pins are ignored.
+@    r4 target    r5 value of the piece on it    r6 d    r7 pieces off
+@    r8 side to take next    sp: gain (32 words), then pieces off
+@    (square | piece << 8, 32 halfwords)
+@ ----------------------------------------------------------------------------
+        .equ SE_REM, 128
+        .equ SE_SIZE, 192
+see:
+        push {r4-r8, r10, lr}
+        sub sp, sp, #SE_SIZE
+        lsr r4, r0, #7          @ r4 = to
+        and r1, r0, #0x7F       @ r1 = from
+        adr r12, seeval
+        ldrb r2, [r11, r4]      @ The victim (0: en passant, a pawn)
+        and r2, r2, #7
+        ldrh r2, [r12, r2, lsl #1]
+        str r2, [sp]            @ gain[0]
+        ldrb r2, [r11, r1]      @ The piece taking
+        and r3, r2, #8
+        eor r8, r3, #8          @ The other side takes back
+        and r3, r2, #7
+        ldrh r5, [r12, r3, lsl #1]
+        orr r3, r1, r2, lsl #8
+        strh r3, [sp, #SE_REM]
+        movs r7, #1
+        movs r3, #0
+        strb r3, [r11, r1]      @ Lift it off its square
+        movs r6, #0
+se_loop:
+        mov r0, r4
+        mov r1, r8
+        bl lva                  @ r0 square, r1 piece (r0 < 0: none)
+        cmp r0, #0
+        blt se_back
+        adds r6, #1
+        sub r2, r6, #1
+        ldr r3, [sp, r2, lsl #2] @ gain[d - 1]
+        sub r10, r5, r3          @ gain[d]
+        str r10, [sp, r6, lsl #2]
+        rsb r3, r3, #0
+        cmp r3, r10              @ Whatever this side chooses, it loses:
+        it lt                    @ the exchange stops here
+        movlt r3, r10
+        cmp r3, #0
+        blt se_back
+        and r2, r1, #7
+        adr r12, seeval
+        ldrh r5, [r12, r2, lsl #1]
+        orr r3, r0, r1, lsl #8
+        add r12, sp, #SE_REM
+        strh r3, [r12, r7, lsl #1]
+        adds r7, #1
+        movs r3, #0
+        strb r3, [r11, r0]
+        eor r8, r8, #8
+        cmp r6, #30
+        blt se_loop
+se_back:
+        add r12, sp, #SE_REM     @ Put the pieces back
+se_rs:
+        subs r7, #1
+        ldrh r3, [r12, r7, lsl #1]
+        and r0, r3, #0x7F
+        lsr r3, r3, #8
+        strb r3, [r11, r0]
+        cmp r7, #0
+        bne se_rs
+se_prop:
+        cmp r6, #0               @ From the last capture back: each side
+        beq se_done              @ takes or stops, whichever is better
+        sub r2, r6, #1
+        ldr r3, [sp, r2, lsl #2]
+        ldr r10, [sp, r6, lsl #2]
+        rsb r3, r3, #0
+        cmp r3, r10
+        it lt
+        movlt r3, r10
+        rsb r3, r3, #0
+        str r3, [sp, r2, lsl #2]
+        mov r6, r2
+        b se_prop
+se_done:
+        ldr r0, [sp]
+        add sp, sp, #SE_SIZE
+        pop {r4-r8, r10, pc}
+
 
 @ ----------------------------------------------------------------------------
 @  pick_move: r0 first move, r1 end -> r0 move, r1 score
@@ -767,11 +954,15 @@ pm_ret:
         bx lr
 
 @ ----------------------------------------------------------------------------
-@  score_list: r0 first move, r1 end, r2 hash table move, r3 ply
-@  Gives each move its ordering score: hash move 30000, captures 20000 +
-@  16 * victim - attacker, promotions 19500, killers 18000 and 17000,
-@  other quiet moves their history score (below 16384).
-@    r4 move pointer    r5 end    r6 hash move    r7 killers of the ply
+@  score_list: r0 first move, r1 end, r2 countermove (0 if none), r3 ply
+@  Gives each move its ordering score: captures 20000 + 16 * victim -
+@  attacker, promotions 19500, killers 18000 and 17000, the countermove
+@  16500, other quiet moves their history score (below 16384). Captures
+@  with a piece worth more than the victim get SEECHK + 16 * victim -
+@  attacker: when search picks one, it asks see, and one that loses
+@  material goes back with its loss / 16 (below zero) as score. The
+@  hash move is not in the list any more (search tries it first).
+@    r4 move pointer    r5 end    r6 countermove    r7 killers of the ply
 @    r8 history table   lr U_SDELTA
 @ ----------------------------------------------------------------------------
 score_list:
@@ -787,8 +978,6 @@ so_l:
         cmp r4, r5
         bhs so_done
         ldrh r0, [r4]
-        cmp r0, r6
-        beq so_tt
         lsr r1, r0, #7          @ r1 = to
         ldrb r2, [r11, r1]      @ r2 = victim
         and r3, r0, #0x7F
@@ -796,8 +985,19 @@ so_l:
         cbz r2, so_quiet
         and r2, r2, #7
         and r3, r3, #7
+        adr r12, seeval         @ Taking with a piece worth more than
+        ldrh r1, [r12, r3, lsl #1] @ the victim may lose material:
+        ldrh r12, [r12, r2, lsl #1] @ ask see
+        cmp r1, r12
+        bgt so_see
+so_cap:
         rsb r3, r3, r2, lsl #4
         movw r12, #20000
+        add r3, r3, r12
+        b so_put
+so_see:
+        rsb r3, r3, r2, lsl #4  @ (search asks see when it gets there)
+        movw r12, #SEECHK
         add r3, r3, r12
         b so_put
 so_quiet:
@@ -819,6 +1019,8 @@ so_k:
         ldrh r12, [r7, #2]
         cmp r12, r0
         beq so_k2
+        cmp r6, r0
+        beq so_cm
         and r3, r3, #15         @ History: piece * 64 + square
         lsr r12, r1, #1
         and r12, r12, #0x38
@@ -827,8 +1029,8 @@ so_k:
         add r12, r12, r3, lsl #6
         ldrh r3, [r8, r12, lsl #1]
         b so_put
-so_tt:
-        movw r3, #30000
+so_cm:
+        movw r3, #16500
         b so_put
 so_promo:
         movw r3, #19500
@@ -849,12 +1051,23 @@ so_done:
         pop {r4-r8, pc}
 
 @ ----------------------------------------------------------------------------
-@  good_quiet: r0 quiet move that cut off, r1 depth, r2 ply
+@  good_quiet: r0 quiet move that cut off, r1 depth, r2 ply, r3 the move
+@  that led here (0 if none)
 @  It becomes the first killer of the ply (the old first one the
-@  second), and its history score grows by depth squared. All history
-@  scores are halved when one reaches 16384, to keep them below 17000.
+@  second) and the countermove of r3, and its history score grows by
+@  depth squared. All history scores are halved when one reaches 16384,
+@  to keep them below 17000.
 @ ----------------------------------------------------------------------------
 good_quiet:
+        cbz r3, gq_nocm
+        push {r0, r1, r2, lr}
+        mov r0, r3
+        bl cm_slot
+        mov r3, r0
+        pop {r0, r1, r2, r12}
+        mov lr, r12
+        strh r0, [r3]
+gq_nocm:
         ldr r3, [r11, #U_SCR]
         add r12, r3, #SC_KILL
         add r12, r12, r2, lsl #2
@@ -879,15 +1092,48 @@ gq_h:
         strh r0, [r3, r12, lsl #1]
         cmp r0, #16384
         blo gq_ret
-        movs r2, #0             @ Halve them all
-gq_hv:
-        ldrh r0, [r3, r2]
-        lsr r0, r0, #1
-        strh r0, [r3, r2]
-        adds r2, #2
-        cmp r2, #SC_KILL
-        blo gq_hv
+        mov r0, r3              @ Halve them all
+        b hist_halve
 gq_ret:
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  hist_halve: r0 scratch area: halve the history scores
+@  Two halfwords a word; the countermoves (SC_CMOVE) are left alone.
+@ ----------------------------------------------------------------------------
+hist_halve:
+        add r1, r0, #SC_KILL
+        add r2, r0, #SC_CMOVE
+hh_l:
+        cmp r0, r2
+        bne hh_h
+        add r0, r0, #SC_CMEND - SC_CMOVE
+hh_h:
+        ldr r3, [r0]
+        lsr r3, r3, #1
+        bic r3, r3, #0x8000
+        str r3, [r0], #4
+        cmp r0, r1
+        blo hh_l
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  cm_slot: r0 move of the other side -> r0 address of its countermove
+@  Row 8 of SC_HIST for the moves of Black (White to move), row 7 for
+@  those of White, by the square the move went to. Uses r1.
+@ ----------------------------------------------------------------------------
+cm_slot:
+        lsr r0, r0, #7          @ r0 = to, 0x88
+        lsr r1, r0, #1
+        and r1, r1, #0x38
+        and r0, r0, #7
+        orr r0, r0, r1          @ 0..63
+        ldrb r1, [r11, #SIDE]
+        rsb r1, r1, #8          @ 8 if White is to move: row 8
+        add r0, r0, r1, lsl #3
+        ldr r1, [r11, #U_SCR]
+        add r1, r1, #SC_CMOVE
+        add r0, r1, r0, lsl #1
         bx lr
 
 @ ----------------------------------------------------------------------------
@@ -978,6 +1224,8 @@ tc_pass:
         sub r4, r6, #ASPW
         add r7, r6, #ASPW
 tc_try:
+        movs r0, #0             @ (no countermove at the root)
+        str r0, [r11, #U_PREV]
         mov r0, r5
         mov r1, r4
         mov r2, r7
@@ -1109,6 +1357,8 @@ sg_s:
         ldr r1, =-INF
         rsb r2, r10, #0
         mov r3, r8
+        movs r12, #0
+        str r12, [r11, #U_PREV]
         bl search
         rsb r8, r0, #0
         mov r0, r6
@@ -1415,15 +1665,8 @@ pr_k:
         str r0, [r1], #4
         cmp r1, r2
         blo pr_k
-        mov r1, r4              @ history halved (two halfwords a word),
-        add r2, r4, #SC_KILL
-pr_h:
-        ldr r0, [r1]
-        lsr r0, r0, #1
-        bic r0, r0, #0x8000
-        str r0, [r1], #4
-        cmp r1, r2
-        blo pr_h
+        mov r0, r4              @ history halved,
+        bl hist_halve
         ldr r0, [r11, #U_TGEN]  @ the hash table entries now older,
         adds r0, #1
         and r0, r0, #3
@@ -1568,6 +1811,117 @@ st_stale:
         movs r0, #3             @ Not in check and no move: stalemate
 st_ret:
         pop {r4-r8, pc}
+
+@ ----------------------------------------------------------------------------
+@  lva: r0 square, r1 side (0 or 8) -> r0 square of the least valuable
+@  piece of that side attacking it (-1 if none), r1 that piece
+@  Pawns, then knights, then the sliders (the cheapest of the first
+@  pieces met on the eight rays), then the king.
+@    r4 square    r5 side    r6 first queen    r7 slider type wanted
+@ ----------------------------------------------------------------------------
+lva:
+        push {r4-r7, lr}
+        mov r4, r0
+        mov r5, r1
+        cmp r5, #0
+        bne lv_pb
+        add r2, r4, #15         @ White pawns sit one row below
+        add r3, r4, #17
+        movs r1, #1
+        b lv_p
+lv_pb:
+        sub r2, r4, #15
+        sub r3, r4, #17
+        movs r1, #9
+lv_p:
+        tst r2, #0x88
+        bne lv_p2
+        ldrb r0, [r11, r2]
+        cmp r0, r1
+        bne lv_p2
+        mov r0, r2
+        pop {r4-r7, pc}
+lv_p2:
+        tst r3, #0x88
+        bne lv_n
+        ldrb r0, [r11, r3]
+        cmp r0, r1
+        bne lv_n
+        mov r0, r3
+        pop {r4-r7, pc}
+lv_n:
+        adr r12, ndirs          @ Knights
+        movs r2, #8
+        orr r1, r5, #2
+lv_nl:
+        ldrsb r3, [r12], #1
+        add r3, r3, r4
+        tst r3, #0x88
+        bne lv_nn
+        ldrb r0, [r11, r3]
+        cmp r0, r1
+        bne lv_nn
+        mov r0, r3
+        pop {r4-r7, pc}
+lv_nn:
+        subs r2, #1
+        bne lv_nl
+        mvn r6, #0              @ Sliders, diagonals first: the first
+        adr r12, dirs           @ bishop is the cheapest, then the first
+        movs r2, #8             @ rook; else the first queen (r6, -1 if
+lv_sl:                          @ none). r2: 8..5 diagonals, 4..1 lines
+        ldrsb lr, [r12], #1
+        mov r3, r4
+lv_sr:
+        add r3, r3, lr
+        tst r3, #0x88
+        bne lv_sn
+        ldrb r0, [r11, r3]
+        cmp r0, #0
+        beq lv_sr
+        eor r1, r0, r5          @ First piece met: its type if ours
+        cmp r1, #5
+        beq lv_q
+        cmp r2, #4
+        ite gt
+        movgt r7, #3
+        movle r7, #4
+        cmp r1, r7
+        bne lv_sn
+        mov r1, r0
+        mov r0, r3
+        pop {r4-r7, pc}
+lv_q:
+        cmp r6, #0
+        it lt
+        movlt r6, r3
+lv_sn:
+        subs r2, #1
+        bne lv_sl
+        cmp r6, #0
+        blt lv_k
+        mov r0, r6
+        ldrb r1, [r11, r6]
+        pop {r4-r7, pc}
+lv_k:
+        adr r12, dirs           @ The king
+        movs r2, #8
+        orr r1, r5, #6
+lv_kl:
+        ldrsb r3, [r12], #1
+        add r3, r3, r4
+        tst r3, #0x88
+        bne lv_kn
+        ldrb r0, [r11, r3]
+        cmp r0, r1
+        bne lv_kn
+        mov r0, r3
+        pop {r4-r7, pc}
+lv_kn:
+        subs r2, #1
+        bne lv_kl
+        mvn r0, #0
+        pop {r4-r7, pc}
 
 @ ----------------------------------------------------------------------------
 @  illegal_check: r0 = 1 if the side that just moved left its king attacked
