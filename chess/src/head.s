@@ -169,6 +169,9 @@
         .equ TEXT, 168          @ 70-byte position text for parse
         .equ U_MBASE, 240       @ Where the move lists of a search start
         .equ U_MLIM, 244        @ gen stops before this address
+        .equ U_PREV, 248        @ Move that led to the position search is
+                                @ called on (0 at the root, after a null
+                                @ move): for the countermove
 @ Game and screen
         .equ U_BASE, 256        @ Address of the code (labels are offsets)
         .equ U_LCD, 260         @ Screen line 0
@@ -179,7 +182,8 @@
         .equ U_FLIP, 280        @ 1 if the board is turned around
         .equ U_NHIST, 284       @ Moves in the history
         .equ U_LAST, 288        @ Last move, 0 if none
-        .equ U_STATUS, 292      @ 0 ok, 1 check, 2 mate, 3 stalemate, 4 too long
+        .equ U_STATUS, 292      @ 0 ok, 1 check, 2 mate, 3 stalemate, 4 too long,
+                                @ 5 repetition, 6 fifty moves
         .equ U_HINTN, 296       @ Number of suggestions shown
         .equ U_HINTM, 300       @ 3 suggested moves
         .equ U_HINTS, 312       @ and their scores
@@ -293,6 +297,11 @@
         .equ F_NONULL, 0x200    @ no null move (the last move was one)
 @ Scratch area of the search, at U_SCR (see with_scratch in engine.s)
         .equ SC_HIST, 0         @ History scores, piece (16) x square (64)
+        .equ SC_CMOVE, 896      @ Rows 7 and 8 of SC_HIST (no such pieces):
+                                @ countermoves, the quiet move that last
+                                @ refuted a move of White (row 7) or Black
+                                @ (row 8) to each square
+        .equ SC_CMEND, 1152
         .equ SC_KILL, 2048      @ Two killer moves per ply
         .equ SC_REP, 2304       @ Hash keys of the positions, 256 (repetitions)
         .equ SC_BOARD, 3328     @ Copy of the position (prep)

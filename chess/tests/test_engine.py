@@ -4,9 +4,14 @@
 #     phase and bishops, fifty-move count) equal to what init_hash works
 #     out from the board, along random games
 #   - unmake puts everything back
-#   - legal move generation matches python-chess (perft to depth 3)
+#   - legal move generation matches python-chess (perft to depth 3), and
+#     the captures-only and quiet-only lists split the full one in two
+#   - see (does a capture lose material?) agrees with a full static
+#     exchange written here
 #   - the search finds mates and wins material in test positions, and
 #     sees draws by repetition
+#   - game_status declares draws by threefold repetition and fifty moves
+#   - the first search of a game clears its scratch area, the next keeps it
 #
 #   python3 tests/test_engine.py
 import os, sys, random, struct
@@ -92,6 +97,39 @@ def legal_moves(e):
         if not bad:
             out.append(mv)
     return out
+
+
+def gen_list(e, mode):
+    base = e.r11 + OFF['MOVES']
+    e.word(OFF['MSP'], base)
+    end = e.call('gen', base, mode)
+    return list(struct.unpack(f'<{(end - base) // 2}H',
+                              bytes(e.mu.mem_read(base, end - base))))
+
+
+def check_split(e, games=30, plies=100):
+    """gen mode 1 (captures, promotions) + mode 4 (the rest) = mode 0"""
+    rnd = random.Random(5)
+    n = 0
+    for g in range(games):
+        b = chess.Board()
+        e.set_position(b.fen())
+        for p in range(plies):
+            if b.is_game_over():
+                break
+            for c in (0, 2):
+                full = gen_list(e, c)
+                caps = gen_list(e, 1 | c)
+                quiet = gen_list(e, 4 | c)
+                assert sorted(caps + quiet) == sorted(full), b.fen()
+                assert len(set(full)) == len(full)
+            n += 1
+            moves = [m for m in b.legal_moves
+                     if not m.promotion or m.promotion == chess.QUEEN]
+            m = rnd.choice(moves)
+            e.call('make', emove(m))
+            b.push(m)
+    print(f'gen split: {n} positions OK')
 
 
 def check_mstat(e, games=30, plies=100):
@@ -269,14 +307,161 @@ def repetition(e):
     print('repetition OK')
 
 
+SEEVAL = {None: 100, chess.PAWN: 100, chess.KNIGHT: 320, chess.BISHOP: 330,
+          chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 20000}
+
+
+def ref_see(b, m):
+    """Static exchange as see does it: least valuable attacker first
+    (bishops, rooks, queens by the first piece on each ray, x-rays
+    through pieces that took), pins ignored, each side may stop"""
+    b = b.copy()
+    to = m.to_square
+    gain = [SEEVAL[b.piece_type_at(to)]]
+    p = b.remove_piece_at(m.from_square)
+    cur, side = SEEVAL[p.piece_type], not p.color
+    while True:
+        att = [(b.piece_type_at(s), s) for s in b.attackers(side, to)]
+        if not att:
+            break
+        t, s = min(att)
+        gain.append(cur - gain[-1])
+        if max(-gain[-2], gain[-1]) < 0:
+            break
+        cur = SEEVAL[t]
+        b.remove_piece_at(s)
+        side = not side
+    for d in range(len(gain) - 1, 0, -1):
+        gain[d - 1] = -max(-gain[d - 1], gain[d])
+    return gain[0]
+
+
+def check_see(e, games=40, plies=80):
+    """see on every capture along random games, against ref_see >= 0"""
+    rnd = random.Random(3)
+    n = neg = 0
+    for g in range(games):
+        b = chess.Board()
+        e.set_position(b.fen())
+        for p in range(plies):
+            if b.is_game_over():
+                break
+            for m in b.legal_moves:
+                if not b.is_capture(m) or (m.promotion and
+                                           m.promotion != chess.QUEEN):
+                    continue
+                before = board_bytes(e)
+                got = e.call('see', emove(m))
+                assert board_bytes(e) == before, (b.fen(), m.uci())
+                want = int(ref_see(b, m) >= 0)
+                assert got == want, (b.fen(), m.uci(), got, want)
+                n += 1
+                neg += not got
+            moves = [m for m in b.legal_moves
+                     if not m.promotion or m.promotion == chess.QUEEN]
+            m = rnd.choice(moves)
+            e.call('make', emove(m))
+            b.push(m)
+    print(f'see: {n} captures OK ({neg} lose material)')
+
+
+def game_draws(e):
+    """game_status: U_STATUS 5 on the third repetition, 6 after fifty
+    moves, and the board left as it was"""
+    def play(ucis, start=chess.STARTING_FEN):
+        e.set_position(chess.STARTING_FEN)
+        b = chess.Board()
+        for i, u in enumerate(ucis):
+            m = chess.Move.from_uci(u)
+            mv = emove(m)
+            e.mu.mem_write(e.r11 + OFF['HIST'] + 2 * i, struct.pack('<H', mv))
+            e.call('make', mv)
+            b.push(m)
+        e.word(OFF['U_NHIST'], len(ucis))
+        before = board_bytes(e), state(e)
+        e.call('game_status')
+        assert (board_bytes(e), state(e)) == before
+        return e.word(OFF['U_STATUS']), b
+
+    shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8']
+    for n in range(1, 10):
+        st, b = play(['e2e4', 'e7e5'] + (shuffle * 3)[:n])
+        want = 5 if b.is_repetition(3) else 0
+        assert st == want, (n, st, want)
+    st, b = play(['e2e4', 'e7e5'] + shuffle * 2)
+    assert st == 5 and b.can_claim_threefold_repetition()
+    # After d7d5 White can take en passant: that position is another one
+    ep = ['e2e4', 'g8f6', 'e4e5', 'd7d5']
+    shuffle2 = ['g1f3', 'b8c6', 'f3g1', 'c6b8']
+    for n in range(1, 13):
+        st, b = play(ep + (shuffle2 * 3)[:n])
+        want = 5 if b.is_repetition(3) else 0
+        assert st == want, ('ep', n, st, want)
+    # The same squares, but castling rights lost on the way: no repetition
+    st, b = play(['e2e4', 'e7e5', 'e1e2', 'e8e7', 'e2e1', 'e7e8',
+                  'e1e2', 'e8e7', 'e2e1', 'e7e8'])
+    assert st == 0 and not b.is_repetition(3), st
+    st, b = play(['e2e4', 'e7e5', 'e1e2', 'e8e7', 'e2e1', 'e7e8',
+                  'e1e2', 'e8e7', 'e2e1', 'e7e8', 'e1e2', 'e8e7',
+                  'e2e1', 'e7e8'])
+    assert st == 5 and b.is_repetition(3), st
+    # Fifty moves: knights wander without repeating three times
+    rnd = random.Random(4)
+    b = chess.Board()
+    ucis = ['e2e4', 'e7e5']
+    b.push_uci('e2e4'); b.push_uci('e7e5')
+    while b.halfmove_clock < 100:
+        moves = [m for m in b.legal_moves
+                 if b.piece_type_at(m.from_square) in (chess.KNIGHT, chess.KING)
+                 and not b.is_capture(m)]
+        rnd.shuffle(moves)
+        for m in moves:
+            b.push(m)
+            if not b.is_repetition(3):
+                break
+            b.pop()
+        else:
+            break
+        ucis.append(b.peek().uci())
+        st, _ = play(ucis)
+        want = 6 if b.halfmove_clock >= 100 else int(b.is_check())
+        assert st == want, (len(ucis), b.halfmove_clock, st)
+    assert st == 6
+    e.word(OFF['U_NHIST'], 0)
+    print('game draws: repetition and fifty moves OK')
+
+
+def scratch_kept():
+    """prep is told the area is new on the first search (history and hash
+    table cleared, not left with what the flash held) and kept after"""
+    from emu import CODE, UC_HOOK_CODE
+    from unicorn.arm_const import UC_ARM_REG_R0
+    e = Engine()
+    seen = []
+
+    def h(mu, addr, size, ud):
+        if addr - CODE == e.sym['prep']:
+            seen.append(mu.reg_read(UC_ARM_REG_R0))
+    e.hook(UC_HOOK_CODE, h)
+    e.set_position(chess.STARTING_FEN)
+    e.think(2)
+    e.think(2)
+    assert seen == [0, 1], seen
+    print('scratch area: new, then kept OK')
+
+
 def main():
+    scratch_kept()
     e = Engine()
     random_games(e)
+    check_split(e)
     check_mstat(e)
+    check_see(e)
     perfts(e)
     tactics(e)
     levels(e)
     repetition(e)
+    game_draws(e)
     print('engine OK')
 
 

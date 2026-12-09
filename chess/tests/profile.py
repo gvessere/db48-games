@@ -9,7 +9,8 @@ from bench import *
 
 ROUTINES = ['search', 'qsearch', 'pick_move', 'score_list', 'good_quiet', 'tt_put',
             'gen', 'mstat', 'copy_state', 'make', 'unmake_board', 'unmake', 'init_hash', 'psqz', 'zx',
-            'flip_side', 'side_key', 'eval', 'attacked', 'illegal_check',
+            'flip_side', 'side_key', 'eval', 'see', 'lva', 'cm_slot', 'hist_halve',
+            'attacked', 'illegal_check',
             'in_check', 'poll', 'prep', 'with_scratch', 'think_core', 'copy_words']
 
 def main():
