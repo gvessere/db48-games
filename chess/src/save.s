@@ -606,7 +606,8 @@ log_game:
         ldr r0, =STR_UNFIN      @ Left unfinished: *
         cmp r1, #2
         blt lgm_res
-        ldr r0, =STR_DRAWN      @ 3 stalemate, 4 too long: a draw
+        ldr r0, =STR_DRAWN      @ 3 to 6 (stalemate, too long,
+                                @ repetition, fifty moves): a draw
         bne lgm_res
         ldrb r2, [r11, #SIDE]   @ Mate: the side to move lost
         ldr r0, =STR_WWON

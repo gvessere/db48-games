@@ -182,7 +182,8 @@
         .equ U_FLIP, 280        @ 1 if the board is turned around
         .equ U_NHIST, 284       @ Moves in the history
         .equ U_LAST, 288        @ Last move, 0 if none
-        .equ U_STATUS, 292      @ 0 ok, 1 check, 2 mate, 3 stalemate, 4 too long
+        .equ U_STATUS, 292      @ 0 ok, 1 check, 2 mate, 3 stalemate, 4 too long,
+                                @ 5 repetition, 6 fifty moves
         .equ U_HINTN, 296       @ Number of suggestions shown
         .equ U_HINTM, 300       @ 3 suggested moves
         .equ U_HINTS, 312       @ and their scores

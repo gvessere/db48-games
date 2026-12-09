@@ -113,6 +113,11 @@ same way, at their own level, and logged as `h1`, `h2`...
 
 Pawns always promote to queens.
 
+A game ends in a draw by stalemate, when the same position comes up for
+the third time (same side to move, same castling and en passant
+captures), or after fifty moves each with no capture and no pawn move.
+Undo takes the game back from there.
+
 ### Levels
 
 | Level | How it plays |

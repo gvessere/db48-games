@@ -1407,7 +1407,8 @@ ru_done:
 @  A message (U_MSG) wins over the game status:
 @    U_MSG 1 thinking, 2 EXIT again to leave, 3 not a legal move,
 @          4 looking for suggestions
-@  Then U_STATUS: 3 stalemate, 4 game too long, 2 mate, 1 check, 0 normal.
+@  Then U_STATUS: 3 stalemate, 4 game too long, 5 repetition, 6 fifty
+@  moves, 2 mate, 1 check, 0 normal.
 @  Against the machine the texts speak to you (Your move, I win...),
 @  in two-player mode they name the side (White to move, Black wins...).
 @    r0 message or status    r1 side to move    r3 your side (16 = two)
@@ -1443,8 +1444,18 @@ st4:
         bx lr
 st4b:
         cmp r0, #4
-        bne st4c
+        bne st4r
         ldr r2, =STR_TOOLONG
+        bx lr
+st4r:
+        cmp r0, #5
+        bne st4f
+        ldr r2, =STR_REPET
+        bx lr
+st4f:
+        cmp r0, #6
+        bne st4c
+        ldr r2, =STR_FIFTY
         bx lr
 st4c:
         cmp r3, #16
@@ -2165,11 +2176,66 @@ reset_state:                    @ Fresh game state for the position
         bx lr
 
 @ game_status: work out U_STATUS for the position (see status in engine.s)
-@ and declare a draw (4) when the history is full, so a game can never
-@ outgrow HIST.
+@ and declare a draw: 6 after fifty moves (100 plies) with no capture or
+@ pawn move, 5 when the position has come up for the third time (same
+@ side to move, castling rights and en passant capture: rep_hash),
+@ and 4 when the history is full, so a game can never outgrow HIST. A
+@ mate stays a mate. Repetitions are counted by playing the game again
+@ from the start (as goto_ply does), which leaves the board as it was;
+@ only the last HMC plies can repeat the position, every other one.
+@    r4 status    r5, r6 hash keys of the position    r7 plies    r8 ply
+@    r10 times the position was seen    [sp] first ply that can repeat it
 game_status:                    @ Status of the position: also a draw
-        push {r4, lr}           @ (4) when the history is full
+        push {r4-r8, r10, lr}   @ by repetition (5), fifty moves (6) or
+        sub sp, sp, #4          @ when the history is full (4)
         bl status
+        mov r4, r0
+        cmp r4, #2
+        bge gs_full
+        ldr r0, [r11, #HMC]
+        cmp r0, #100
+        blt gs_rep
+        movs r4, #6
+        b gs_full
+gs_rep:
+        cmp r0, #8              @ A third time takes 8 plies at least
+        blt gs_full
+        ldr r7, [r11, #U_NHIST]
+        sub r0, r7, r0
+        str r0, [sp]
+        bl rep_hash
+        mov r5, r0
+        mov r6, r1
+        bl start_position
+        movs r8, #0
+        movs r10, #0
+gs_l:
+        ldr r0, [sp]
+        cmp r8, r0
+        blt gs_mk
+        sub r0, r7, r8
+        tst r0, #1
+        bne gs_mk
+        bl rep_hash
+        cmp r0, r5
+        it eq
+        cmpeq r1, r6
+        bne gs_mk
+        adds r10, #1
+gs_mk:
+        cmp r8, r7
+        bge gs_end
+        add r0, r11, #HIST
+        ldrh r0, [r0, r8, lsl #1]
+        bl make
+        adds r8, #1
+        b gs_l
+gs_end:
+        cmp r10, #3
+        it ge
+        movge r4, #5
+gs_full:
+        mov r0, r4
         ldr r1, [r11, #U_NHIST]
         movw r2, #HISTMAX
         cmp r1, r2
@@ -2179,7 +2245,55 @@ game_status:                    @ Status of the position: also a draw
         movlt r0, #4
 gs_done:
         str r0, [r11, #U_STATUS]
-        pop {r4, pc}
+        add sp, sp, #4
+        pop {r4-r8, r10, pc}
+
+@ rep_hash: -> r0, r1 the hash keys of the position as repetitions see
+@ it: the keys count the en passant file after every double pawn move,
+@ but the rules only when a pawn can take en passant, so its key is
+@ taken out when no pawn of the side to move stands next to the pawn
+@ that moved.
+@    r4 en passant square    r5 square of the pawn that moved    r6 our pawn
+rep_hash:                       @ -> r0, r1 hash keys for repetitions
+        push {r4-r6, lr}
+        ldrb r4, [r11, #EPSQ]
+        cmp r4, #0xFF
+        beq rh_keys
+        ldrb r0, [r11, #SIDE]
+        orr r6, r0, #1          @ Our pawn
+        cmp r0, #0
+        ite eq
+        addeq r5, r4, #16       @ White takes on row 6 from row 5
+        subne r5, r4, #16
+        sub r1, r5, #1
+        tst r1, #0x88
+        bne rh_r
+        ldrb r2, [r11, r1]
+        cmp r2, r6
+        beq rh_keys             @ It can: the keys as they are
+rh_r:
+        add r1, r5, #1
+        tst r1, #0x88
+        bne rh_out
+        ldrb r2, [r11, r1]
+        cmp r2, r6
+        beq rh_keys
+rh_out:
+        and r0, r4, #7          @ No pawn can: without the en passant key
+        add r0, r0, #2064
+        bl zx
+        ldr r5, [r11, #HASH1]
+        ldr r6, [r11, #HASH2]
+        and r0, r4, #7
+        add r0, r0, #2064
+        bl zx
+        mov r0, r5
+        mov r1, r6
+        pop {r4-r6, pc}
+rh_keys:
+        ldr r0, [r11, #HASH1]
+        ldr r1, [r11, #HASH2]
+        pop {r4-r6, pc}
 
 @ my_turn: -> r0 = 1 if a person moves now, 0 if the machine does
 my_turn:                        @ -> r0 = 1 if a player moves now
@@ -3283,6 +3397,8 @@ STR_WWINS:      .asciz "Mate, White wins!"
 STR_BWINS:      .asciz "Mate, Black wins!"
 STR_DRAW:       .asciz "Stalemate, draw"
 STR_TOOLONG:    .asciz "Draw: too long"
+STR_REPET:      .asciz "Draw: repetition"
+STR_FIFTY:      .asciz "Draw: fifty moves"
 STR_CHECK:      .asciz "Check!"
 STR_CHECKYOU:   .asciz "Check! Your move"
 STR_CHECKW:     .asciz "White in check"

@@ -8,6 +8,7 @@
 #   - see (static exchange) agrees with a reference written here
 #   - the search finds mates and wins material in test positions, and
 #     sees draws by repetition
+#   - game_status declares draws by threefold repetition and fifty moves
 #
 #   python3 tests/test_engine.py
 import os, sys, random, struct
@@ -329,6 +330,72 @@ def check_see(e, games=40, plies=80):
     print(f'see: {n} captures OK ({neg} lose material)')
 
 
+def game_draws(e):
+    """game_status: U_STATUS 5 on the third repetition, 6 after fifty
+    moves, and the board left as it was"""
+    def play(ucis, start=chess.STARTING_FEN):
+        e.set_position(chess.STARTING_FEN)
+        b = chess.Board()
+        for i, u in enumerate(ucis):
+            m = chess.Move.from_uci(u)
+            mv = emove(m)
+            e.mu.mem_write(e.r11 + OFF['HIST'] + 2 * i, struct.pack('<H', mv))
+            e.call('make', mv)
+            b.push(m)
+        e.word(OFF['U_NHIST'], len(ucis))
+        before = board_bytes(e), state(e)
+        e.call('game_status')
+        assert (board_bytes(e), state(e)) == before
+        return e.word(OFF['U_STATUS']), b
+
+    shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8']
+    for n in range(1, 10):
+        st, b = play(['e2e4', 'e7e5'] + (shuffle * 3)[:n])
+        want = 5 if b.is_repetition(3) else 0
+        assert st == want, (n, st, want)
+    st, b = play(['e2e4', 'e7e5'] + shuffle * 2)
+    assert st == 5 and b.can_claim_threefold_repetition()
+    # After d7d5 White can take en passant: that position is another one
+    ep = ['e2e4', 'g8f6', 'e4e5', 'd7d5']
+    shuffle2 = ['g1f3', 'b8c6', 'f3g1', 'c6b8']
+    for n in range(1, 13):
+        st, b = play(ep + (shuffle2 * 3)[:n])
+        want = 5 if b.is_repetition(3) else 0
+        assert st == want, ('ep', n, st, want)
+    # The same squares, but castling rights lost on the way: no repetition
+    st, b = play(['e2e4', 'e7e5', 'e1e2', 'e8e7', 'e2e1', 'e7e8',
+                  'e1e2', 'e8e7', 'e2e1', 'e7e8'])
+    assert st == 0 and not b.is_repetition(3), st
+    st, b = play(['e2e4', 'e7e5', 'e1e2', 'e8e7', 'e2e1', 'e7e8',
+                  'e1e2', 'e8e7', 'e2e1', 'e7e8', 'e1e2', 'e8e7',
+                  'e2e1', 'e7e8'])
+    assert st == 5 and b.is_repetition(3), st
+    # Fifty moves: knights wander without repeating three times
+    rnd = random.Random(4)
+    b = chess.Board()
+    ucis = ['e2e4', 'e7e5']
+    b.push_uci('e2e4'); b.push_uci('e7e5')
+    while b.halfmove_clock < 100:
+        moves = [m for m in b.legal_moves
+                 if b.piece_type_at(m.from_square) in (chess.KNIGHT, chess.KING)
+                 and not b.is_capture(m)]
+        rnd.shuffle(moves)
+        for m in moves:
+            b.push(m)
+            if not b.is_repetition(3):
+                break
+            b.pop()
+        else:
+            break
+        ucis.append(b.peek().uci())
+        st, _ = play(ucis)
+        want = 6 if b.halfmove_clock >= 100 else int(b.is_check())
+        assert st == want, (len(ucis), b.halfmove_clock, st)
+    assert st == 6
+    e.word(OFF['U_NHIST'], 0)
+    print('game draws: repetition and fifty moves OK')
+
+
 def main():
     e = Engine()
     random_games(e)
@@ -338,6 +405,7 @@ def main():
     tactics(e)
     levels(e)
     repetition(e)
+    game_draws(e)
     print('engine OK')
 
 
