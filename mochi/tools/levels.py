@@ -330,4 +330,12 @@ def sky():
     return L
 
 
+def stage():
+    """The title screen's stage: a wide bowl Mochi rocks in"""
+    L = Level('', 1600, 400, start=(800, 260))
+    L.hills([(0, 170), (250, 190), (560, 300), (1040, 300), (1350, 190),
+             (1600, 170)])
+    return L.finish()
+
+
 LEVELS = [meadow, caves, cliffs, sky]

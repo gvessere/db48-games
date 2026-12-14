@@ -108,6 +108,7 @@
         .equ K_1, 29
         .equ K_2, 30
         .equ K_3, 31
+        .equ K_SUB, 32
         .equ K_EXIT, 33
         .equ K_0, 34
         .equ K_RS, 36
@@ -153,7 +154,9 @@
         .equ B_BY1, 1036        @ last + 1 (0, 0: not drawn)
         .equ B_SX, 1040         @ Its centre on the screen
         .equ B_SY, 1044
-        .equ BXY, 1048          @ Its points on the screen: NP pairs of
+        .equ B_LOOK, 1048       @ Idle: 0 eyes as it rolls, 1 looking
+                                @ left, 2 right
+        .equ BXY, 1056          @ Its points on the screen: NP pairs of
                                 @ words, x and y in 1/16 pixel
         .equ BSIZE, BXY + 8 * NP
 @ Constants, copied from KCONST in data.s at start (floats)
@@ -192,7 +195,9 @@
         .equ K_4096, KC + 124   @ 4096 (the renderer's fixed point)
         .equ K_RU, KC + 128     @ Radius of a blob of mass 1
         .equ K_SPLITV, KC + 132 @ Speed of the pieces flying apart
-        .equ NKC, 34            @ Number of constants
+        .equ K_HOP, KC + 136    @ Idle hop: speed,
+        .equ K_HOPS, KC + 140   @ and how much of it sideways
+        .equ NKC, 36            @ Number of constants
 @ Floating-point state
         .equ F_CX, 144          @ All the blobs: centre (by mass),
         .equ F_CY, 148
@@ -233,10 +238,14 @@
         .equ U_LH, 364          @ Height
         .equ U_OBJ, 368         @ Address of its objects
         .equ U_NOBJ, 372        @ How many
-        .equ U_SPARE, 376       @ (unused)
+        .equ U_IDLE, 376        @ Steps with no key held (the idle
+                                @ animation: looking round, hops)
+        .equ U_Y0, 380          @ Lines drawn: U_Y0 to U_Y1 - 1 (the
+                                @ play area, or the title's stage)
         .equ U_TILT, 384        @ Tilt -TILTS..TILTS
         .equ U_CHARGE, 388      @ Steps the jump key has been held
-        .equ U_AIR, 392         @ Steps since the blob touched the ground
+        .equ U_GATHER, 392      @ Steps left of the Mochis pulling
+                                @ together (merge key)
         .equ U_SIZE, 396        @ Size 0..SIZE_MAX (berries kept)
         .equ U_EATEN, 400       @ Berries eaten in this level
         .equ U_BERRIES, 404     @ Berries in this level
@@ -254,9 +263,9 @@
         .equ U_EVT, 448         @ 1 EXIT, 2 R/S pressed
         .equ U_LAST, 452        @ Time of the last frame (ms)
         .equ U_ACC, 456         @ Time not yet simulated, in 1/3 ms
-        .equ U_ALPHA, 460       @ How far between two steps: 0..256
+        .equ U_DEMO, 460        @ 1: the title's stage (no score line)
         .equ U_HUD, 464         @ 1: the score line must be redrawn
-        .equ U_SPARE2, 468      @ (unused)
+        .equ U_Y1, 468
         .equ U_FULL, 472        @ 1: send the whole screen
         .equ U_FRAMES, 476      @ Frames drawn (for testing)
         .equ U_SENT, 480        @ Lines sent (for testing)
@@ -268,8 +277,7 @@
         .equ U_BX0, 504        @ Blob as drawn: rows covered (screen),
         .equ U_BY0, 508        @ first and last + 1
         .equ U_BY1, 512
-        .equ U_FACE, 516       @ Face: 0 ahead, 1 left, 2 right, 3
-                                @ squashed, 4 hurt
+        .equ U_SPARE3, 516     @ (unused)
         .equ U_NDL, 520        @ Entries in the sprite list
         .equ U_SND, 524        @ 1: sound on
         .equ U_MPTR, 528       @ Music: next note (0 = no music),
@@ -334,6 +342,9 @@
 @ Screen
         .equ TOP, 16            @ First line of the play area
         .equ VIEW_H, 224        @ Lines in the play area
+        .equ RESERVE, 4096      @ RPL memory always left free (scratch.s)
+        .equ TS_Y0, 42          @ The title's stage: these lines
+        .equ TS_Y1, 178
         .equ HURT_STEPS, 90     @ No harm for 1.5 s after a hit
 
 @ ----------------------------------------------------------------------------
@@ -392,10 +403,12 @@ st_kc:
         str r3, [r1], #4
         subs r2, #1
         bne st_kc
+        bl scratch_get          @ Memory for the blobs (first: see
+        cmp r0, #0              @ scratch.s)
+        bne st_nomem
         bl load_best
-        bl scratch_get          @ Memory for the blobs
-        cmp r0, #0
-        beq main_mem
+        b main_mem
+st_nomem:
         bl no_memory_screen
         b main_quit
 main_mem:

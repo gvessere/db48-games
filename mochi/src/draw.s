@@ -69,7 +69,10 @@ render_frame:
         vcvt.f32.s32 s0, s0
         vstr s0, [r11, #F_CXS]
         vmov r0, s6
-        adds r0, #TOP + VIEW_H / 2
+        ldr r1, [r11, #U_Y0]    @ (the middle of the lines drawn)
+        ldr r2, [r11, #U_Y1]
+        add r1, r1, r2
+        add r0, r0, r1, lsr #1
         str r0, [r11, #U_CYS]
         vmov s0, r0
         vcvt.f32.s32 s0, s0
@@ -194,7 +197,10 @@ rf_bnext:
         subs r3, #1
         bne rf_blob
         bl build_dlist
-@ The score line, when it changed
+@ The score line, when it changed (none on the title's stage)
+        ldr r0, [r11, #U_DEMO]
+        cmp r0, #0
+        bne rf_lines
         ldr r0, [r11, #U_HUD]
         cmp r0, #0
         beq rf_lines
@@ -208,7 +214,7 @@ rf_bnext:
         movs r1, #15
         bl send_lines
 rf_lines:
-        movs r10, #TOP
+        ldr r10, [r11, #U_Y0]
 rf_line:
         movs r0, #0             @ LINEBUF = 0: 15 words
         movs r1, #0
@@ -269,7 +275,8 @@ rf_cmp:
         bl write_line
 rf_nline:
         add r10, r10, #1
-        cmp r10, #240
+        ldr r0, [r11, #U_Y1]
+        cmp r10, r0
         blt rf_line
         ldr r0, [r11, #U_FRAMES]
         adds r0, #1
@@ -819,6 +826,13 @@ bd_nospeck:
         cmp r0, r1
         it lt
         movlt r0, r1
+        ldr r2, [r9, #B_LOOK]   @ (idle, looking round: a third of the
+        cmp r2, #1              @ radius that way)
+        it eq
+        moveq r0, r1
+        cmp r2, #2
+        it eq
+        rsbeq r0, r1, #0
         add r10, r10, r0        @ r10 = x of the face
         movs r7, #SP_EYE        @ r7 = the eyes: ahead, left, right,
         vldr s0, [r9, #B_VX]    @ squashed, hurt
@@ -832,6 +846,10 @@ bd_nospeck:
         vmrs APSR_nzcv, fpscr
         it lt
         movlt r7, #SP_EYE + 1
+        ldr r0, [r9, #B_LOOK]   @ Idle: looking left or right
+        cmp r0, #0
+        it ne
+        addne r7, r0, #SP_EYE
         ldr r0, [r11, #U_CHARGE]
         cmp r0, #0
         it ne

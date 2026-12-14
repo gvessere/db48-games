@@ -69,7 +69,9 @@ class Game:
         mu.mem_map(0xE000E000, 0x1000)          # CPUID tells the model
         mu.mem_write(0xE000ED00, struct.pack('<I', CPUID))
         mu.mem_write(CODE, code)
-        mu.mem_write(0x08000000, b'FLASH VECTORS..!')   # (what PushText copies)
+        mu.mem_write(0x08000000, b'FLASH VECTORS..!')   # (what PushText copies:
+        mu.mem_write(0x08000010, bytes((i * 167 + 91) & 255     # code there,
+                                       for i in range(0xFFF0)))  # not zeros)
         self.texts = []
         mu.mem_write(FB, b'\xff' * (52 * 241 + 8))
         for off in FUNCS:
@@ -293,6 +295,8 @@ class Game:
                 self.rvars[n] = self.rpl.pop()
             elif t == 'DROP':
                 self.rpl.pop()
+            elif t == 'FreeMemory':     # (CALC_FREE: bytes free, to test
+                self.rpl.append(int(os.environ.get('CALC_FREE', 100000)))
             else:
                 raise RuntimeError('rpl: ' + t)
             i += 1
@@ -339,7 +343,7 @@ class Game:
 
 
 K = dict(ENTER=13, UP=18, K7=19, K8=20, K9=21, K4=24, K5=25, K6=26, MUL=27,
-         K1=29, K2=30, K3=31, EXIT=33, K0=34, RS=36, ADD=37)
+         K1=29, K2=30, K3=31, EXIT=33, K0=34, RS=36, ADD=37, SUB=32)
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))

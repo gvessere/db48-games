@@ -12,7 +12,7 @@ the big one can't; when they touch again, they merge. Four levels of
 smooth hills, caves, cliffs and sky, and every berry makes Mochi visibly
 bigger.
 
-![Title, the meadow leaning right, a squashed Mochi in the caves, a big Mochi rolling down in the sky](screenshots.png)
+![The title with Mochi on its stage, the meadow leaning right, little Mochis in a hidden pocket, a big Mochi rolling down in the sky](screenshots.png)
 
 ## Requirements
 
@@ -55,14 +55,16 @@ Run the game with `Mochi`.
 
 ## Playing
 
-On the title screen: **ENTER** starts, **0** turns the sound on or off,
-**EXIT** quits.
+On the title screen, Mochi plays on a little stage (the real physics:
+the demo leans the world, squashes and jumps). **ENTER** starts, **0**
+turns the sound on or off, **EXIT** quits.
 
 | Action | Keys |
 |---|---|
 | Tilt the world left / right | hold 4 / 6 (or 1 / 3) |
 | Squash, then jump | hold 8 (or ENTER, 5, 7, 9, +, ×, ↑, or 4 and 6 together), let go |
 | Split | 2 |
+| Merge (the Mochis pull together) | − |
 | Pause | R/S or EXIT (EXIT again quits the level) |
 | Sound on / off | 0 |
 
@@ -83,10 +85,16 @@ On the title screen: **ENTER** starts, **0** turns the sound on or off,
   room for (eight Mochis at most, each with at least one berry of mass),
   which fly apart. They all roll with the tilt and jump together, and
   each eats berries and gets stung on its own. Three seconds after a
-  split, Mochis that touch merge into one, their masses added. Some
+  split, Mochis that touch merge into one, their masses added. **−**
+  merges them at once: for up to four seconds every Mochi is pulled
+  towards the others (it can even float up to them) and merges as soon
+  as it touches one. Some
   levels hide berries in pockets under the ground, behind slots only
   little Mochis fit through (split again to get out if they merged
   inside).
+- Leave the keys alone for two seconds and the Mochis come alive: each
+  on its own rhythm, it looks left, then right, hops in place, hops a
+  little to the left and to the right, and hops once more.
 - **Urchins** sting: a Mochi loses three berries of mass, is
   pushed away and blinks for a moment; if it is as small as it gets, it
   is gone, and when the last one is gone, Mochi starts again from the

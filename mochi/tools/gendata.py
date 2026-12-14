@@ -75,7 +75,8 @@ def constants():
             2 * math.sin(math.pi / S.N), 0.5 * S.N * math.sin(2 * math.pi / S.N),
             1 / levels.QUANT, 1 / levels.CELL, 0.5, 1.0, 1e-4, S.CAMK,
             S.GROW, S.KS * S.KSQ, S.LOOK, S.HURT_V, 16.0, 0.0, S.SQUASH_X,
-            S.SQUASH_Y, S.JUMP_UP, 4096.0, S.RU, S.SPLIT_V]
+            S.SQUASH_Y, S.JUMP_UP, 4096.0, S.RU, S.SPLIT_V,
+            S.HOP_V, S.HOP_SIDE]
 
 
 OBJ = {'berry': 1, 'spike': 2, 'flag': 3, 'goal': 4}
@@ -88,11 +89,14 @@ def main():
          '        .align 2',
          f'        .equ TILTS, {sim.TILTS}',
          f'        .equ START_MASS, 0x%08X' % struct.unpack('<I', struct.pack('<f', sim.START_MASS))[0],
+         f'        .equ GATHER_A, 0x%08X' % struct.unpack('<I', struct.pack('<f', sim.GATHER_A))[0],
+         f'        .equ GATHER_STEPS, {sim.GATHER_STEPS}',
+         f'        .equ DEMO_MASS, 0x%08X' % struct.unpack('<I', struct.pack('<f', sim.DEMO_MASS))[0],
          f'        .equ MASS_MAX, 0x%08X' % struct.unpack('<I', struct.pack('<f', sim.MASS_MAX))[0],
          '@ Physics constants (copied to the work area at start, see KC)',
          'KCONST:']
     k = constants()
-    assert len(k) == 34
+    assert len(k) == 36
     L += floats(k)
     L.append('@ sin and cos of each tilt, -TILTS..TILTS')
     L.append('TILTTAB:')
@@ -122,13 +126,14 @@ def main():
     # Levels
     L.append('        .align 2')
     L.append(f'        .equ NLEVELS, {len(levels.LEVELS)}')
+    L.append(f'        .equ STAGE, {len(levels.LEVELS)}       @ The title\'s stage, after the levels')
     L.append('@ Levels: samples across (with the extra columns), samples down,')
     L.append('@ blocks across, samples down, width, height, block map, objects,')
     L.append('@ start x, start y, berries, objects, name, blocks')
     L.append('LEVELTAB:')
     body = []
     sizes = []
-    for n, make in enumerate(levels.LEVELS):
+    for n, make in enumerate(levels.LEVELS + [levels.stage]):
         lv = make()
         q = lv.field()
         gh, gw = q.shape
