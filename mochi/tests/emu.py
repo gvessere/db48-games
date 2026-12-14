@@ -293,6 +293,8 @@ class Game:
                 self.rvars[n] = self.rpl.pop()
             elif t == 'DROP':
                 self.rpl.pop()
+            elif t == 'FreeMemory':     # (CALC_FREE: bytes free, to test
+                self.rpl.append(int(os.environ.get('CALC_FREE', 100000)))
             else:
                 raise RuntimeError('rpl: ' + t)
             i += 1

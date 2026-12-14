@@ -513,7 +513,7 @@ no_memory_screen:
         .ltorg
 
 STR_NOMEM:      .asciz "NOT ENOUGH MEMORY"
-STR_NOMEM2:     .asciz "MOCHI NEEDS ABOUT 12 KB OF FREE MEMORY"
+STR_NOMEM2:     .asciz "MOCHI NEEDS ABOUT 16 KB OF FREE MEMORY"
 STR_TITLE:      .asciz "MOCHI"
 STR_HELP1:      .asciz "4 6: TILT   8: SQUASH, LET GO: JUMP"
 STR_HELP2:      .asciz "2: SPLIT INTO LITTLE MOCHIS   -: MERGE THEM"

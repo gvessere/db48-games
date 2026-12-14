@@ -342,6 +342,7 @@
 @ Screen
         .equ TOP, 16            @ First line of the play area
         .equ VIEW_H, 224        @ Lines in the play area
+        .equ RESERVE, 4096      @ RPL memory always left free (scratch.s)
         .equ TS_Y0, 42          @ The title's stage: these lines
         .equ TS_Y1, 178
         .equ HURT_STEPS, 90     @ No harm for 1.5 s after a hit
@@ -402,10 +403,12 @@ st_kc:
         str r3, [r1], #4
         subs r2, #1
         bne st_kc
+        bl scratch_get          @ Memory for the blobs (first: see
+        cmp r0, #0              @ scratch.s)
+        bne st_nomem
         bl load_best
-        bl scratch_get          @ Memory for the blobs
-        cmp r0, #0
-        beq main_mem
+        b main_mem
+st_nomem:
         bl no_memory_screen
         b main_quit
 main_mem:
