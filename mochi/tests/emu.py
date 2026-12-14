@@ -69,7 +69,9 @@ class Game:
         mu.mem_map(0xE000E000, 0x1000)          # CPUID tells the model
         mu.mem_write(0xE000ED00, struct.pack('<I', CPUID))
         mu.mem_write(CODE, code)
-        mu.mem_write(0x08000000, b'FLASH VECTORS..!')   # (what PushText copies)
+        mu.mem_write(0x08000000, b'FLASH VECTORS..!')   # (what PushText copies:
+        mu.mem_write(0x08000010, bytes((i * 167 + 91) & 255     # code there,
+                                       for i in range(0xFFF0)))  # not zeros)
         self.texts = []
         mu.mem_write(FB, b'\xff' * (52 * 241 + 8))
         for off in FUNCS:

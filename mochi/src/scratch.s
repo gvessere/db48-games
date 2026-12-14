@@ -78,6 +78,12 @@ sg_found:
         str r0, [r12, #12]
         add r12, r12, #23       @ The area starts after it, aligned
         bic r12, r12, #7
+        movs r0, #0             @ and is cleared: the text's bytes are
+        ldr r1, =SCRATCH        @ the flash's (code: no blob field may
+sg_clear:                       @ start as that)
+        subs r1, #4
+        str r0, [r12, r1]
+        bne sg_clear
         str r12, [r11, #U_SCR]
         str r12, [r11, #U_BLOBS]
         add r12, r12, #MAXB * BSIZE
