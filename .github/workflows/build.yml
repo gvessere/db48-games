@@ -27,7 +27,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y binutils-arm-none-eabi
-          pip install unicorn pillow python-chess
+          pip install unicorn pillow python-chess numpy scipy
       - name: Build and test
         run: python3 build.py --test
       - uses: actions/upload-artifact@v4
