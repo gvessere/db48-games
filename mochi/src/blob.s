@@ -55,6 +55,8 @@ bsp_clear:
         str r0, [r11, #U_HUD]
         movs r0, #0
         str r0, [r11, #U_BUMP]
+        str r0, [r11, #U_IDLE]
+        str r0, [r11, #U_GATHER]
         mvn r0, #0
         str r0, [r11, #U_BUMPT]
         vldr s0, [r11, #K_ZERO] @ Straight down

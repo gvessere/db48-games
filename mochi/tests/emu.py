@@ -339,7 +339,7 @@ class Game:
 
 
 K = dict(ENTER=13, UP=18, K7=19, K8=20, K9=21, K4=24, K5=25, K6=26, MUL=27,
-         K1=29, K2=30, K3=31, EXIT=33, K0=34, RS=36, ADD=37)
+         K1=29, K2=30, K3=31, EXIT=33, K0=34, RS=36, ADD=37, SUB=32)
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))

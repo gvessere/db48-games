@@ -11,6 +11,12 @@
 play_level:
         push {r4, lr}
         bl load_level
+        movs r0, #0             @ The whole play area, with the score
+        str r0, [r11, #U_DEMO]
+        movs r0, #TOP
+        str r0, [r11, #U_Y0]
+        movs r0, #240
+        str r0, [r11, #U_Y1]
         ldr r0, =MUS_LEVEL      @ The level's tune
         bl music_play
 pl_restart:
@@ -273,6 +279,9 @@ tk_jnext:
         ldr r0, =SFX_JUMP
         bl sfx_play
 tk_step:
+        mov r0, r4              @ Nothing pressed for a while: Mochi
+        bl idle_tick            @ looks round, hops
+        bl gather_tick          @ The merge key: they pull together
         ldr r0, [r11, #U_SPLITQ] @ The split key: split
         cmp r0, #0
         beq tk_phys
@@ -350,6 +359,171 @@ gn_sum:
         vstr s1, [r10, #B_GNY]
 gn_done:
         pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  idle_tick: r0 = keys held. With no key held (nor squashing, nor at
+@  the flower, nor pulling together) for 2 s, the Mochis come alive:
+@  each on its own 8 s round (blob k starts it 157 k steps later), it
+@  looks left, then right, hops in place, then hops a little to the left
+@  and to the right, and once more in place (B_LOOK for its face; small
+@  jumps out of the ground, a bit sideways on the screen).
+@    r4 blobs left    r5 step in the round    r6 blob number    r10 blob
+@ ----------------------------------------------------------------------------
+idle_tick:
+        push {r4, r5, r6, r10, r11, lr}
+        ldr r1, [r11, #U_CHARGE]
+        orrs r0, r0, r1
+        ldr r1, [r11, #U_GOALT]
+        orrs r0, r0, r1
+        ldr r1, [r11, #U_GATHER]
+        orrs r0, r0, r1
+        ldr r1, [r11, #U_IDLE]
+        it eq
+        addeq r1, #1
+        it ne
+        movne r1, #0
+        str r1, [r11, #U_IDLE]
+        ldr r10, [r11, #U_BLOBS]
+        movs r4, #MAXB
+        movs r6, #0
+it_blob:
+        movs r1, #0             @ (looking where it rolls)
+        str r1, [r10, #B_LOOK]
+        ldr r0, [r11, #U_IDLE]
+        subs r0, #120
+        blt it_next
+        ldr r1, [r10, #B_ALIVE]
+        cmp r1, #0
+        beq it_next
+        movs r1, #157           @ r0 = step in its round
+        mla r0, r6, r1, r0
+        movw r1, #480
+        udiv r2, r0, r1
+        mls r0, r2, r1, r0
+        cmp r0, #60             @ 0-59 left, 90-149 right
+        blt it_left
+        cmp r0, #90
+        blt it_next
+        cmp r0, #150
+        blt it_right
+        cmp r0, #170            @ 170 hop
+        beq it_hop0
+        cmp r0, #210            @ 210 hop left, looking left to 249
+        beq it_hopl
+        blt it_next
+        cmp r0, #250
+        blt it_left
+        cmp r0, #260            @ 260 hop right, looking right to 299
+        beq it_hopr
+        blt it_next
+        cmp r0, #300
+        blt it_right
+        cmp r0, #330            @ 330 hop
+        beq it_hop0
+        b it_next
+it_hop0:
+        movs r0, #0
+        bl hop
+        b it_next
+it_hopl:
+        mvn r0, #0
+        bl hop
+it_left:
+        movs r1, #1
+        str r1, [r10, #B_LOOK]
+        b it_next
+it_hopr:
+        movs r0, #1
+        bl hop
+it_right:
+        movs r1, #2
+        str r1, [r10, #B_LOOK]
+it_next:
+        add r10, r10, #BSIZE
+        adds r6, #1
+        subs r4, #1
+        bne it_blob
+        pop {r4, r5, r6, r10, r11, pc}
+
+@ hop: r10 = blob, r0 = -1 left, 0 straight, 1 right: if it is on the
+@ ground, it hops, out of the ground and a little that way on the screen
+@ (screen x is the world's (cs, -sn))
+hop:
+        ldr r1, [r10, #B_AIR]
+        cmp r1, #3
+        it ge
+        bxge lr
+        push {r4, lr}
+        vmov s8, r0
+        vcvt.f32.s32 s8, s8
+        vldr s9, [r11, #K_HOPS]
+        vmul.f32 s8, s8, s9
+        vldr s10, [r11, #F_CS]
+        vmul.f32 s10, s10, s8
+        vldr s11, [r11, #F_SN]
+        vmul.f32 s11, s11, s8
+        vldr s0, [r10, #B_GNX]
+        vldr s1, [r10, #B_GNY]
+        vadd.f32 s0, s0, s10
+        vsub.f32 s1, s1, s11
+        bl unit_vec
+        vldr s2, [r11, #K_HOP]
+        vmul.f32 s0, s0, s2
+        vmul.f32 s1, s1, s2
+        vstr s0, [r10, #B_JX]
+        vstr s1, [r10, #B_JY]
+        movs r0, #99
+        str r0, [r10, #B_AIR]
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  gather_tick: while U_GATHER counts down (the merge key), each blob is
+@  pulled towards the centre of all of them (GATHER_A a step) and they
+@  may merge at once; it stops when only one is left.
+@ ----------------------------------------------------------------------------
+gather_tick:
+        ldr r0, [r11, #U_GATHER]
+        cmp r0, #0
+        it eq
+        bxeq lr
+        push {r4, r10, r11, lr}
+        subs r0, #1
+        ldr r1, [r11, #U_NBLOB]
+        cmp r1, #2
+        it lt
+        movlt r0, #0
+        str r0, [r11, #U_GATHER]
+        blt gt_done
+        movs r0, #0
+        str r0, [r11, #U_MERGET]
+        ldr r0, =GATHER_A
+        vmov s8, r0
+        ldr r10, [r11, #U_BLOBS]
+        movs r4, #MAXB
+gt_loop:
+        ldr r0, [r10, #B_ALIVE]
+        cmp r0, #0
+        beq gt_next
+        vldr s0, [r11, #F_CX]   @ Towards the centre of them all
+        vldr s1, [r11, #F_CY]
+        vldr s2, [r10, #B_CX]
+        vldr s3, [r10, #B_CY]
+        vsub.f32 s0, s0, s2
+        vsub.f32 s1, s1, s3
+        bl unit_vec
+        vldr s2, [r10, #B_JX]   @ (added to any other push)
+        vldr s3, [r10, #B_JY]
+        vmla.f32 s2, s0, s8
+        vmla.f32 s3, s1, s8
+        vstr s2, [r10, #B_JX]
+        vstr s3, [r10, #B_JY]
+gt_next:
+        add r10, r10, #BSIZE
+        subs r4, #1
+        bne gt_loop
+gt_done:
+        pop {r4, r10, r11, pc}
+        .ltorg
 
 @ unit_vec: s0, s1 = a vector -> the same, length 1 (or 0, 0) (uses s2, s3)
 unit_vec:
@@ -660,6 +834,10 @@ pk_loop:
         itt eq
         moveq r1, #1
         streq r1, [r11, #U_SPLITQ]
+        cmp r4, #K_SUB          @ -: the Mochis pull together and merge
+        itt eq
+        moveq r1, #GATHER_STEPS
+        streq r1, [r11, #U_GATHER]
         mov r0, r4
         bl key_bits
         tst r0, #4

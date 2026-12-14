@@ -54,6 +54,11 @@ RU = 6.5            # Radius of a blob of mass 1 (radius = RU sqrt(mass))
 START_MASS = 2.0    # Mochi's mass at the start (in berries)
 MASS_MAX = 22.0     # Mass of a blob at most
 SPLIT_V = 2.0       # Speed of the pieces flying apart
+HOP_V = 2.6         # Idle hop (nothing pressed for a while): speed,
+HOP_SIDE = 0.45     # and how much of it sideways
+DEMO_MASS = 8.0     # Mochi on the title screen
+GATHER_A = 0.4      # Merge key: pull of each Mochi towards the others
+GATHER_STEPS = 240  # for at most 4 s
 SIZE_MAX = round((R_MAX - R_MIN) / R_STEP)
 
 

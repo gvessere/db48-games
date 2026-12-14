@@ -9,31 +9,32 @@ title_screen:
         push {r4, lr}
         ldr r0, =MUS_TITLE
         bl music_play
+        movs r0, #STAGE         @ Mochi on its stage, alive: the physics
+        str r0, [r11, #U_LEVEL] @ runs, and the demo leans the world,
+        ldr r0, =DEMO_MASS      @ squashes and jumps now and then
+        str r0, [r11, #F_MASS]
+        bl load_level
+        movs r0, #1
+        str r0, [r11, #U_DEMO]
+        movs r0, #TS_Y0
+        str r0, [r11, #U_Y0]
+        movs r0, #TS_Y1
+        str r0, [r11, #U_Y1]
 ts_draw:
         bl clear_screen
-        movs r1, #14            @ MOCHI, big
+        movs r1, #2             @ MOCHI, big
         ldr r2, =STR_TITLE
         movs r3, #5
         bl text_mid
-        mov r0, #200            @ Mochi itself, sitting on a line
-        movs r1, #132
-        movs r2, #8
-        bl big_blob
-        movs r0, #0
-        movs r1, #172
-        mov r2, #400
-        movs r3, #2
-        movs r12, #1
-        bl rect_c
-        movs r1, #186
+        movs r1, #183
         ldr r2, =STR_HELP1
         movs r3, #1
         bl text_mid
-        movs r1, #198
+        movs r1, #194
         ldr r2, =STR_HELP2
         movs r3, #1
         bl text_mid
-        movs r1, #210
+        movs r1, #205
         ldr r2, =STR_HELP3
         movs r3, #1
         bl text_mid
@@ -51,7 +52,7 @@ ts_draw:
         it eq
         ldreq r1, =STR_OFF
         bl put_str
-        movs r1, #226
+        movs r1, #218
         add r2, r11, #U_BUF
         movs r3, #1
         bl buf_mid
@@ -59,12 +60,39 @@ ts_draw:
         ldr r1, [r11, #U_BASE]
         add r2, r0, r1
         movs r0, #2
-        movs r1, #2
+        movs r1, #232
         movs r3, #1
         bl draw_text
-        bl refresh
+        movs r0, #1             @ The stage, drawn in the whole screen
+        str r0, [r11, #U_FULL]  @ (sent at once)
+        movs r0, #0
+        str r0, [r11, #U_ACC]
+        bl render_frame
+        bl now_ms
+        str r0, [r11, #U_LAST]
+@ As play_level: steps of 1/60 s, then a frame; the keys pressed
+ts_loop:
+        ldr r1, [r11, #U_SDB]   @ Auto-off time: stop, sleep (wait_key
+        ldr r0, [r1]            @ switches off), then on as before
+        tst r0, #ST_PGM_END
+        beq ts_keys
+        bl sound_silence
+        bl wait_key
+        b ts_key
+ts_keys:
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_EMPTY
+        blx r3
+        cmp r0, #0
+        bne ts_time
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #KEY_POP
+        blx r3
+        cmp r0, #0
+        ble ts_loop
+        cmp r0, #44
+        bgt ts_loop
 ts_key:
-        bl wait_key_music
         cmp r0, #K_EXIT
         beq ts_quit
         cmp r0, #K_0
@@ -74,14 +102,86 @@ ts_key:
 ts_play:
         bl key_bits             @ ENTER or any jump key plays
         tst r0, #4
-        beq ts_key
+        beq ts_loop
         bl music_stop
         movs r0, #1
-        pop {r4, pc}
+        b ts_done
 ts_quit:
         bl music_stop
         movs r0, #0
+ts_done:
+        mov r4, r0
+        movs r0, #0             @ (the levels: from the top again)
+        str r0, [r11, #U_DEMO]
+        mov r0, r4
         pop {r4, pc}
+ts_time:
+        bl now_ms               @ Time since the last frame, in 1/3 ms
+        ldr r1, [r11, #U_LAST]
+        str r0, [r11, #U_LAST]
+        subs r0, r0, r1
+        add r0, r0, r0, lsl #1
+        ldr r4, [r11, #U_ACC]
+        add r4, r4, r0
+        cmp r4, #300
+        it gt
+        movgt r4, #300
+        cmp r4, #50
+        bge ts_steps
+        str r4, [r11, #U_ACC]
+        rsb r0, r4, #52
+        movs r1, #3
+        udiv r0, r0, r1
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #SYS_DELAY
+        blx r3
+        b ts_loop
+ts_steps:
+        subs r4, #50
+        bl demo_keys
+        bl tick
+        cmp r4, #50
+        bge ts_steps
+        str r4, [r11, #U_ACC]
+        bl render_frame
+        b ts_loop
+        .ltorg
+
+@ demo_keys: the keys the demo "holds" (U_HELD), by the step in its
+@ 12 s round: lean right, a jump, lean left, a long squash and a big
+@ jump; in between, nothing (and Mochi's idle life shows)
+demo_keys:
+        ldr r0, [r11, #U_TICKS]
+        movw r1, #720
+        udiv r2, r0, r1
+        mls r0, r2, r1, r0
+        movs r1, #0
+        cmp r0, #60
+        blt dk_done
+        cmp r0, #130
+        it lt
+        movlt r1, #2
+        blt dk_done
+        cmp r0, #180
+        blt dk_done
+        cmp r0, #196
+        it lt
+        movlt r1, #4
+        blt dk_done
+        cmp r0, #250
+        blt dk_done
+        cmp r0, #330
+        it lt
+        movlt r1, #1
+        blt dk_done
+        cmp r0, #600
+        blt dk_done
+        cmp r0, #640
+        it lt
+        movlt r1, #4
+dk_done:
+        str r1, [r11, #U_HELD]
+        bx lr
 
 @ big_blob: r0 = x, r1 = y of the centre, r2 = radius / 5: Mochi, big
 @    r4 x    r5 y    r6 radius / 5
@@ -415,8 +515,8 @@ no_memory_screen:
 STR_NOMEM:      .asciz "NOT ENOUGH MEMORY"
 STR_NOMEM2:     .asciz "MOCHI NEEDS ABOUT 12 KB OF FREE MEMORY"
 STR_TITLE:      .asciz "MOCHI"
-STR_HELP1:      .asciz "4 6: TILT   8: SQUASH, LET GO: JUMP   2: SPLIT"
-STR_HELP2:      .asciz "BERRIES MAKE MOCHI BIG - TOUCHING MOCHIS MERGE"
+STR_HELP1:      .asciz "4 6: TILT   8: SQUASH, LET GO: JUMP"
+STR_HELP2:      .asciz "2: SPLIT INTO LITTLE MOCHIS   -: MERGE THEM"
 STR_HELP3:      .asciz "ENTER: PLAY    0: SOUND    EXIT: QUIT"
 STR_BEST:       .asciz "BEST "
 STR_SOUND:      .asciz "    SOUND "
@@ -437,5 +537,5 @@ STR_SNDON:      .asciz "0: SOUND (ON)"
 STR_SNDOFF:     .asciz "0: SOUND (OFF)"
 STR_END:        .asciz "THE END"
 STR_THANKS:     .asciz "MOCHI MADE IT HOME. THANK YOU FOR PLAYING!"
-STR_VERSION:    .asciz "MOCHI $VERSION$"
+STR_VERSION:    .asciz "$VERSION$"
         .align 2
