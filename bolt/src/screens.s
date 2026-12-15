@@ -65,10 +65,6 @@ ts_draw:
         ldr r2, =STR_KEYS
         movs r3, #1
         bl text_mid
-        movs r1, #224
-        ldr r2, =STR_BY
-        movs r3, #1
-        bl text_mid
         bl refresh
         bl flush_keys
 ts_key:
@@ -307,7 +303,6 @@ STR_TOP:        .asciz "TOP "
 STR_SNDON:      .asciz "    0 SOUND ON"
 STR_SNDOFF:     .asciz "    0 SOUND OFF"
 STR_KEYS:       .asciz "4 6 MOVE  8 + ENTER JUMP  R/S PAUSE"
-STR_BY:         .asciz "BY GERY VESSERE & CLAUDE CODE"
 STR_SCORE:      .asciz "SCORE "
 STR_COINS:      .asciz "$*"
 STR_LIVES:      .asciz "BOLT*"

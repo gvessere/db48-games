@@ -1,7 +1,5 @@
 # Bolt for DB48x / DB50x
 
-by Gery Vessere & Claude Code
-
 A side-scrolling platform game in native ARM Thumb-2 code for the DB48x
 firmware on SwissMicros calculators. Bolt the robot runs and jumps through
 three levels to the flag at the end of each one, squashing crawlers,

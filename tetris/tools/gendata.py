@@ -153,8 +153,6 @@ normal = dict(
            (309, 146, 3, 0 | 3 << 8, 3)],     # S piece
     texts=[(34, 11, 1, "LEVEL"), (34, 67, 1, "LINES"),
            (240, 10, 1, "NEXT"), (240, 85, 1, "SCORE"), (240, 137, 1, "BEST"),
-           (342, 70, 1, "PROVIDED TO"), (342, 82, 1, "YOU BY"),
-           (342, 100, 1, "GERY VESSERE"), (342, 112, 1, "& CLAUDE CODE"),
            (294, 191, 4, "TET^IS")],
 )
 
@@ -236,7 +234,7 @@ for tag, v in (("N", normal), ("R", rotated)):
     data += hw([0xFFFF])
     words(f"TEXTS_{tag}", data)
 
-ovs = {"OV_START": ["TETRIS", "PROVIDED TO YOU", "BY GERY VESSERE", "& CLAUDE CODE", "",
+ovs = {"OV_START": ["TETRIS", "",
                     "+ - LEVEL", ". VIEW", "F1 SETUP", "ENTER START"],
        "OV_OVER": ["GAME OVER", "", "ENTER AGAIN", "EXIT QUIT"],
        "OV_PAUSE": ["PAUSED", "", "ANY KEY"]}

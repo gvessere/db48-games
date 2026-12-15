@@ -1,7 +1,5 @@
 # Mochi for DB48x / DB50x
 
-by Gery Vessere & Claude
-
 A rolling-blob game in native ARM Thumb-2 code for the DB48x firmware on
 SwissMicros calculators. You don't move Mochi: you tilt the world. The
 whole screen leans, and Mochi, a soft wobbly blob of jelly, rolls down

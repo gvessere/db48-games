@@ -1,4 +1,4 @@
-@ TETRIS for DB50x, provided to you by Gery Vessere & Claude Code.
+@ TETRIS for DB50x.
 @ Smooth Tetris in native ARM code.
 @ Two views: upright, or turned 90 degrees
 @ (screen on the left, keys on the right). Press . to switch at any time.
