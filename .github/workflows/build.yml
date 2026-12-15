@@ -1,0 +1,50 @@
+# Builds and tests every game. On a tag push (v...), also publishes a GitHub
+# release with the files from dist/: two per game (<Game>.48s and
+# <Game>_src.txt).
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # git describe needs the tags
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          pip install unicorn pillow numpy scipy
+      - name: Build and test
+        run: python3 build.py --test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games
+          path: dist/
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            Games for the special DB48x build with the built-in assembler
+            ([DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)).
+
+            Two files per game:
+            - `<Game>.48s`: the program, ready to run. Load it with **Merge state**, or put it in the `library` folder.
+            - `<Game>_src.txt`: the source without comments, for `ASM` on the calculator. It gives the same program.
+
+            The games run on either hardware: the original DM42, or the DM42n and DM32.
