@@ -3,7 +3,7 @@
 
   python3 build.py                  # build all games
   python3 build.py --test           # build, then run every game's tests
-  python3 build.py chess            # only some games
+  python3 build.py bolt             # only some games
 
 A game is any folder with tools/build.py. Each game gives two files in
 dist/: <Game>.48s and <Game>_src.txt. See tools/gamebuild.py for what
