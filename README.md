@@ -10,10 +10,12 @@ a built-in assembler (`ASM`) and native `Code` objects (see
 
 | Game | |
 |---|---|
-| [**Chess**](chess/): engine with ten levels, sliding pieces, undo, move suggestions, two-player mode, player names, saved games and a record of past games that can be replayed or resumed | <a href="chess/"><img src="chess/screenshots.png" alt="Chess screens" width="420"></a> |
 | [**Tetris**](tetris/): smooth-scrolling Tetris with an upright view and a turned full-screen view | <a href="tetris/"><img src="tetris/screenshots.png" alt="Tetris, upright and turned" width="420"></a> |
 | [**Bolt**](bolt/): side-scrolling platform game: three levels, enemies to stomp and shells to kick, power-ups, smooth scrolling, original music and sound effects | <a href="bolt/"><img src="bolt/screenshots.png" alt="Bolt screens" width="420"></a> |
 | [**Mochi**](mochi/): tilt the world and a soft blob rolls, squashes and jumps through four levels of smooth hills, caves, cliffs and sky, growing as it eats berries, splitting into little Mochis that merge back; soft-body physics in floating point, ground drawn from a distance field | <a href="mochi/"><img src="mochi/screenshots.png" alt="Mochi screens" width="420"></a> |
+
+Chess has its own repository:
+[**db48-chess**](https://github.com/gvessere/db48-chess).
 
 ## Firmware
 
@@ -69,12 +71,12 @@ State files go in the calculator's `STATE` folder, text files in `DATA`.
 To assemble a text file on the calculator:
 
 ```
-"Chess_src.txt" RCL ASM 'Chess' STO
+"Bolt_src.txt" RCL ASM 'Bolt' STO
 ```
 
 then purge the text file to free its memory. Each game's page has the
-details: [Chess](chess/#install), [Tetris](tetris/#install),
-[Bolt](bolt/#install).
+details: [Tetris](tetris/#install), [Bolt](bolt/#install),
+[Mochi](mochi/#install).
 
 ## Building on a PC
 
@@ -91,12 +93,12 @@ sources. Every game has the same layout:
 
 You need Python 3 and the ARM binutils (`binutils-arm-none-eabi` on
 Debian/Ubuntu, `arm-none-eabi-binutils` on Homebrew); the tests also need
-`pip install unicorn pillow python-chess`.
+`pip install unicorn pillow numpy scipy`.
 
 ```
 python3 build.py            # every game -> dist/
 python3 build.py --test     # and run the tests
-python3 chess/tools/build.py   # one game
+python3 bolt/tools/build.py    # one game
 ```
 
 The build assembles each program with GNU `as`, which gives the same bytes
@@ -115,6 +117,6 @@ Every push and pull request is built and tested the same way.
 Every build knows its version, from git: the latest `v` tag and the
 commit, like `v1.1 a299f1b` on the tagged commit itself, `v1.1+3 c0ffee1`
 three commits after it, with a `*` at the end when built with uncommitted
-changes. Chess shows it at the bottom of its title screen. In the
+changes. The games show it on their title screens. In the
 sources, `$VERSION$` becomes that text and `$VERSION_LEN$` its length
 (see `tools/gamebuild.py`).
