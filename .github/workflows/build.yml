@@ -1,11 +1,12 @@
 # Builds and tests every game. On a tag push (v...), also publishes a GitHub
 # release with the files from dist/: two per game (<Game>.48s and
-# <Game>_src.txt).
+# <Game>_src.txt). Releases come from master only: the tag must be on a
+# commit of master.
 name: build
 
 on:
   push:
-    branches: [main]
+    branches: [master]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -20,6 +21,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0        # git describe needs the tags
+      - name: Release tags must be on master
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master || {
+            echo "::error::Tag ${GITHUB_REF_NAME} is not on master: no release"
+            exit 1
+          }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

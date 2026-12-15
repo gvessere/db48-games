@@ -107,10 +107,14 @@ original DM42.
 
 ### Releases
 
-Pushing a tag that starts with `v` (for example `git tag v1.0 && git push
-origin v1.0`) makes the [build workflow](.github/workflows/build.yml) build
-and test every game and publish a release with the files from `dist/`.
-Every push and pull request is built and tested the same way.
+Releases are built from `master`. Pushing a tag that starts with a
+lowercase `v` on a commit of `master` (for example `git tag v1.0 && git
+push origin v1.0`, or a new release on GitHub with the tag `v1.0` and the
+target `master`) makes the [build workflow](.github/workflows/build.yml)
+build and test every game and publish a release with the files from
+`dist/`. A tag on a commit that is not on `master` fails without a
+release. Every push to `master` and every pull request is built and
+tested the same way.
 
 Every build knows its version, from git: the latest `v` tag and the
 commit, like `v1.1 a299f1b` on the tagged commit itself, `v1.1+3 c0ffee1`
