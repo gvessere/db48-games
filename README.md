@@ -1,7 +1,5 @@
 # Games for DB48x / DB50x
 
-by Gery Vessere & Claude Code
-
 Native ARM games for the [DB48x](https://github.com/c3d/db48x) firmware on
 SwissMicros calculators. They are written in ARM Thumb-2 assembly and run
 at full processor speed. To run them you need a special DB48x build that has

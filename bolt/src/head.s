@@ -1,5 +1,5 @@
 @ ============================================================================
-@  Bolt for DB48x / DB50x - by Gery Vessere & Claude Code
+@  Bolt for DB48x / DB50x
 @  A side-scrolling platform game in native ARM code.
 @ ============================================================================
 @

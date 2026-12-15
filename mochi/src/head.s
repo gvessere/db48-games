@@ -1,5 +1,5 @@
 @ ============================================================================
-@  Mochi for DB48x / DB50x - by Gery Vessere & Claude
+@  Mochi for DB48x / DB50x
 @  A soft blob rolls through a world you tilt, in native ARM code.
 @ ============================================================================
 @
