@@ -292,41 +292,73 @@ frame_done:
         .ltorg
 
 @ ----------------------------------------------------------------------------
-@  ground_line: r0 = screen line: the ground on that line into LINEBUF
-@  The view is turned: along the screen line, the world point moves by
-@  (cs, -sn) a pixel. Every 8 pixels (x = 0, 8, ... 416) the field is
-@  worked out there (field_v: bilinear between the 4 samples around, in
-@  1/32 pixel); in between, it goes linearly: D = 8 V0 + (V1 - V0) k, in
-@  1/256 pixel, k = 0..7. A pixel is ink where D <= 0 (ground) and
-@  either D > -2 pixels (the black edge) or the hatching has a dot there
-@  (where the world's x + y is a multiple of 4, so it turns with the
-@  ground). Cells all outside (both V > 0) are white, cells all deep
-@  inside take the hatching at once: only cells on an edge are worked
-@  out pixel by pixel. Four cells make 32 pixels, placed at once: pixel
-@  x is bit 431 - x.
-@    r4, r5 world point (1/4096 pixel)    r6, r9 its step for 8 pixels
-@    r7 V0    r8 32 bits    r10 word
+@  ground_line: r0 = screen line: the ground on it, into LINEBUF.
+@  The screen is cut into cells of 8 x 4 pixels. The field (how far the
+@  ground is, see blob.s) is worked out only at the cells' corners: a
+@  row of 53 corners (x = 0, 8, ... 416) every 4 lines, U_GA the row on
+@  or above this line, U_GB the one below (grid_row). (Every 8 lines
+@  would be half the work, but a ledge a few pixels thick could then
+@  fall between two rows.) Inside a cell it goes linearly: down the
+@  cell's left and right sides first, V = A + (B - A) k / 4 on line k
+@  of the cell, then along the line, D = 8 V0 +
+@  (V1 - V0) n, in 1/256 pixel, n = 0..7. (The view is turned, so the
+@  world point of a corner is worked out with the turn: grid_row.)
+@  A pixel is ink where D <= 0 (ground) and either D > -2 pixels (the
+@  black edge) or the grey has a dot there (even pixels of even lines,
+@  fixed on the screen). Cells all outside (both V > 0) are white, cells
+@  all deep inside take the grey at once: only cells on an edge are
+@  worked out pixel by pixel. Four cells make 32 pixels, placed at once:
+@  pixel x is bit 431 - x.
+@    r4, r5 corner above, below    r6 k    r7 V0    r8 32 bits
+@    r10 word
 @ ----------------------------------------------------------------------------
 ground_line:
         push {r0, r4-r10, lr}
-        ldr r1, [r11, #U_CYS]   @ The world point at x = 0 on this line
-        sub r0, r0, r1
-        ldr r1, [r11, #U_SN12]
-        ldr r4, [r11, #U_WX0]
-        mla r4, r0, r1, r4
-        ldr r1, [r11, #U_CS12]
-        ldr r5, [r11, #U_WY0]
-        mla r5, r0, r1, r5
-        ldr r6, [r11, #U_DX8]
-        ldr r9, [r11, #U_DY8]
-        ldr r1, [sp]            @ (the line, saved by push: r0 is gone)
-        tst r1, #1              @ Inside the ground: a grey of dots on
-        ite eq                  @ even pixels of even lines
+        ldr r1, [r11, #U_Y0]    @ k = line in its cell row
+        sub r6, r0, r1
+        ands r6, r6, #3
+        bne gl_rows
+        cmp r0, r1              @ A new row of cells: the row below
+        bne gl_swap             @ becomes the row above, and the next
+        ldr r1, [r11, #U_GA]    @ is worked out (at the top: both)
+        bl grid_row
+        b gl_next
+gl_swap:
+        ldr r1, [r11, #U_GA]
+        ldr r2, [r11, #U_GB]
+        str r2, [r11, #U_GA]
+        str r1, [r11, #U_GB]
+gl_next:
+        ldr r0, [sp]
+        adds r0, #4
+        ldr r1, [r11, #U_GB]
+        bl grid_row
+gl_rows:
+        ldr r1, [sp]            @ Inside the ground: a grey of dots on
+        tst r1, #1              @ even pixels of even lines
+        ite eq
         moveq r1, #0xAA
         movne r1, #0
         str r1, [r11, #U_HP]
-        bl field_v              @ V0 there
-        mov r7, r0
+        ldr r4, [r11, #U_GA]
+        ldr r5, [r11, #U_GB]
+        ldrsh r0, [r4, #GR_MIN] @ Both rows of corners outside the
+        ldrsh r1, [r5, #GR_MIN] @ ground: the line is all white (as in
+        cmp r0, #0              @ between, it goes linearly)
+        it gt
+        cmpgt r1, #0
+        bgt gl_done
+        ldrsh r0, [r4, #GR_MIN + 2] @ Both deep inside: all grey
+        ldrsh r1, [r5, #GR_MIN + 2]
+        cmn r0, #64
+        it le
+        cmnle r1, #64
+        ble gl_grey
+        ldrsh r7, [r4]          @ V0 at x = 0
+        ldrsh r0, [r5]
+        sub r0, r0, r7
+        mul r0, r0, r6
+        add r7, r7, r0, asr #2
         add r10, r11, #LINEBUF + 48
 gl_group:
         movs r8, #0
@@ -344,15 +376,33 @@ gl_group:
         add r0, r11, #LINEBUF
         cmp r10, r0
         bge gl_group
+gl_done:
+        pop {r0, r4-r10, pc}
+gl_grey:                        @ The grey on pixels 0..415: bits 16..431
+        ldr r0, [r11, #U_HP]    @ of LINEBUF, words 0 (top half) to 13
+        orr r0, r0, r0, lsl #8  @ (bottom half)
+        orr r0, r0, r0, lsl #16
+        add r1, r11, #LINEBUF
+        lsl r2, r0, #16
+        str r2, [r1], #4
+        movs r2, #12
+gl_gw:
+        str r0, [r1], #4
+        subs r2, #1
+        bne gl_gw
+        lsr r2, r0, #16
+        str r2, [r1]
         pop {r0, r4-r10, pc}
 
 @ gl_cell: the next cell: 8 more bits at the bottom of r8; r7 = V0 of
 @ its left end, then of the next (uses r0-r3, r12)
 gl_cell:
         push {lr}
-        add r4, r4, r6
-        add r5, r5, r9
-        bl field_v              @ r0 = V1
+        ldrsh r0, [r4, #2]!     @ V1: down the cell's right side
+        ldrsh r1, [r5, #2]!
+        sub r1, r1, r0
+        mul r1, r1, r6
+        add r0, r0, r1, asr #2
         cmp r7, #0
         ble gc_in
         cmp r0, #0
@@ -392,6 +442,50 @@ gc_put:
         mov r7, r0
         pop {pc}
 
+@ grid_row: r0 = screen line, r1 = a row of GROW bytes: the field at
+@ the 53 corners x = 0, 8, ... 416 of that line, halfwords (1/32 pixel).
+@ Along the line the world point moves by 8 (cs, -sn).
+@ After them, their lowest and highest (GR_MIN, GR_MIN + 2).
+@    r4, r5 world point (1/4096 pixel)    r6, r9 its step for 8 pixels
+@    r7 where    r8 highest    r10 lowest
+grid_row:
+        push {r4-r10, lr}
+        sub sp, sp, #8
+        ldr r2, [r11, #U_CYS]   @ The world point at x = 0 on this line
+        sub r0, r0, r2
+        ldr r2, [r11, #U_SN12]
+        ldr r4, [r11, #U_WX0]
+        mla r4, r0, r2, r4
+        ldr r2, [r11, #U_CS12]
+        ldr r5, [r11, #U_WY0]
+        mla r5, r0, r2, r5
+        ldr r6, [r11, #U_DX8]
+        ldr r9, [r11, #U_DY8]
+        mov r7, r1
+        add r1, r1, #106        @ (where the 53 end)
+        str r1, [sp]
+        movw r10, #0x7FFF       @ r10, r8: lowest and highest of the row
+        movw r8, #0x8000
+        sxth r8, r8
+gr_loop:
+        bl field_v
+        strh r0, [r7], #2
+        cmp r0, r10
+        it lt
+        movlt r10, r0
+        cmp r0, r8
+        it gt
+        movgt r8, r0
+        add r4, r4, r6
+        add r5, r5, r9
+        ldr r1, [sp]
+        cmp r7, r1
+        bne gr_loop
+        strh r10, [r7, #2]      @ After the 53: lowest, highest (GR_MIN)
+        strh r8, [r7, #4]
+        add sp, sp, #8
+        pop {r4-r10, pc}
+
 @ field_v: r4, r5 = world point (1/4096 pixel) -> r0 = the field there
 @ in 1/32 pixel, bilinear between the 4 samples around (outside the
 @ field: the nearest). The 4 samples are usually in one block (see
@@ -424,6 +518,28 @@ field_v:
         movlt r3, #0
         mov r7, r2
         mov r8, r3
+        and r2, r0, #7          @ Most often the 4 samples are in one
+        and r3, r1, #3          @ block (column 0..6, row 0..2 in it):
+        cmp r2, #7              @ found at once, without blk_ptr
+        it ne
+        cmpne r3, #3
+        beq fv_slow
+        ldr r12, [r11, #U_GW]   @ Its block's number
+        lsr r4, r1, #2
+        lsr r5, r0, #3
+        mla r4, r4, r12, r5
+        ldr r12, [r11, #U_FIELD]
+        ldrh r4, [r12, r4, lsl #1]
+        ldr r12, [r11, #U_BLK]  @ Sample (i, j) in it
+        add r12, r12, r4, lsl #5
+        add r12, r12, r3, lsl #3
+        add r12, r12, r2
+        ldrsb r4, [r12]         @ a00, a10, a01, a11
+        ldrsb r5, [r12, #1]
+        ldrsb r6, [r12, #8]
+        ldrsb r3, [r12, #9]
+        b fv_mix
+fv_slow:
         bl blk_ptr              @ r2 = sample (i, j)
         mov r12, r2
         and r3, r1, #3          @ r12, r2 = samples (i, j), (i, j + 1)

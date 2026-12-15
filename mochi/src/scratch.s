@@ -88,6 +88,10 @@ sg_clear:                       @ start as that)
         str r12, [r11, #U_BLOBS]
         add r12, r12, #MAXB * BSIZE
         str r12, [r11, #U_DL]
+        add r12, r12, #NDL * DLSIZE
+        str r12, [r11, #U_GA]   @ Two rows of the ground's cell corners
+        add r12, r12, #GROW
+        str r12, [r11, #U_GB]
         movs r0, #0
         pop {r4-r8, pc}
 sg_low:

@@ -272,8 +272,8 @@
         .equ U_MODE, 484        @ Colour for fill_rect: 0 white, 1 black
         .equ U_K1, 488         @ read_key results
         .equ U_K2, 492
-        .equ U_CAMXI, 496      @ Camera as drawn (whole pixels)
-        .equ U_CAMYI, 500
+        .equ U_GA, 496         @ The ground's field at the corners of
+        .equ U_GB, 500         @ the cells above and below this line
         .equ U_BX0, 504        @ Blob as drawn: rows covered (screen),
         .equ U_BY0, 508        @ first and last + 1
         .equ U_BY1, 512
@@ -560,4 +560,7 @@ SRC_LOADS:      .asciz "IFERR 'MochiSound' RCL THEN DROP 1 END"
 SRC_SAVE:       .asciz "'MochiSound' STO 'MochiBest' STO"
         .align 2
 
-        .equ SCRATCH, MAXB * BSIZE + NDL * DLSIZE @ Bytes of scratch area
+        .equ GROW, 128          @ One row of cell corners: 53 halfwords,
+        .equ GR_MIN, 108        @ then their lowest and highest
+        .equ SCRATCH, MAXB * BSIZE + NDL * DLSIZE + 2 * GROW @ Bytes of
+                                @ scratch area

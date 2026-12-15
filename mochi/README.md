@@ -153,20 +153,25 @@ stored in blocks of 8 × 4 samples, each block once however often it is
 used: the sky and the deep ground cost almost nothing, and the four
 levels (4000 to 4400 pixels wide) take about 27 KB.
 
-**Drawing**: the view turns with the tilt, around the camera. Along each
-screen line the world point moves by (cos, -sin) per pixel: every 8
-pixels the field is worked out there in fixed point (bilinear between
-the 4 samples around), and in between it goes linearly, so only the cells
-an edge crosses are worked out pixel by pixel. The inside of the ground
+**Drawing**: the view turns with the tilt, around the camera: screen
+pixel (x, y) shows the world point camera + x (cos, -sin) + y (sin, cos).
+The screen is cut into cells of 8 × 4 pixels, and the field is worked out
+only at their corners, in fixed point (bilinear between the 4 samples
+around): a row of 53 corners every 4 lines, about 3,000 a frame. Inside a
+cell it goes linearly, down its sides and then along the line, so only
+the cells an edge crosses are worked out pixel by pixel; a line whose
+corners above and below are all in the sky, or all deep in the ground, is
+filled at once. (Corners every 8 lines would be half the work, but a
+ledge a few pixels thick could fall between two rows.) The inside of the ground
 is a grey of dots fixed on the screen, which doesn't shimmer as the view
 turns. The blob is filled between the crossings of its outline (its
 points turned onto the screen), then the sprites go on top, upright. Each
 line is built in a small buffer and compared with the screen buffer: only
 the lines that changed are sent to the LCD. A frame shows the blob, the
 camera and the tilt part of the way between the last two physics steps,
-so the motion is smooth whatever the frame rate. A frame takes about 0.9
-to 1.3 million instructions (6 to 8 ms on the DM42n); a physics step,
-about 35,000.
+so the motion is smooth whatever the frame rate. A frame with one Mochi
+takes about 0.65 million instructions (about 1 million with eight); a
+physics step, about 35,000 per Mochi.
 
 ## Source layout
 
