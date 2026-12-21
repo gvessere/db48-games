@@ -405,18 +405,25 @@ quit_keys:
         adds    r4, #4
         subs    r2, #1
         bne     quit_keys
-        adr     r0, src_cfgsave         @ Store it in TetrisData
-        movs    r1, #16                 @ Length of src_cfgsave
+        adr     r0, src_cfgsave         @ Store it in TetrisData, and
+        movs    r1, #25                 @ DB48x's screen back (length of
+quit_eval:                              @ src_cfgsave)
         ldr     ip, [r9, #Evaluate]
         add     sp, sp, #STATE
         pop     {r4-r11, lr}
         bx      ip                      @ STO moves this code: Evaluate returns
 quit_error:                             @ straight to the firmware
-        add     sp, sp, #STATE
-        pop     {r4-r11, pc}
+        adr     r0, src_redraw          @ Nothing stored: DB48x's screen
+        movs    r1, #8                  @ back all the same
+        b       quit_eval
         .align  2
+@ 0 FREEZE: DB48x redraws its whole screen (header, stack, menu), which
+@ the game drew over
 src_cfgsave:
-        .ascii  "'TetrisData' STO"
+        .ascii  "'TetrisData' STO 0 FREEZE"
+        .align  2
+src_redraw:
+        .ascii  "0 FREEZE"
         .align  2
         .ltorg
 

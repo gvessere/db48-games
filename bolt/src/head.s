@@ -423,6 +423,7 @@ main_quit:
         ldr r0, [r11, #U_SND]
         str r0, [r1, #4]
         ldr r0, =SRC_SAVE
+mq_eval:                        @ r0 = label of the command to evaluate
         ldr r1, [r11, #U_BASE]
         add r0, r1
         mov r4, r0
@@ -433,12 +434,15 @@ main_quit:
         add sp, sp, #WORK
         pop {r3-r11, lr}
         bx r12
-mq_plain:
-        add sp, sp, #WORK
-        pop {r3-r11, pc}
+mq_plain:                       @ Nothing to store: DB48x's screen back
+        ldr r0, =SRC_REDRAW
+        b mq_eval
         .ltorg
 
 SRC_LOAD:       .asciz "IFERR 'BoltData' RCL THEN DROP Data \"\" END"
 SRC_DROP:       .asciz "DROP"
-SRC_SAVE:       .asciz "'BoltData' STO"
+@ 0 FREEZE: DB48x redraws its whole screen (header, stack, menu), which
+@ the game drew over
+SRC_SAVE:       .asciz "'BoltData' STO 0 FREEZE"
+SRC_REDRAW:     .asciz "0 FREEZE"
         .align 2

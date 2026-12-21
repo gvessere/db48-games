@@ -17,4 +17,10 @@ g = load(rvars={'BoltData': b'\x05'})
 g.run(ms=500)
 c("BoltData too short: the defaults", g.word(U_BEST) == 0 and
   g.word(U_SND) == 1, (g.word(U_BEST), g.word(U_SND)))
+g = load()                               # Quit at once: nothing to store,
+g.run(ms=500)                            # but DB48x redraws its screen
+g.tap(0, K['EXIT'])
+g.run(ms=500)
+c("quit with no new best: nothing stored, 0 FREEZE", g.done and
+  'BoltData' not in g.rvars and g.redraws == [0], (g.rvars, g.redraws))
 c.done()

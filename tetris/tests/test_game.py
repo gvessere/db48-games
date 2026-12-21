@@ -24,6 +24,7 @@ res = sim.run()
 stores = [e for e in sim.evals if 'STO' in e]
 print(res, "| bad line headers", sim.hdr_bad, "| stale lines", getattr(sim, 'stale', 0),
       "| best stored", (getattr(sim, "cfg", None) or [None])[0], "| STO calls", len(stores))
-ok = res.startswith('returned') and sim.hdr_bad == 0 and not getattr(sim, 'stale', 0) and len(stores) == 1
+ok = res.startswith('returned') and sim.hdr_bad == 0 and not getattr(sim, 'stale', 0) and len(stores) == 1 \
+    and getattr(sim, 'redraws', 0) == 1     # 0 FREEZE: DB48x redraws
 print("PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

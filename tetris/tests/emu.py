@@ -196,6 +196,8 @@ class Sim:
                                               bytes(uc.mem_read(addr, n))))
             elif s == 'DROP':
                 self.stack.pop()
+            if s.endswith('0 FREEZE'):          # DB48x redraws its screen
+                self.redraws = getattr(self, 'redraws', 0) + 1
             self.ret(0)
         elif i == 20:                       # NewData
             self.stack.append(self.new_data(bytes(r0))); self.ret(0)

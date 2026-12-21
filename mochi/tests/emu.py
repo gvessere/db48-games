@@ -118,6 +118,7 @@ class Game:
         self.idle = False
         self.done = False
         self.rpl = []
+        self.redraws = []       # what 0 FREEZE popped (DB48x redraws)
         self.rvars = {} if rvars is None else rvars
         self.rlog = []
         self.minsp = STACK_TOP
@@ -331,6 +332,8 @@ class Game:
                 n = self.rpl.pop()[1]
                 v = self.rpl.pop()
                 self.rvars[n] = self.data(v) if isinstance(v, Data) else v
+            elif t == 'FREEZE':       # 0 FREEZE: DB48x redraws
+                self.redraws.append(self.rpl.pop())
             elif t == 'DROP':
                 self.rpl.pop()
             elif t == 'FreeMemory':     # (CALC_FREE: bytes free, to test

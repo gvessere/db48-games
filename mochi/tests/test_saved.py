@@ -28,4 +28,5 @@ g.tap(0, K['EXIT'])
 g.run(ms=500)
 c("quitting stores the sound setting and the best score",
   g.done and g.rvars.get('MochiData') == struct.pack('<ii', 99, 0), g.rvars)
+c("and DB48x redraws its screen (0 FREEZE)", g.redraws == [0], g.redraws)
 c.done()
