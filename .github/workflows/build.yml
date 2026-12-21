@@ -49,7 +49,8 @@ jobs:
           files: dist/*
           body: |
             Games for the special DB48x build with the built-in assembler
-            ([DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)).
+            ([DB48X 0.10.0s3](https://github.com/gvessere/db48x/releases/tag/v0.10.0s3)
+            or later), native API 5 (data objects).
 
             Two files per game:
             - `<Game>.48s`: the program, ready to run. Load it with **Merge state**, or put it in the `library` folder.
