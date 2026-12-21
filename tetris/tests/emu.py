@@ -6,6 +6,7 @@ from unicorn.arm_const import *
 from PIL import Image
 
 CODE, STACK_TOP, API, APISTUB = 0x20010000, 0x20008000, 0x20040000, 0x20041000
+DATA_HEAP = 0x31000000
 LCDBASE = 0x20050887            # Odd, like the real DM32
 # CALC_MODEL=dm42 runs the program as on the original DM42: a Cortex-M4 in
 # CPUID, with DMCP and its system data (SDB) at the DM42's addresses. The
@@ -28,7 +29,9 @@ class Sim:
         mu.mem_write(0xE000ED00, struct.pack('<I', CPUID))
         mu.mem_write(APISTUB, b'\x70\x47' * 64)
         mu.mem_write(SENTINEL, b'\xfe\xe7')                   # b .
-        mu.mem_write(API, struct.pack('<14I', 1, *[APISTUB + 4 * i + 1 for i in range(1, 14)]))
+        mu.mem_write(API, struct.pack('<23I', 5, *[APISTUB + 4 * i + 1 for i in range(1, 23)]))
+        mu.mem_map(DATA_HEAP, 0x100000)     # Bytes of data objects
+        self.heap = DATA_HEAP
         code = open(binfile, 'rb').read()
         mu.mem_write(CODE, code)
         self.code_end = CODE + len(code)
@@ -50,7 +53,7 @@ class Sim:
         self.full = 0
         self.hdr_bad = 0
         mu.hook_add(UC_HOOK_CODE, self.dmcp, None, D, D + 0x400)
-        mu.hook_add(UC_HOOK_CODE, self.api, None, APISTUB, APISTUB + 0x80)
+        mu.hook_add(UC_HOOK_CODE, self.api, None, APISTUB, APISTUB + 4 * 23)
         mu.hook_add(UC_HOOK_MEM_UNMAPPED, self.bad)
         self.badw = []
         mu.hook_add(UC_HOOK_MEM_WRITE, self.wr, None, CODE, CODE + 0x10000)
@@ -181,21 +184,38 @@ class Sim:
         elif i == 11:
             s = bytes(uc.mem_read(r0, r1)).decode()
             self.evals.append(s)
-            if 'TetrisCfg' in s and 'RCL' in s:
+            # TetrisData holds the 9 words of self.cfg: best score, options,
+            # 7 words of keys (a data object, at an address in the heap)
+            if 'TetrisData' in s and 'RCL' in s:
                 cfg = getattr(self, 'cfg', None)
-                if cfg:
-                    self.stack.extend(cfg); self.stack.append(len(cfg))
-                else:
-                    self.stack.append(0)
-            elif 'TetrisCfg' in s and 'STO' in s:
-                self.cfg = [self.stack.pop() for _ in range(9)]     # e1 first
-            elif 'RCL' in s:
-                self.stack.append(self.best if self.best is not None else 0)
-            elif 'STO' in s:
-                self.best = self.stack.pop()
+                self.stack.append(self.new_data(
+                    struct.pack('<9i', *cfg) if cfg else b''))
+            elif 'TetrisData' in s and 'STO' in s:
+                addr, n = self.stack.pop()
+                self.cfg = list(struct.unpack('<%di' % (n // 4),
+                                              bytes(uc.mem_read(addr, n))))
+            elif s == 'DROP':
+                self.stack.pop()
             self.ret(0)
+        elif i == 20:                       # NewData
+            self.stack.append(self.new_data(bytes(r0))); self.ret(0)
+        elif i == 21:                       # DataBytes
+            obj = self.stack[-r0] if 0 < r0 <= len(self.stack) else None
+            if isinstance(obj, tuple):
+                uc.mem_write(r1, struct.pack('<I', obj[0]))
+                uc.mem_write(uc.reg_read(UC_ARM_REG_R2), struct.pack('<I', obj[1]))
+                self.ret(0)
+            else:
+                self.ret(1)
         else:
             print("unexpected API", i); self.ret(0)
+
+    def new_data(self, contents):
+        """A data object: (address, length) of its bytes in the heap."""
+        addr = self.heap
+        self.mu.mem_write(addr, bytes(contents))
+        self.heap += (len(contents) + 7) & ~7
+        return (addr, len(contents))
 
     def run(self):
         mu = self.mu

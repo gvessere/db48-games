@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Intro music: the theme plays on the start screen with the right rhythm,
 # a key silences it at once, nothing plays during the game, and the MUSIC
-# line of the setup screen turns it off and is saved in TetrisCfg.
+# line of the setup screen turns it off and is saved in TetrisData.
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *
@@ -30,6 +30,6 @@ sim.run()
 muted = [1 for t, f in getattr(sim, 'tones', []) if f and 1700 < t < 4000]
 check("MUSIC OFF: no notes", not muted)
 cfg = getattr(sim, 'cfg', None)
-check("mute saved in TetrisCfg", cfg and cfg[1] & 4, cfg and cfg[1])
+check("mute saved in TetrisData", cfg and cfg[1] & 4, cfg and cfg[1])
 print("PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

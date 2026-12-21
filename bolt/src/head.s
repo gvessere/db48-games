@@ -23,8 +23,8 @@
 @  Hit + blocks from below for coins, or a battery that makes Bolt big:
 @  big Bolt breaks bricks and survives one hit. 100 coins give a life.
 @  R/S or EXIT pauses (EXIT again quits to the title).
-@  The best score is kept in the variable BoltBest. 0 switches the sound
-@  on or off (kept in BoltSound).
+@  The best score is kept in the variable BoltData. 0 switches the sound
+@  on or off (kept in BoltData too).
 @
 @  HOW IT WORKS
 @  ------------
@@ -151,7 +151,7 @@
         .equ U_TTICK, 1716      @ Steps to the next time unit
         .equ U_HUD, 1720        @ 1: the score line must be redrawn
         .equ U_BEST, 1724       @ Best score
-        .equ U_BESTNEW, 1728    @ 1: store BoltBest when quitting
+        .equ U_BESTNEW, 1728    @ 1: store BoltData when quitting
         .equ U_HELD, 1732       @ Keys held: 1 left, 2 right, 4 jump
         .equ U_JPRESS, 1736     @ A jump key was pressed
         .equ U_EVT, 1740        @ 1 EXIT, 2 R/S pressed
@@ -327,31 +327,20 @@ keep_best:
         str r0, [r11, #U_BESTNEW]
         bx lr
 
-@ load_best: U_BEST from the variable BoltBest (0 if there is none),
-@ U_SND from BoltSound (1, sound on, if there is none)
+@ load_best: U_BEST and U_SND from the data object in BoltData: the best
+@ score, then the sound setting, 4 bytes each. Without it (or with a
+@ DB48X older than API 5, which has no data objects): 0, sound on.
 load_best:
         push {r4, lr}
+        sub sp, sp, #8
         movs r0, #1
         str r0, [r11, #U_SND]
-        ldr r0, =SRC_LOAD
-        bl load_int
-        cmp r0, #0
-        it lt
-        movlt r0, #0
+        movs r0, #0
         str r0, [r11, #U_BEST]
-        ldr r0, =SRC_LOADS
-        bl load_int
-        cmp r0, #0
-        it ne
-        movne r0, #1
-        str r0, [r11, #U_SND]
-        pop {r4, pc}
-
-@ load_int: r0 = label of an RPL command that leaves an integer -> r0 =
-@ that integer, or -1 if anything failed (no best score: 0; sound: on)
-load_int:
-        push {r4, lr}
-        sub sp, sp, #8
+        ldr r0, [r9]            @ API version
+        cmp r0, #5
+        blt lb_done
+        ldr r0, =SRC_LOAD       @ Leaves BoltData, or an empty data object
         ldr r1, [r11, #U_BASE]
         add r0, r1
         mov r4, r0
@@ -360,16 +349,31 @@ load_int:
         mov r0, r4
         rpl Evaluate
         cmp r0, #0
-        bne li_fail
-        mov r0, sp
-        rpl PopInteger
+        bne lb_done
+        movs r0, #1
+        mov r1, sp
+        add r2, sp, #4
+        rpl DataBytes
         cmp r0, #0
-        bne li_fail
-        ldr r0, [sp]
-        add sp, sp, #8
-        pop {r4, pc}
-li_fail:
-        mvn r0, #0
+        bne lb_drop
+        ldr r1, [sp, #4]
+        cmp r1, #8
+        blt lb_drop
+        ldr r1, [sp]
+        ldr r0, [r1]            @ Unaligned word loads are fine
+        str r0, [r11, #U_BEST]
+        ldr r0, [r1, #4]
+        cmp r0, #0
+        it ne
+        movne r0, #1
+        str r0, [r11, #U_SND]
+lb_drop:
+        ldr r0, =SRC_DROP
+        ldr r1, [r11, #U_BASE]
+        add r0, r1
+        movs r1, #4
+        rpl Evaluate
+lb_done:
         add sp, sp, #8
         pop {r4, pc}
 
@@ -386,8 +390,8 @@ cl_loop:
 
 @ Quitting. Storing a variable moves objects in RPL memory, our code
 @ included, so the store is the very last thing we do: push the best
-@ score and jump to Evaluate with 'BoltBest' STO. Evaluate then returns
-@ straight to DB48x.
+@ score in a data object and jump to Evaluate with 'BoltData' STO.
+@ Evaluate then returns straight to DB48x.
 main_quit:
         bl sound_silence
         bl clear_screen
@@ -400,15 +404,24 @@ main_quit:
         ldr r0, [r11, #U_BESTNEW]
         cmp r0, #0
         beq mq_plain
-        rpl Depth               @ Push the score and the sound setting,
-        adds r5, r0, #2         @ and check they are there (a push fails
-        ldr r0, [r11, #U_BEST]  @ when memory is full)
-        rpl PushInteger
-        ldr r0, [r11, #U_SND]
-        rpl PushInteger
-        rpl Depth
-        cmp r0, r5
+        ldr r0, [r9]            @ No data objects before API 5
+        cmp r0, #5
+        blt mq_plain
+        movs r0, #8             @ A data object with the best score and
+        rpl NewData             @ the sound setting (fails when memory is
+        cmp r0, #0              @ full)
         bne mq_plain
+        movs r0, #1
+        mov r1, sp              @ (WORK's first words are free by now)
+        add r2, sp, #4
+        rpl DataBytes
+        cmp r0, #0
+        bne mq_plain
+        ldr r1, [sp]
+        ldr r0, [r11, #U_BEST]
+        str r0, [r1]
+        ldr r0, [r11, #U_SND]
+        str r0, [r1, #4]
         ldr r0, =SRC_SAVE
         ldr r1, [r11, #U_BASE]
         add r0, r1
@@ -425,7 +438,7 @@ mq_plain:
         pop {r3-r11, pc}
         .ltorg
 
-SRC_LOAD:       .asciz "IFERR 'BoltBest' RCL THEN DROP 0 END"
-SRC_LOADS:      .asciz "IFERR 'BoltSound' RCL THEN DROP 1 END"
-SRC_SAVE:       .asciz "'BoltSound' STO 'BoltBest' STO"
+SRC_LOAD:       .asciz "IFERR 'BoltData' RCL THEN DROP Data \"\" END"
+SRC_DROP:       .asciz "DROP"
+SRC_SAVE:       .asciz "'BoltData' STO"
         .align 2

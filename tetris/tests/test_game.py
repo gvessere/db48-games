@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A whole session: switch views on the start screen and mid-drop, play with
 # random keys in both views, end the game, check the settings and best score
-# (TetrisCfg) are stored once on quit and that partial screen updates never leave stale lines.
+# (TetrisData) are stored once on quit and that partial screen updates never leave stale lines.
 import os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *

@@ -15,7 +15,7 @@ import struct
 import subprocess
 import sys
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
-from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R9,
+from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R9,
                                UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC,
                                UC_ARM_REG_R11)
 from PIL import Image
@@ -35,7 +35,17 @@ FUNCS = {244: 'BUZZER_ON', 248: 'BUZZER_OFF', 32: 'LCD_WRITE_LINE', 24: 'LCD_POW
          536: 'SYS_SLEEP', 592: 'READ_KEY', 648: 'LCD_REFRESH_WAIT'}
 API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
        'PushReal', 'PopReal', 'PushFloat', 'PopFloat', 'PushText', 'PopText',
-       'Evaluate', 'Error', 'Interrupted']
+       'Evaluate', 'Error', 'Interrupted', 'ReadFile', 'WriteFile', 'Assemble',
+       'SelectFile', 'SelectNewFile', 'ReadFileAt', 'NewData', 'DataBytes',
+       'ResizeData']
+API_VERSION = 5
+DATA_HEAP = 0x31000000  # Bytes of data objects (NewData, Data "" ...)
+
+
+class Data:
+    """A data object: its bytes live in the emulated memory, at addr."""
+    def __init__(self, addr, length):
+        self.addr, self.length = addr, length
 CODE, FB, STACK_TOP = 0x20100000, 0x20180000, 0x20080000
 LCD = FB + 5            # Line 0's header: the pixels start at an odd address, as on the calculator
 TABLE, ASTUB = 0x30001000, 0x30000000
@@ -81,6 +91,9 @@ class Game:
             mu.mem_write(ASTUB + 4 * i, b'\x70\x47\x00\xbf')
             mu.mem_write(TABLE + 4 * i, struct.pack('<I', (ASTUB + 4 * i) | 1))
         mu.hook_add(UC_HOOK_CODE, self.api, begin=ASTUB, end=ASTUB + 4 * len(API) - 1)
+        mu.mem_write(TABLE, struct.pack('<I', API_VERSION))
+        mu.mem_map(DATA_HEAP, 0x100000)
+        self.heap = DATA_HEAP
         mu.mem_write(RET, b'\x00\xbf\x00\xbf')
         self.clock = 1000
         self.refresh_ms = refresh_ms
@@ -263,9 +276,29 @@ class Game:
             src = bytes(mu.mem_read(r0, r1)).decode()
             self.rlog.append(src)
             self.rpl_eval(src.split())
+        elif name == 'NewData':
+            self.rpl.append(self.new_data(bytes(r0)))
+        elif name == 'DataBytes':
+            obj = self.rpl[-r0] if 0 < r0 <= len(self.rpl) else None
+            if isinstance(obj, Data):
+                mu.mem_write(r1, struct.pack('<I', obj.addr))
+                mu.mem_write(mu.reg_read(UC_ARM_REG_R2), struct.pack('<I', obj.length))
+            else:
+                res = 1
         else:
             raise RuntimeError('unexpected API ' + name)
         mu.reg_write(UC_ARM_REG_R0, res)
+
+    def new_data(self, contents):
+        """A data object holding the given bytes, in the emulated memory."""
+        obj = Data(self.heap, len(contents))
+        self.mu.mem_write(self.heap, bytes(contents))
+        self.heap += (len(contents) + 7) & ~7
+        return obj
+
+    def data(self, obj):
+        """The bytes of a data object."""
+        return bytes(self.mu.mem_read(obj.addr, obj.length))
 
     def rpl_eval(self, toks):
         i = 0
@@ -284,15 +317,20 @@ class Game:
                 self.rpl.append(('name', t.strip("'")))
             elif t.lstrip('-').isdigit():
                 self.rpl.append(int(t))
+            elif t == 'Data' and toks[i + 1] == '""':
+                self.rpl.append(self.new_data(b''))
+                i += 1
             elif t == 'RCL':
                 n = self.rpl.pop()[1]
                 if n not in self.rvars:
                     self.rpl.append(('name', n))
                     raise KeyError(n)
-                self.rpl.append(self.rvars[n])
+                v = self.rvars[n]       # Data objects are kept as bytes
+                self.rpl.append(self.new_data(v) if isinstance(v, bytes) else v)
             elif t == 'STO':
                 n = self.rpl.pop()[1]
-                self.rvars[n] = self.rpl.pop()
+                v = self.rpl.pop()
+                self.rvars[n] = self.data(v) if isinstance(v, Data) else v
             elif t == 'DROP':
                 self.rpl.pop()
             elif t == 'FreeMemory':     # (CALC_FREE: bytes free, to test

@@ -11,12 +11,17 @@
 @  copy is never found again. Nothing else is allocated while the game
 @  runs, so the text cannot move. It is dropped (PopText) before quitting.
 @
+@  With DB48X API 5 or later, the scratch area is a data object made for
+@  it (NewData, all zero), whose address DataBytes gives: no copy of the
+@  flash, no search. It is a runtime buffer, never stored: MochiData only
+@  keeps the best score and the sound setting.
+@
 @  Our code itself runs from a copy in RPL memory, which a garbage
 @  collection would move (a crash) if anything below it has become
 @  garbage, as the RPL commands we evaluate can make it. So there must
 @  never be one while we run: we take the text only if FreeMemory leaves
 @  RESERVE bytes free after it (for the few RPL commands we evaluate:
-@  reading MochiBest, storing it when quitting), and we take it first,
+@  reading MochiData, storing it when quitting), and we take it first,
 @  before evaluating anything else.
 
 @ scratch_get: -> r0 = 0 and U_SCR, U_BLOBS, U_DL set; 1 if there is not
@@ -39,6 +44,9 @@ scratch_get:
         ldr r1, =SCRATCH + 64 + RESERVE
         cmp r0, r1
         blt sg_low
+        ldr r0, [r9]            @ API version
+        cmp r0, #5
+        bge sg_data
         add sp, sp, #8
         ldr r1, =SCRATCH + 64
         mov r0, #0x08000000
@@ -84,6 +92,23 @@ sg_clear:                       @ start as that)
         subs r1, #4
         str r0, [r12, r1]
         bne sg_clear
+        b sg_set
+sg_data:                        @ API 5: a data object, already zero
+        ldr r0, =SCRATCH + 8
+        rpl NewData
+        cmp r0, #0
+        bne sg_low
+        movs r0, #1
+        mov r1, sp
+        add r2, sp, #4
+        rpl DataBytes
+        cmp r0, #0
+        bne sg_dfail
+        ldr r12, [sp]
+        add sp, sp, #8
+        add r12, r12, #7        @ Aligned on 8 bytes
+        bic r12, r12, #7
+sg_set:
         str r12, [r11, #U_SCR]
         str r12, [r11, #U_BLOBS]
         add r12, r12, #MAXB * BSIZE
@@ -94,6 +119,10 @@ sg_clear:                       @ start as that)
         str r12, [r11, #U_GB]
         movs r0, #0
         pop {r4-r8, pc}
+sg_dfail:
+        movs r0, #1             @ Drop it (scratch_drop needs U_SCR set)
+        str r0, [r11, #U_SCR]
+        bl scratch_drop
 sg_low:
         add sp, sp, #8
 sg_fail:
@@ -102,8 +131,8 @@ sg_fail:
         movs r0, #1
         pop {r4-r8, pc}
 
-@ scratch_drop: drop the scratch text from the RPL stack, if there is one
-@ (PopText, 0 bytes) (changes no register but r0-r3, r12)
+@ scratch_drop: drop the scratch text or data object from the RPL stack, if
+@ there is one (changes no register but r0-r3, r12)
 scratch_drop:
         push {r4, lr}
         ldr r0, [r11, #U_SCR]
@@ -111,15 +140,15 @@ scratch_drop:
         beq sd_done
         movs r0, #0
         str r0, [r11, #U_SCR]
-        sub sp, sp, #8
-        str r0, [sp]
-        add r0, sp, #4
-        mov r1, sp
-        rpl PopText
-        add sp, sp, #8
+        ldr r0, =SRC_DROPS
+        ldr r1, [r11, #U_BASE]
+        add r0, r1
+        movs r1, #4
+        rpl Evaluate
 sd_done:
         pop {r4, pc}
         .ltorg
 
 SRC_FREE:       .ascii "FreeMemory"
+SRC_DROPS:      .ascii "DROP"
         .align 2

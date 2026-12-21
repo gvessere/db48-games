@@ -9,7 +9,7 @@
 @ drop, . view, R/S pause, EXIT quit, + - start level.
 @ Rotation: SRS (Tetris Guideline, with wall kicks and SRS+ 180 kicks) or
 @ Classic (NES); IRS: hold a rotate key as a piece appears to turn it.
-@ Settings and best score: variable TetrisCfg, saved when you quit.
+@ Settings and best score: a data object in TetrisData, saved when you quit.
 @ Needs the special build of DB48x with the built-in assembler:
 @ https://github.com/gvessere/db48x/tree/built-in-assembler
 @ Storing a variable can move this code, so the only STO is the very last
@@ -135,7 +135,7 @@
         S_ROTV  = 528           @ 1 if turned
         S_CX0   = 532
         S_Y0    = 536
-        S_LBEST = 540           @ Best score in TetrisBest when we started
+        S_LBEST = 540           @ Best score in TetrisData when we started
         S_KICK  = 544           @ Column tried by a wall kick
         S_KUP   = 548           @ 48 halfwords: ms each key has been up
         S_KACT  = 644           @ 48 bytes: 1 once a press was acted on
@@ -200,7 +200,6 @@ model_set:
         addw    r3, r3, #LINE_ADDR
         blx     r3
         mov     r10, r0                 @ r10 = screen line 0
-        bl      load_best
         bl      default_keys
         bl      load_cfg
         ldr     r3, [r11, #S_DMCP]
@@ -374,29 +373,40 @@ quit:
         addw    r3, r3, #CLEAR_BUF
         blx     r3
         bl      refresh
-        movs    r4, #6                  @ Push the settings, last first:
-quit_push:                              @ 7 words of keys,
-        addw    r0, r11, #S_KEYS
-        ldr     r0, [r0, r4, lsl #2]
-        rpl     PushInteger             @ Adds a temporary: the code stays put
+        ldr     r0, [r9]                @ No data objects before API 5:
+        cmp     r0, #5                  @ nothing is saved
+        blt     quit_error
+        movs    r0, #36                 @ TetrisData: the best score, the
+        rpl     NewData                 @ options, then 7 words of keys
         cmp     r0, #0
         bne     quit_error
-        subs    r4, #1
-        bpl     quit_push
-        ldr     r0, [r11, #S_IRS]       @ the options,
+        sub     sp, #8
+        movs    r0, #1
+        mov     r1, sp
+        add     r2, sp, #4
+        rpl     DataBytes
+        ldr     r4, [sp]
+        add     sp, #8
+        cmp     r0, #0
+        bne     quit_error
+        ldr     r0, [r11, #S_BEST]
+        str     r0, [r4]
+        ldr     r0, [r11, #S_IRS]
         ldr     r1, [r11, #S_RS]
         orr     r0, r1, r0, lsl #1
         ldr     r1, [r11, #S_MUTE]
         orr     r0, r0, r1, lsl #2
-        rpl     PushInteger
-        cmp     r0, #0
-        bne     quit_error
-        ldr     r0, [r11, #S_BEST]      @ and the best score
-        rpl     PushInteger
-        cmp     r0, #0
-        bne     quit_error
-        adr     r0, src_cfgsave         @ Make them a list in TetrisCfg
-        movs    r1, #41                 @ Length of src_cfgsave
+        str     r0, [r4, #4]
+        addw    r1, r11, #S_KEYS
+        movs    r2, #7
+quit_keys:
+        ldr     r0, [r1], #4
+        str     r0, [r4, #8]
+        adds    r4, #4
+        subs    r2, #1
+        bne     quit_keys
+        adr     r0, src_cfgsave         @ Store it in TetrisData
+        movs    r1, #16                 @ Length of src_cfgsave
         ldr     ip, [r9, #Evaluate]
         add     sp, sp, #STATE
         pop     {r4-r11, lr}
@@ -406,7 +416,7 @@ quit_error:                             @ straight to the firmware
         pop     {r4-r11, pc}
         .align  2
 src_cfgsave:
-        .ascii  "{ } 1 9 START SWAP + NEXT 'TetrisCfg' STO"
+        .ascii  "'TetrisData' STO"
         .align  2
         .ltorg
 
@@ -1451,36 +1461,12 @@ rand7:                                  @ -> r0 = 0..6 (xorshift32)
         bx      lr
 
 @ ---------------------------------------------------------------------------
-@   Best score, kept in the RPL variable TetrisBest. It is read when the
-@   game starts (RCL only adds temporaries, the code stays put), kept in
-@   S_BEST while playing, and stored by quit as its last action.
+@   Best score and settings, kept in a data object in the RPL variable
+@   TetrisData: the best score, the options (bit 0: rotation sense, bit 1:
+@   its inverse, bit 2: music off), then 7 words of keys. It is read when
+@   the game starts (RCL only adds temporaries, the code stays put), kept
+@   in memory while playing, and stored by quit as its last action.
 @ ---------------------------------------------------------------------------
-load_best:
-        push    {r4, lr}
-        sub     sp, #8
-        rpl     Depth
-        mov     r4, r0
-        adr     r0, src_load
-        movs    r1, #38                 @ Length of src_load
-        rpl     Evaluate
-        cmp     r0, #0
-        bne     lb_done
-        rpl     Depth
-        cmp     r0, r4
-        ble     lb_done
-        mov     r0, sp
-        rpl     PopInteger
-        cmp     r0, #0
-        bne     lb_done
-        ldr     r0, [sp]
-        cmp     r0, #0
-        itt     ge
-        strge   r0, [r11, #S_BEST]
-        strge   r0, [r11, #S_LBEST]
-lb_done:
-        add     sp, #8
-        pop     {r4, pc}
-
 default_keys:                           @ Keys and options before any saved
         push    {r4, lr}                @ settings are read
         ldr     r0, [r11, #S_DATA]
@@ -1499,41 +1485,34 @@ dk_loop:
         str     r0, [r11, #S_IRS]
         pop     {r4, pc}
 
-load_cfg:                               @ TetrisCfg: best score, options,
+load_cfg:                               @ TetrisData: best score, options,
         push    {r4-r6, lr}             @ then 7 words of keys
-        sub     sp, #40
-        rpl     Depth
-        mov     r4, r0
-        adr     r0, src_cfgload
-        movs    r1, #45                 @ Length of src_cfgload
+        sub     sp, #8
+        ldr     r0, [r9]                @ No data objects before API 5
+        cmp     r0, #5
+        blt     lc_done
+        adr     r0, src_cfgload         @ TetrisData, or an empty data object
+        movs    r1, #44                 @ Length of src_cfgload
         rpl     Evaluate
         cmp     r0, #0
         bne     lc_done
-        rpl     Depth
-        cmp     r0, r4
-        ble     lc_done
-        mov     r0, sp
-        rpl     PopInteger              @ Number of items
+        movs    r0, #1
+        mov     r1, sp
+        add     r2, sp, #4
+        rpl     DataBytes
         cmp     r0, #0
-        bne     lc_done
-        ldr     r5, [sp]
-        cmp     r5, #9
-        bne     lc_discard
-        movs    r6, #8                  @ Items come off last first
-lc_pop:
-        add     r0, sp, r6, lsl #2
-        rpl     PopInteger
-        cmp     r0, #0
-        bne     lc_done
-        subs    r6, #1
-        bpl     lc_pop
-        ldr     r0, [sp]                @ Best score
+        bne     lc_drop
+        ldr     r0, [sp, #4]
+        cmp     r0, #36
+        blt     lc_drop
+        ldr     r4, [sp]
+        ldr     r0, [r4]                @ Best score
         cmp     r0, #0
         blt     lc_opts
         str     r0, [r11, #S_BEST]
         str     r0, [r11, #S_LBEST]
 lc_opts:
-        ldr     r0, [sp, #4]            @ Options
+        ldr     r0, [r4, #4]            @ Options
         and     r1, r0, #1
         str     r1, [r11, #S_RS]
         lsrs    r0, r0, #1
@@ -1542,7 +1521,7 @@ lc_opts:
         lsrs    r0, r0, #1              @ Bit 2: music off
         and     r0, r0, #1
         str     r0, [r11, #S_MUTE]
-        add     r0, sp, #8              @ Keys, 28 bytes
+        add     r0, r4, #8              @ Keys, 28 bytes
         addw    r1, r11, #S_KEYS
         movs    r2, #28
 lc_keys:
@@ -1553,18 +1532,12 @@ lc_keys:
         strb    r3, [r1], #1
         subs    r2, #1
         bne     lc_keys
-        b       lc_done
-lc_discard:                             @ Not ours: drop what came out
-        cmp     r5, #0
-        ble     lc_done
-        mov     r0, sp
-        rpl     PopInteger
-        cmp     r0, #0
-        bne     lc_done
-        subs    r5, #1
-        b       lc_discard
+lc_drop:
+        adr     r0, src_drop            @ Drop the data object
+        movs    r1, #4
+        rpl     Evaluate
 lc_done:
-        add     sp, #40
+        add     sp, #8
         pop     {r4-r6, pc}
 
 keep_best:                              @ Best score so far, in memory only
@@ -1575,11 +1548,11 @@ keep_best:                              @ Best score so far, in memory only
         strgt   r0, [r11, #S_BEST]
         bx      lr
         .align  2
-src_load:
-        .ascii  "IFERR 'TetrisBest' RCL THEN DROP 0 END"
-        .align  2
 src_cfgload:
-        .ascii  "IFERR 'TetrisCfg' RCL FromObj THEN DROP 0 END"
+        .ascii  "IFERR 'TetrisData' RCL THEN DROP Data \"\" END"
+        .align  2
+src_drop:
+        .ascii  "DROP"
         .align  2
         .ltorg
 

@@ -76,9 +76,11 @@ On the title screen: **ENTER** starts, **0** turns the sound on or off,
 - At the **flag** you score more the higher you catch the pole. Bolt walks
   into the fort and the time left turns into points.
 
-Three lives. The best score is stored in `BoltBest` and the sound setting
-in `BoltSound` when you quit, as the program's last action, because
-storing a variable can move the running code in RPL memory. While paused,
+Three lives. The best score and the sound setting are stored in a data
+object in the variable `BoltData` when you quit, as the program's last
+action, because storing a variable can move the running code in RPL
+memory. Data objects need a DB48X with native API 5 or later; with an
+older one, the game runs but nothing is saved. While paused,
 the calculator switches itself off after the auto-off time, as DB48x does
 (press EXIT to come back).
 
@@ -144,7 +146,7 @@ player.
 
 - `tests/test_play.py`: the test player clears 1-1 on its own and, unable
   to be hurt, plays all three levels to the end; the display always matches
-  the screen buffer; quitting stores `BoltBest`.
+  the screen buffer; quitting stores `BoltData`.
 - `tests/test_blocks.py`: coins, the battery, growing, breaking a brick.
 - `tests/test_enemies.py`: stomping, shells, a kicked shell knocking out a
   crawler, getting hurt small and big.
@@ -153,7 +155,10 @@ player.
 - `tests/test_keys.py`: a held jump key with repeats and missed scans jumps
   once; quick taps each jump.
 - `tests/test_sound.py`: the notes of the tunes and an effect, mute,
-  faster music when time is short, silence when paused, `BoltSound` stored.
+  faster music when time is short, silence when paused, the sound setting
+  stored.
+- `tests/test_saved.py`: the best score and the sound setting read from
+  `BoltData`, and the defaults without it.
 
 ```
 python3 tools/build.py

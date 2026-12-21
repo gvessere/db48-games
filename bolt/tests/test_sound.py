@@ -2,7 +2,7 @@
 # Sound: the title tune, the level start jingle, the level tune and the
 # jump effect reach the beeper with the right notes; 0 mutes and unmutes;
 # little time left speeds the music up; pausing silences the beeper; the
-# sound setting is stored in BoltSound.
+# sound setting is stored in BoltData.
 import os
 import sys
 from emu import *
@@ -62,5 +62,6 @@ g.tap(0, 34)                                # Mute on the title screen
 g.run(ms=500)
 g.tap(0, K['EXIT'])
 g.run(ms=500)
-c("BoltSound stored", g.done and g.rvars.get('BoltSound') == 0, g.rvars)
+c("sound setting stored in BoltData", g.done and
+  g.rvars.get('BoltData', b'\x01' * 8)[4:8] == bytes(4), g.rvars)
 c.done()

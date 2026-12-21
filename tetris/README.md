@@ -124,10 +124,11 @@ Scoring follows the HP48 game: 10 points per piece, 2 per row of a hard
 drop, and 100, 300, 500 or 800 times the level for 1 to 4 rows. A new level
 every 10 rows.
 
-The settings and the best score are kept in the list `TetrisCfg`
-(`{ best options key-words… }`), stored when you quit as the program's last
-action, because storing a variable can move the running code in RPL memory.
-An older `TetrisBest` variable is read once if there is no `TetrisCfg` yet.
+The settings and the best score are kept in a data object in the variable
+`TetrisData` (the best score, the options, then the keys), stored when you
+quit as the program's last action, because storing a variable can move the
+running code in RPL memory. Data objects need a DB48X with native API 5 or
+later; with an older one, the game runs but nothing is saved.
 
 ## How it works
 
@@ -180,7 +181,7 @@ DMCP calls and a display that only shows the lines the code sends.
 - `tests/test_music.py`: the start screen theme (notes and rhythm), a key
   silences it, and the MUSIC setting turns it off and is saved.
 - `tests/test_game.py`: view switches, random play in both views, game
-  over, one store of `TetrisCfg`, no stale screen lines.
+  over, one store of `TetrisData`, no stale screen lines.
 
 ```
 python3 tools/build.py

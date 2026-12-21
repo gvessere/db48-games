@@ -22,6 +22,7 @@ g.tap(10, K['ENTER'])
 g.run(ms=1000)
 g.tap(10, K['EXIT'])
 g.run(ms=1000)
-c("quits, storing BoltBest", g.done and g.rvars.get('BoltBest') == g.word(U_SCORE) if not g.done else
-  g.rvars.get('BoltBest', 0) > 30000, g.rvars)
+saved = g.rvars.get('BoltData', bytes(8))
+c("quits, storing the best score in BoltData",
+  g.done and int.from_bytes(saved[0:4], 'little') > 30000, g.rvars)
 c.done()

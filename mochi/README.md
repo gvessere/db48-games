@@ -99,7 +99,8 @@ turns the sound on or off, **EXIT** quits.
   last **flag** reached.
 - Each level ends at the **flower**. Your score: 100 a berry, 1000 more
   for all of them, and 20 a second under three minutes. The best score is
-  kept in the variable `MochiBest`, the sound setting in `MochiSound`.
+  kept with the sound setting in a data object in the variable `MochiData`
+  (DB48X native API 5 or later; with an older one, nothing is saved).
 
 ### The levels
 

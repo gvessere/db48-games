@@ -160,7 +160,7 @@ sfx_play:
         str r0, [r11, #U_ST]
         bx lr
 
-@ toggle_sound: sound on or off (the 0 key). Kept in MochiSound.
+@ toggle_sound: sound on or off (the 0 key). Kept in MochiData.
 toggle_sound:
         ldr r0, [r11, #U_SND]
         eor r0, r0, #1

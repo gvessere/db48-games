@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Rotation and settings: an SRS wall kick off the left wall, 180 and
 # counter-clockwise turns, IRS on and off, rebinding a key on the setup
-# screen, and the settings saved in TetrisCfg and read back by a new run.
+# screen, and the settings saved in TetrisData and read back by a new run.
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *

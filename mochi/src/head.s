@@ -18,7 +18,7 @@
 @  bigger; spiny urchins make it smaller, or send it back to the last
 @  flag when it is as small as it gets. Reach the flower at the end of
 @  each of the three levels. R/S or EXIT pauses, 0 turns the sound on or
-@  off. The best score is kept in MochiBest, the sound in MochiSound.
+@  off. The best score and the sound are kept in MochiData.
 @
 @  HOW IT WORKS
 @  ------------
@@ -258,7 +258,7 @@
         .equ U_TICKS, 428       @ Steps since the level started
         .equ U_SCORE, 432       @ Score of the game
         .equ U_BEST, 436        @ Best score
-        .equ U_BESTNEW, 440     @ 1: store MochiBest when quitting
+        .equ U_BESTNEW, 440     @ 1: store MochiData when quitting
         .equ U_HELD, 444        @ Keys held: 1 left, 2 right, 4 jump
         .equ U_EVT, 448         @ 1 EXIT, 2 R/S pressed
         .equ U_LAST, 452        @ Time of the last frame (ms)
@@ -455,29 +455,20 @@ keep_best:
         str r0, [r11, #U_BESTNEW]
         bx lr
 
-@ load_best: U_BEST from the variable MochiBest (0 if there is none),
-@ U_SND from MochiSound (1, sound on, if there is none)
+@ load_best: U_BEST and U_SND from the data object in MochiData: the best
+@ score, then the sound setting, 4 bytes each. Without it (or with a
+@ DB48X older than API 5, which has no data objects): 0, sound on.
 load_best:
         push {r4, lr}
-        ldr r0, =SRC_LOAD
-        bl load_int
-        cmp r0, #0
-        it lt
-        movlt r0, #0
-        str r0, [r11, #U_BEST]
-        ldr r0, =SRC_LOADS
-        bl load_int
-        cmp r0, #0
-        it ne
-        movne r0, #1
-        str r0, [r11, #U_SND]
-        pop {r4, pc}
-
-@ load_int: r0 = label of an RPL command that leaves an integer -> r0 =
-@ that integer, or -1 if anything failed
-load_int:
-        push {r4, lr}
         sub sp, sp, #8
+        movs r0, #1
+        str r0, [r11, #U_SND]
+        movs r0, #0
+        str r0, [r11, #U_BEST]
+        ldr r0, [r9]            @ API version
+        cmp r0, #5
+        blt lb_done
+        ldr r0, =SRC_LOAD       @ Leaves MochiData, or an empty data object
         ldr r1, [r11, #U_BASE]
         add r0, r1
         mov r4, r0
@@ -486,16 +477,31 @@ load_int:
         mov r0, r4
         rpl Evaluate
         cmp r0, #0
-        bne li_fail
-        mov r0, sp
-        rpl PopInteger
+        bne lb_done
+        movs r0, #1
+        mov r1, sp
+        add r2, sp, #4
+        rpl DataBytes
         cmp r0, #0
-        bne li_fail
-        ldr r0, [sp]
-        add sp, sp, #8
-        pop {r4, pc}
-li_fail:
-        mvn r0, #0
+        bne lb_drop
+        ldr r1, [sp, #4]
+        cmp r1, #8
+        blt lb_drop
+        ldr r1, [sp]
+        ldr r0, [r1]            @ Unaligned word loads are fine
+        str r0, [r11, #U_BEST]
+        ldr r0, [r1, #4]
+        cmp r0, #0
+        it ne
+        movne r0, #1
+        str r0, [r11, #U_SND]
+lb_drop:
+        ldr r0, =SRC_DROP
+        ldr r1, [r11, #U_BASE]
+        add r0, r1
+        movs r1, #4
+        rpl Evaluate
+lb_done:
         add sp, sp, #8
         pop {r4, pc}
 
@@ -527,15 +533,26 @@ main_quit:
         ldr r0, [r11, #U_BESTNEW]
         cmp r0, #0
         beq mq_plain
-        rpl Depth               @ Push the score and the sound setting,
-        adds r5, r0, #2         @ and check they are there (a push fails
-        ldr r0, [r11, #U_BEST]  @ when memory is full)
-        rpl PushInteger
-        ldr r0, [r11, #U_SND]
-        rpl PushInteger
-        rpl Depth
-        cmp r0, r5
+        ldr r0, [r9]            @ No data objects before API 5
+        cmp r0, #5
+        blt mq_plain
+        movs r0, #8             @ A data object with the best score and
+        rpl NewData             @ the sound setting (fails when memory is
+        cmp r0, #0              @ full)
         bne mq_plain
+        sub sp, sp, #8
+        movs r0, #1
+        mov r1, sp
+        add r2, sp, #4
+        rpl DataBytes
+        ldr r1, [sp]
+        add sp, sp, #8
+        cmp r0, #0
+        bne mq_plain
+        ldr r0, [r11, #U_BEST]
+        str r0, [r1]
+        ldr r0, [r11, #U_SND]
+        str r0, [r1, #4]
         ldr r0, =SRC_SAVE
         ldr r1, [r11, #U_BASE]
         add r0, r1
@@ -555,9 +572,9 @@ mq_plain:
         pop {r3-r11, pc}
         .ltorg
 
-SRC_LOAD:       .asciz "IFERR 'MochiBest' RCL THEN DROP 0 END"
-SRC_LOADS:      .asciz "IFERR 'MochiSound' RCL THEN DROP 1 END"
-SRC_SAVE:       .asciz "'MochiSound' STO 'MochiBest' STO"
+SRC_LOAD:       .asciz "IFERR 'MochiData' RCL THEN DROP Data \"\" END"
+SRC_DROP:       .asciz "DROP"
+SRC_SAVE:       .asciz "'MochiData' STO"
         .align 2
 
         .equ GROW, 128          @ One row of cell corners: 53 halfwords,
