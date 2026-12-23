@@ -11,6 +11,10 @@ a built-in assembler (`ASM`) and native `Code` objects (see
 | [**Tetris**](tetris/): smooth-scrolling Tetris with an upright view and a turned full-screen view | <a href="tetris/"><img src="tetris/screenshots.png" alt="Tetris, upright and turned" width="420"></a> |
 | [**Bolt**](bolt/): side-scrolling platform game: three levels, enemies to stomp and shells to kick, power-ups, smooth scrolling, original music and sound effects | <a href="bolt/"><img src="bolt/screenshots.png" alt="Bolt screens" width="420"></a> |
 | [**Mochi**](mochi/): tilt the world and a soft blob rolls, squashes and jumps through four levels of smooth hills, caves, cliffs and sky, growing as it eats berries, splitting into little Mochis that merge back; soft-body physics in floating point, ground drawn from a distance field | <a href="mochi/"><img src="mochi/screenshots.png" alt="Mochi screens" width="420"></a> |
+| [**Go**](go9/): 9 x 9 Go against a Monte Carlo tree search engine or between two players, with suggestions, territory estimate, names, past games, replay and resume | <a href="go9/"><img src="go9/screenshots.png" alt="Go screens" width="420"></a> |
+| [**Goo**](goo/): a tank of soft blobs that flow, stick, merge and split, on Mochi's physics, with every parameter changed while it runs | <a href="goo/"><img src="goo/screenshots.png" alt="Goo screens" width="420"></a> |
+| [**Cells**](cells/): cellular automata with editable rules: Life and its relatives, spirals, one-dimensional rules, Lenia, reaction-diffusion | <a href="cells/"><img src="cells/screenshots.png" alt="Cells screens" width="420"></a> |
+| [**Fractal**](fractal/): fly through the Mandelbrot set, three relatives and their Julia sets, down to a magnification of 2^40 | <a href="fractal/"><img src="fractal/screenshots.png" alt="Fractal screens" width="420"></a> |
 
 Chess has its own repository:
 [**db48-chess**](https://github.com/gvessere/db48-chess).
@@ -74,7 +78,8 @@ To assemble a text file on the calculator:
 
 then purge the text file to free its memory. Each game's page has the
 details: [Tetris](tetris/#install), [Bolt](bolt/#install),
-[Mochi](mochi/#install).
+[Mochi](mochi/#install), [Go](go9/#install), [Goo](goo/#install),
+[Cells](cells/#install), [Fractal](fractal/#install).
 
 ## Building on a PC
 
@@ -87,6 +92,7 @@ sources. Every game has the same layout:
 | `<game>/tools/build.py` | Builds the two release files into `<game>/dist/`, and the program for the tests into `<game>/build/` |
 | `<game>/tests/` | Tests that run the program in a Cortex-M4 emulator |
 | `tools/gamebuild.py` | The build shared by all games |
+| `common/` | Code shared by Go, Goo, Cells and Fractal, and their test harness |
 | `build.py` | Builds every game into `dist/` |
 
 You need Python 3 and the ARM binutils (`binutils-arm-none-eabi` on
