@@ -303,6 +303,25 @@ np_pop:
         cmp r0, r1
         beq np_pop              @ (DMCP's repeat)
         mov r4, r0
+        mov r0, r1              @ While a key that repeats is held: another
+        cmp r0, #0              @ one counts only if the scan sees it too
+        beq np_new              @ (the queue can give a key nobody pressed)
+        bl repeats
+        cmp r0, #0
+        beq np_new
+        bl held_keys
+        ldr r1, [r11, #U_K1]
+        ldr r2, [r11, #U_K2]
+        cmp r1, r4
+        it ne
+        cmpne r2, r4
+        beq np_new
+        ldr r0, [r11, #U_KHELD]
+        cmp r1, r0
+        it ne
+        cmpne r2, r0
+        beq np_pop
+np_new:
         str r4, [r11, #U_KHELD]
         movs r0, #0
         str r0, [r11, #U_KMISS]
