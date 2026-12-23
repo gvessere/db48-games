@@ -41,7 +41,7 @@
         .equ U_RND, 40          @ Random number state
         .equ U_K1, 44           @ Keys held
         .equ U_K2, 48
-        .equ U_KLAST, 52        @ Last key pressed,
+        .equ U_KHELD, 52        @ The key pressed and not let go yet, 0: none,
         .equ U_KNEXT, 56        @ when it comes again
         .equ U_KPEND, 60        @ A key found by key_waiting, 0 if none
         .equ U_TMP, 64          @ 2 words
@@ -52,5 +52,6 @@
         .equ U_PNUM, 88         @ and its number of parameters
         .equ U_SAVELEN, 92      @ Bytes of settings to store
         .equ U_BUF, 96          @ 80-byte text buffer
-        .equ APPVARS, 176       @ The program's own variables start here
+        .equ U_KMISS, 176       @ Since when the scan misses it (0: it is seen)
+        .equ APPVARS, 184       @ The program's own variables start here
         .equ MENUY, 220         @ First line of the menu

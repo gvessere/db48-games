@@ -277,6 +277,47 @@ rnd_seed:
         str r0, [r11, #U_RND]
         pop {r4, pc}
 
+@ Two things about the keyboard: the scan of the keys held (READ_KEY) misses
+@ one now and then, and DMCP itself puts a held key in the queue again and
+@ again. So a key counts as held (U_KHELD) from its press until its release
+@ comes in the queue, or the scan has not seen it for 80 ms; and meanwhile
+@ the same key coming again in the queue is not a new press.
+
+@ next_press: -> r0 = the next new press in the queue, 0 if there is none.
+@ It becomes the key held.
+next_press:
+        push {r4, lr}
+np_pop:
+        movw r3, #KEY_EMPTY
+        bl dmcp
+        cmp r0, #0
+        bne np_none
+        movw r3, #KEY_POP
+        bl dmcp
+        cmp r0, #0
+        blt np_pop
+        beq np_release
+        cmp r0, #44
+        bgt np_pop
+        ldr r1, [r11, #U_KHELD]
+        cmp r0, r1
+        beq np_pop              @ (DMCP's repeat)
+        mov r4, r0
+        str r4, [r11, #U_KHELD]
+        movs r0, #0
+        str r0, [r11, #U_KMISS]
+        bl now_ms
+        add r0, r0, #350
+        str r0, [r11, #U_KNEXT]
+        mov r0, r4
+        pop {r4, pc}
+np_release:
+        str r0, [r11, #U_KHELD]
+        b np_pop
+np_none:
+        movs r0, #0
+        pop {r4, pc}
+
 @ get_key: -> r0 = the next key pressed, 0 if none. A key held down among
 @ 2 4 6 8, the arrows, + and - comes again after 350 ms, then every 60 ms.
 @ When DMCP wants to switch off, sleeps here (off, on again) first.
@@ -289,49 +330,51 @@ get_key:
         blne power_wait
         ldr r0, [r11, #U_KPEND] @ (one that key_waiting found)
         cmp r0, #0
-        beq gk_pop
+        beq gk_queue
         movs r1, #0
         str r1, [r11, #U_KPEND]
-        b gk_take
-gk_pop:
-        movw r3, #KEY_EMPTY
-        bl dmcp
-        cmp r0, #0
-        bne gk_held
-        movw r3, #KEY_POP
-        bl dmcp
-        cmp r0, #0
-        ble gk_pop
-        cmp r0, #44
-        bgt gk_pop
-gk_take:
-        str r0, [r11, #U_KLAST]
-        mov r4, r0
-        bl now_ms
-        add r0, r0, #350
-        str r0, [r11, #U_KNEXT]
-        mov r0, r4
         pop {r4, pc}
-gk_held:
-        ldr r0, [r11, #U_KLAST]
-        bl repeats
+gk_queue:
+        bl next_press
         cmp r0, #0
+        bne gk_done
+        ldr r4, [r11, #U_KHELD]
+        cmp r4, #0
         beq gk_none
-        bl held_keys
-        ldr r4, [r11, #U_KLAST]
-        ldr r0, [r11, #U_K1]
-        ldr r1, [r11, #U_K2]
-        cmp r0, r4
-        it ne
-        cmpne r1, r4
-        bne gk_none
+        bl held_keys            @ Still held?
         bl now_ms
+        ldr r1, [r11, #U_K1]
+        ldr r2, [r11, #U_K2]
+        cmp r1, r4
+        it ne
+        cmpne r2, r4
+        beq gk_seen
+        ldr r1, [r11, #U_KMISS]
+        cmp r1, #0
+        itt eq
+        moveq r1, r0
+        streq r1, [r11, #U_KMISS]
+        subs r1, r0, r1
+        cmp r1, #80
+        blt gk_repeat
+        movs r0, #0             @ Not seen for 80 ms: let go
+        str r0, [r11, #U_KHELD]
+        b gk_none
+gk_seen:
+        movs r1, #0
+        str r1, [r11, #U_KMISS]
+gk_repeat:
         ldr r1, [r11, #U_KNEXT]
         subs r1, r0, r1
         bmi gk_none
         adds r0, #60
         str r0, [r11, #U_KNEXT]
         mov r0, r4
+        bl repeats
+        cmp r0, #0
+        it ne
+        movne r0, r4
+gk_done:
         pop {r4, pc}
 gk_none:
         movs r0, #0
@@ -379,17 +422,9 @@ key_waiting:
         ldr r0, [r11, #U_KPEND]
         cmp r0, #0
         bne kw_yes
-kw_pop:
-        movw r3, #KEY_EMPTY
-        bl dmcp
+        bl next_press
         cmp r0, #0
-        bne kw_no
-        movw r3, #KEY_POP
-        bl dmcp
-        cmp r0, #0              @ (0: a key was released)
-        ble kw_pop
-        cmp r0, #44
-        bgt kw_pop
+        beq kw_no
         str r0, [r11, #U_KPEND]
 kw_yes:
         movs r0, #1
@@ -405,16 +440,10 @@ wk_loop:
         bl get_key
         cmp r0, #0
         bne wk_done
-        ldr r0, [r11, #U_KLAST] @ A key that repeats may be held: look
-        bl repeats              @ again soon
+        ldr r0, [r11, #U_KHELD] @ While a key is held, look again soon
         cmp r0, #0
         beq wk_sleep
-        bl held_keys
-        ldr r0, [r11, #U_KLAST]
-        ldr r1, [r11, #U_K1]
-        cmp r0, r1
-        bne wk_sleep
-        movs r0, #15
+        movs r0, #10
         bl wait_ms
         b wk_loop
 wk_sleep:
@@ -428,6 +457,7 @@ flush_keys:
         push {r4, lr}
         movs r0, #0
         str r0, [r11, #U_KPEND]
+        str r0, [r11, #U_KHELD]
 fk_loop:
         movw r3, #KEY_EMPTY
         bl dmcp

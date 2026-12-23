@@ -60,27 +60,21 @@ am_done:
         pop {r4, pc}
         .ltorg
 
-@ held_repeat: -> r0 = 1 if a key that repeats is held and due again
+@ held_repeat: -> r0 = 1 if a key that repeats is held and due again (get_key
+@ then gives it, or finds that it was let go)
 held_repeat:
         push {r4, lr}
-        ldr r0, [r11, #U_KLAST]
+        ldr r0, [r11, #U_KHELD]
         bl repeats
         cmp r0, #0
-        beq hr_no
+        beq hr_done
         bl now_ms
         ldr r1, [r11, #U_KNEXT]
         cmp r0, r1
-        blt hr_no
-        bl held_keys
-        ldr r0, [r11, #U_KLAST]
-        ldr r1, [r11, #U_K1]
-        cmp r0, r1
-        ite eq
-        moveq r0, #1
-        movne r0, #0
-        pop {r4, pc}
-hr_no:
-        movs r0, #0
+        ite ge
+        movge r0, #1
+        movlt r0, #0
+hr_done:
         pop {r4, pc}
 
 @ ----------------------------------------------------------------------------
