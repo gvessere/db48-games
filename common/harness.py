@@ -39,7 +39,9 @@ def offsets(files):
 
 
 class App(Game):
-    def __init__(self, name, code=None, count=False, **kw):
+    def __init__(self, name, code=None, count=False, queue_lag=0, **kw):
+        self.queue_lag, self.late = queue_lag, []    # the key queue gets a key
+        # that many ms after the scan of the keys sees it
         base = os.path.join(ROOT, name)
         if code is None:
             code = open(os.path.join(base, 'build', name + '.bin'), 'rb').read()
@@ -51,6 +53,16 @@ class App(Game):
         if count:
             self.mu.hook_add(UC_HOOK_BLOCK, self.block)
 
+    def apply(self):
+        if not self.queue_lag:
+            return super().apply()
+        n = len(self.queue)
+        super().apply()
+        self.late += [(self.clock + self.queue_lag, k) for k in self.queue[n:]]
+        del self.queue[n:]
+        while self.late and self.late[0][0] <= self.clock:
+            self.queue.append(self.late.pop(0)[1])
+
     now = (2026, 12, 23, 14, 5)         # What the clock says
 
     def hook(self, mu, addr, size, ud):
@@ -59,6 +71,17 @@ class App(Game):
             mu.mem_write(mu.reg_read(UC_ARM_REG_R0), bytes([h, mi, 0, 0, 0]))
             mu.mem_write(mu.reg_read(UC_ARM_REG_R1), struct.pack('<HBB', y, m, d))
             return
+        if self.queue_lag and FUNCS.get(addr - STUB0) == 'SYS_SLEEP' and self.resume_at != addr:
+            self.apply()
+            if not self.queue and self.late:
+                self.clock += 1
+                mu.reg_write(UC_ARM_REG_R0, 0)
+                return
+            if not self.queue and self.script:
+                self.clock = max(self.clock, self.script[0][0])
+                self.apply()
+                mu.reg_write(UC_ARM_REG_R0, 0)
+                return
         super().hook(mu, addr, size, ud)
 
     def api(self, mu, addr, size, ud):

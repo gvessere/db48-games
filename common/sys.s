@@ -355,15 +355,14 @@ gk_queue:
         moveq r1, r0
         streq r1, [r11, #U_KMISS]
         subs r1, r0, r1
-        cmp r1, #80
-        blt gk_repeat
+        cmp r1, #80             @ (no repeat meanwhile: it may just have
+        blt gk_none             @ been let go)
         movs r0, #0             @ Not seen for 80 ms: let go
         str r0, [r11, #U_KHELD]
         b gk_none
 gk_seen:
         movs r1, #0
         str r1, [r11, #U_KMISS]
-gk_repeat:
         ldr r1, [r11, #U_KNEXT]
         subs r1, r0, r1
         bmi gk_none
@@ -452,21 +451,15 @@ wk_sleep:
 wk_done:
         pop {r4, pc}
 
-@ flush_keys: forget the keys waiting
+@ flush_keys: forget the keys waiting (one still held down stays known as
+@ held, so that DMCP's repeats of it are not taken for a new press)
 flush_keys:
         push {r4, lr}
-        movs r0, #0
-        str r0, [r11, #U_KPEND]
-        str r0, [r11, #U_KHELD]
 fk_loop:
-        movw r3, #KEY_EMPTY
-        bl dmcp
+        bl next_press
         cmp r0, #0
-        bne fk_done
-        movw r3, #KEY_POP
-        bl dmcp
-        b fk_loop
-fk_done:
+        bne fk_loop
+        str r0, [r11, #U_KPEND]
         pop {r4, pc}
 
 @ power_wait: sleep until a key comes, and switch off when DMCP's auto-off

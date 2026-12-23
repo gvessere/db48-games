@@ -44,4 +44,41 @@ for kw in ({}, dict(repeat_ms=130, miss_every=5)):
     c(f'four quick taps, {kw or "perfect keyboard"}', g.get('U_CUR') == p - 44, (p - g.get('U_CUR')) / 11)
     g.at(1, 'press', K['EXIT']); g.at(1500, 'release', K['EXIT']); g.run(ms=1700)
     c('EXIT held counts once', g.get('U_EXITARM') == 1)
+# The scan sees a key a little before the queue has it, and its release too:
+# no press may be made up from that
+import random                                       # noqa: E402
+for lag in (8, 25):
+    for seed in range(3):
+        g = start(queue_lag=lag, repeat_ms=130, miss_every=9)
+        rng, t = random.Random(seed), 20
+        for i in range(60):
+            d = rng.randint(40, 170)
+            g.tap(t, K[rng.choice(['K8', 'K8', 'K2', 'K4', 'K6'])], d)
+            t += d + rng.randint(40, 700)
+        end, moves, v = g.clock + t + 600, 0, g.get('U_CUR')
+        while g.clock < end:
+            a = g.clock
+            g.run(ms=3)
+            g.clock += 3 * (g.clock == a)
+            moves += g.get('U_CUR') != v
+            v = g.get('U_CUR')
+        c(f'60 taps, the queue {lag} ms late', moves == 60, f'{moves} moves')
+    bad = 0
+    for hold in range(700, 840, 7):                 # let go at any moment of the repeat
+        g = start(queue_lag=lag, repeat_ms=130)
+        g.at(1, 'press', K['K8']); g.at(hold, 'release', K['K8'])
+        g.run(ms=hold)
+        while g.held:
+            g.run(ms=1)
+        v = g.get('U_CUR')
+        g.run(ms=700)
+        bad += g.get('U_CUR') != v
+    c(f'no step after letting go, the queue {lag} ms late', bad == 0, f'{bad} of 20')
+g = start(repeat_ms=130)                            # 0 held through the machine's move
+# (which may be a pass as well: it leads by the komi)
+g.put('U_LEVEL', 1)
+g.key('K5', 1500)
+g.at(1, 'press', K['K0']); g.at(2500, 'release', K['K0'])
+g.run(ms=3000)
+c('a pass held down is one pass', g.get('U_NHIST') == 4, (g.get('U_NHIST'), g.get('U_STATUS')))
 c.done()
