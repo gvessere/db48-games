@@ -104,7 +104,14 @@ def main():
              'EXIT   quit (the rules are kept)']
     out += strings('HELPTXT', help_) + f'        .equ NHELP, {len(help_)}\n'
     out += '''SRC_LOAD:       .asciz "IFERR 'CellsData' RCL THEN DROP Data \\"\\" END"
-SRC_SAVE:       .asciz "'CellsData' STO 0 FREEZE"
+@ CellsData is stored where it was found (RCL also looks in the enclosing
+@ directories, STO does not): up to that directory, STO, and back. Not
+@ found anywhere: in the current directory
+SRC_SAVE:       .ascii "PATH SWAP IFERR 'CellsData' RCL THEN DROP ELSE DROP WHILE IFERR "
+                .ascii "PATH { CellsData } + RCL THEN DROP PATH SIZE 1 > ELSE DROP 0 END "
+                .ascii "REPEAT UPDIR END END IFERR 'CellsData' STO THEN DROP SWAP END "
+                .ascii "WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END DROP "
+                .asciz "0 FREEZE"
         .align 2
 '''
     open(os.path.join(SRC, 'data.s'), 'w').write(out)

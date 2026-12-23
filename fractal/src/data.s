@@ -278,5 +278,12 @@ HELPTXT:	.asciz "Fractal $VERSION$"
         .align 2
         .equ NHELP, 11
 SRC_LOAD:       .asciz "IFERR 'FractalData' RCL THEN DROP Data \"\" END"
-SRC_SAVE:       .asciz "'FractalData' STO 0 FREEZE"
+@ FractalData is stored where it was found (RCL also looks in the enclosing
+@ directories, STO does not): up to that directory, STO, and back. Not
+@ found anywhere: in the current directory
+SRC_SAVE:       .ascii "PATH SWAP IFERR 'FractalData' RCL THEN DROP ELSE DROP WHILE IFERR "
+                .ascii "PATH { FractalData } + RCL THEN DROP PATH SIZE 1 > ELSE DROP 0 END "
+                .ascii "REPEAT UPDIR END END IFERR 'FractalData' STO THEN DROP SWAP END "
+                .ascii "WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END DROP "
+                .asciz "0 FREEZE"
         .align 2

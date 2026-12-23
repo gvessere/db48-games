@@ -53,6 +53,61 @@ for k in range(3):
     g.put('S_STK', 100); g.put('S_SIZE', [6, 40, 40][k]); g.put('S_COUNT', 24); g.put('S_STIR', 20); g.put('S_SCENE', 3)
     g.run(ms=2000)
     c(f'extreme settings {k} stay sound', sound(g))
+def inside(x, y, xs, ys):
+    """Is x, y inside the outline xs, ys?"""
+    odd = False
+    for i in range(16):
+        if (ys[i - 1] > y) != (ys[i] > y) and \
+                x < xs[i] + (y - ys[i]) * (xs[i - 1] - xs[i]) / (ys[i - 1] - ys[i]):
+            odd = not odd
+    return odd
+
+
+def tangled(g):
+    """Blobs with their centre in another one; outlines that cross themselves"""
+    bs = [(xs, ys, sum(xs) / 16, sum(ys) / 16) for xs, ys, r in blobs(g)]
+    t = sum(any(b is not a and inside(b[2], b[3], a[0], a[1]) for a in bs) for b in bs)
+    f = sum(crosses(list(zip(xs, ys))) for xs, ys, x, y in bs)
+    return t, f
+
+
+def crosses(p):
+    """Does the outline cross itself?"""
+    def side(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    e = [(p[i - 1], p[i]) for i in range(16)]
+    return any(side(*e[i], e[j][0]) * side(*e[i], e[j][1]) < 0 and
+               side(*e[j], e[i][0]) * side(*e[j], e[i][1]) < 0
+               for i in range(16) for j in range(i + 2, 16) if (i, j) != (0, 15))
+
+
+# Squeezed blobs stay apart (they went through each other: 20 of 24)
+for name, v in dict(water=(22, 20, 90, 2, 5, 5, 10, 5, 0, 0, 21, 24, 6, 3),
+                    stirred=(24, 20, 90, 2, 5, 5, 10, 5, 0, 0, 26, 24, 20, 3)).items():
+    q = load('goo'); q.run(ms=200)
+    for n, x in zip('GRAV STIFF PRES ROUND VISC FRIC BNC STK HEAT MERGE SIZE COUNT STIR SCENE'.split(), v):
+        q.put('S_' + n, x)
+    seen = []
+    for t in range(16):
+        if t == 8:
+            q.key('K2', 1)
+        q.run(ms=250)
+        seen.append(tangled(q))
+    late = seen[-6:]
+    c(f'{name}: blobs squeezed together stay apart, not folded',
+      sum(a for a, b in late) / 6 <= 4 and sum(b for a, b in late) / 6 <= 3, late)
+
+# A press nobody made, in the queue while + is held, is not taken; a real one is
+q = load('goo', repeat_ms=100); q.run(ms=300)
+v = q.get('S_GRAV')
+q.at(1, 'press', K['ADD']); q.run(ms=700)
+for _ in range(5):
+    q.queue.append(K['F5']); q.run(ms=100)
+c('a held +: F5 from nowhere does not pause', q.get('U_PAUSE') == 0 and q.get('S_GRAV') > v + 10)
+q.tap(1, K['F5'], 60); q.run(ms=200)
+c('a real F5 does, + still held', q.get('U_PAUSE') == 1)
+q.at(1, 'release', K['ADD']); q.run(ms=100); q.key('F5')
+c('and again: it runs', q.get('U_PAUSE') == 0)
 g.key('F6', 300); g.key('ENTER', 300)
 c('help and back', g.nframes and not g.done)
 c('stack', STACK_TOP - g.minsp < 3000, STACK_TOP - g.minsp)

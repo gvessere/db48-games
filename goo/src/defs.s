@@ -24,6 +24,8 @@
         .equ K_RCAP, KC + 88
         .equ K_TWO, KC + 92
         .equ K_CLOSE, KC + 96
+        .equ K_DEEP, KC + 100
+        .equ K_UNFOLD, KC + 104
         .equ NPAR, 16
         .equ NPRESET, 6
         .equ NSCENE, 5

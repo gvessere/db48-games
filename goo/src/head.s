@@ -56,7 +56,7 @@
 
 @ The work area
         .equ KC, APPVARS        @ Constants (floats, see defs.s)
-        .equ NKC, 25
+        .equ NKC, 27
         .equ V_G, KC + 4 * NKC @ Physics, from the parameters (floats)
         .equ V_GX, V_G + 4      @ gravity as a vector
         .equ V_GY, V_G + 8

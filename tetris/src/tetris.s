@@ -406,7 +406,7 @@ quit_keys:
         subs    r2, #1
         bne     quit_keys
         adr     r0, src_cfgsave         @ Store it in TetrisData, and
-        movs    r1, #25                 @ DB48x's screen back (length of
+        movw    r1, #253                @ DB48x's screen back (length of
 quit_eval:                              @ src_cfgsave)
         ldr     ip, [r9, #Evaluate]
         add     sp, sp, #STATE
@@ -419,8 +419,15 @@ quit_error:                             @ straight to the firmware
         .align  2
 @ 0 FREEZE: DB48x redraws its whole screen (header, stack, menu), which
 @ the game drew over
+@ TetrisData is stored where it was found (RCL also looks in the enclosing
+@ directories, STO does not): up to that directory, STO, and back. Not
+@ found anywhere: in the current directory
 src_cfgsave:
-        .ascii  "'TetrisData' STO 0 FREEZE"
+        .ascii  "PATH SWAP IFERR 'TetrisData' RCL THEN DROP ELSE DROP WHILE IFERR "
+        .ascii  "PATH { TetrisData } + RCL THEN DROP PATH SIZE 1 > ELSE DROP 0 END "
+        .ascii  "REPEAT UPDIR END END IFERR 'TetrisData' STO THEN DROP SWAP END "
+        .ascii  "WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END DROP "
+        .ascii  "0 FREEZE"
         .align  2
 src_redraw:
         .ascii  "0 FREEZE"

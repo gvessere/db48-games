@@ -299,12 +299,11 @@ ba_move:
 @ B_R around the centre, turned as the blob is turned (see Mochi)
 @    r0 point    r1 unit circle    r2 count    s8, s9 centre
 @    s10 r cos    s11 r sin    s12 pull
+@ An outline that folds over itself (squashed: going round, a point is
+@ behind the one before, seen from the centre) has the pull UNFOLD at least
+@    r3 1 if so    s4, s5 the point before
 blob_shape:
         vldr s12, [r11, #V_KS]
-        vcmp.f32 s12, #0.0
-        vmrs APSR_nzcv, fpscr
-        it eq
-        bxeq lr
         push {r4, lr}
         bl centre_now
         ldr r1, =UNIT
@@ -313,7 +312,12 @@ blob_shape:
         mov r4, r1
         vldr s10, [r11, #K_ZERO]
         vmov.f32 s11, s10
+        vldr s4, [r10, #PX + 4 * NP - 4]
+        vldr s5, [r10, #PY + 4 * NP - 4]
+        vsub.f32 s4, s4, s8
+        vsub.f32 s5, s5, s9
         mov r0, r10
+        movs r3, #0
         movs r2, #NP
 bsh_fit:
         vldr s0, [r0, #PX]
@@ -326,10 +330,30 @@ bsh_fit:
         vmla.f32 s10, s1, s3
         vmla.f32 s11, s2, s1
         vmls.f32 s11, s3, s0
+        vmul.f32 s6, s4, s1
+        vmls.f32 s6, s5, s0
+        vmov.f32 s4, s0
+        vmov.f32 s5, s1
+        vcmp.f32 s6, #0.0
+        vmrs APSR_nzcv, fpscr
+        it lt
+        movlt r3, #1
         adds r0, #4
         adds r1, #8
         subs r2, #1
         bne bsh_fit
+        cmp r3, #0
+        beq bsh_pull
+        vldr s0, [r11, #K_UNFOLD]
+        vcmp.f32 s12, s0
+        vmrs APSR_nzcv, fpscr
+        it lt
+        vmovlt.f32 s12, s0
+bsh_pull:
+        vcmp.f32 s12, #0.0
+        vmrs APSR_nzcv, fpscr
+        it eq
+        popeq {r4, pc}
         vmul.f32 s0, s10, s10
         vmla.f32 s0, s11, s11
         vsqrt.f32 s0, s0
@@ -644,12 +668,36 @@ ca_j:
         beq ca_jnext
         bl boxes_meet
         beq ca_jnext
+        vldr s28, [r11, #K_ZERO]
         mov r10, r7
         mov r0, r6
         bl collide
         mov r10, r6
         mov r0, r7
         bl collide
+        vldr s0, [r11, #K_DEEP] @ A point was deep in the other: the whole
+        vcmp.f32 s28, s0        @ blobs go apart, by a quarter of the depth
+        vmrs APSR_nzcv, fpscr   @ each, 2 pixels at most
+        ble ca_jnext
+        vldr s0, [r6, #B_CX]
+        vldr s1, [r6, #B_CY]
+        vldr s2, [r7, #B_CX]
+        vldr s3, [r7, #B_CY]
+        vsub.f32 s0, s2, s0
+        vsub.f32 s1, s3, s1
+        bl unit_vec
+        vsqrt.f32 s2, s28
+        vldr s3, [r11, #K_HALF]
+        vmul.f32 s2, s2, s3
+        vmul.f32 s2, s2, s3
+        vldr s3, [r11, #K_TWO]
+        vcmp.f32 s2, s3
+        vmrs APSR_nzcv, fpscr
+        it gt
+        vmovgt.f32 s2, s3
+        vmul.f32 s0, s0, s2
+        vmul.f32 s1, s1, s2
+        bl apart
 ca_jnext:
         add r7, r7, #BSIZE
         subs r4, #1
@@ -659,6 +707,47 @@ ca_inext:
         subs r8, #1
         bne ca_i
         pop {r4, r6-r8, r10, r11, pc}
+
+@ apart: moves the whole blobs r6 by -(s0, s1) and r7 by (s0, s1); their
+@ speeds stay (uses r0-r2, s0-s3)
+apart:
+        vldr s2, [r6, #B_CX]
+        vldr s3, [r6, #B_CY]
+        vsub.f32 s2, s2, s0
+        vsub.f32 s3, s3, s1
+        vstr s2, [r6, #B_CX]
+        vstr s3, [r6, #B_CY]
+        vldr s2, [r7, #B_CX]
+        vldr s3, [r7, #B_CY]
+        vadd.f32 s2, s2, s0
+        vadd.f32 s3, s3, s1
+        vstr s2, [r7, #B_CX]
+        vstr s3, [r7, #B_CY]
+        mov r0, r6
+        mov r1, r7
+        movs r2, #2 * NP        @ (PX and OX, then PY and OY)
+ap_point:
+        vldr s2, [r0, #PX]
+        vldr s3, [r1, #PX]
+        vsub.f32 s2, s2, s0
+        vadd.f32 s3, s3, s0
+        vstr s2, [r0, #PX]
+        vstr s3, [r1, #PX]
+        vldr s2, [r0, #OX]
+        vldr s3, [r1, #OX]
+        vsub.f32 s2, s2, s0
+        vadd.f32 s3, s3, s0
+        vstr s2, [r0, #OX]
+        vstr s3, [r1, #OX]
+        adds r0, #4
+        adds r1, #4
+        subs r2, #1
+        cmp r2, #NP
+        it eq
+        vmoveq.f32 s0, s1
+        cmp r2, #0
+        bne ap_point
+        bx lr
 
 @ boxes_meet: r6, r7 = blobs -> flags ne if their boxes meet (uses r0)
 boxes_meet:
@@ -690,8 +779,11 @@ bx_no:
 
 @ ----------------------------------------------------------------------------
 @  collide: r0 = a blob: its points that are inside the blob r10 go out
-@  through r10's nearest edge: half the way for the point, half for the
-@  edge (shared between its two ends)
+@  through r10's nearest edge on the side of the blob they belong to (the
+@  nearest of all could be behind r10's middle: they would go on through it
+@  and the two blobs stay one in the other): half the way for the point,
+@  half for the edge (shared between its two ends)
+@    s24, s25 from r10's centre to the blob's    s26, s27 r10's centre
 @    r4 point    r5 count    r1 edge's start    r2 its end    r3 edges
 @    r12 odd if inside    s0, s1 the point
 @ ----------------------------------------------------------------------------
@@ -706,6 +798,14 @@ collide:
         vldr s20, [r11, #K_HALF]
         vldr s21, [r11, #K_ONE]
         vldr s22, [r11, #K_ZERO]
+        vldr s26, [r10, #B_CX]
+        vldr s27, [r10, #B_CY]
+        vldr s24, [r4, #B_CX]
+        vldr s25, [r4, #B_CY]
+        vsub.f32 s24, s24, s26
+        vsub.f32 s25, s25, s27
+        vldr s23, [r10, #B_AW]  @ (more than any distance squared)
+        vadd.f32 s23, s23, s23
 co_loop:
         vldr s0, [r4, #PX]      @ In the box?
         vcmp.f32 s0, s16
@@ -768,13 +868,20 @@ co_cnext:
         beq co_next
 @ The nearest point of the outline, then the nearer of its two edges:
 @ q = a + t e; s10 = least distance squared
-        vldr s10, [r10, #B_AW]
+        vmov.f32 s10, s23
         mov r1, r10
         movs r3, #NP
         movs r6, #0
 co_vert:
         vldr s6, [r1, #PX]
         vldr s7, [r1, #PY]
+        vsub.f32 s8, s6, s26    @ On the side of the other blob?
+        vsub.f32 s9, s7, s27
+        vmul.f32 s8, s8, s24
+        vmla.f32 s8, s9, s25
+        vcmp.f32 s8, #0.0
+        vmrs APSR_nzcv, fpscr
+        blt co_vnext
         vsub.f32 s6, s6, s0
         vsub.f32 s7, s7, s1
         vmul.f32 s6, s6, s6
@@ -784,6 +891,7 @@ co_vert:
         itt lt
         vmovlt.f32 s10, s6
         movlt r6, r1
+co_vnext:
         adds r1, #4
         subs r3, #1
         bne co_vert
@@ -794,7 +902,7 @@ co_vert:
         it eq
         addeq r1, r1, #4 * NP
         subs r1, #4
-        vldr s10, [r10, #B_AW]
+        vmov.f32 s10, s23
         movs r6, #0             @ r6, r7 = the edge found
         movs r3, #2
 co_near:
@@ -845,6 +953,10 @@ co_nnext:
         bne co_near
         cmp r6, #0
         beq co_next
+        vcmp.f32 s10, s28       @ (s28: the deepest)
+        vmrs APSR_nzcv, fpscr
+        it gt
+        vmovgt.f32 s28, s10
         vmul.f32 s12, s12, s20  @ Half of p - q
         vmul.f32 s13, s13, s20
         vsub.f32 s0, s0, s12    @ The point goes to q by half,
@@ -914,30 +1026,7 @@ pa_j:
         vldr s2, [r11, #K_HALF]
         vmul.f32 s0, s0, s2
         vmul.f32 s1, s1, s2
-        mov r0, r6
-        mov r1, r7
-        movs r2, #2 * NP        @ (PX and OX, PY and OY: the speed stays)
-pa_apart:
-        vldr s2, [r0, #PX]
-        vldr s3, [r1, #PX]
-        vsub.f32 s2, s2, s0
-        vadd.f32 s3, s3, s0
-        vstr s2, [r0, #PX]
-        vstr s3, [r1, #PX]
-        vldr s2, [r0, #OX]
-        vldr s3, [r1, #OX]
-        vsub.f32 s2, s2, s0
-        vadd.f32 s3, s3, s0
-        vstr s2, [r0, #OX]
-        vstr s3, [r1, #OX]
-        adds r0, #4
-        adds r1, #4
-        subs r2, #1
-        cmp r2, #NP
-        it eq
-        vmoveq.f32 s0, s1
-        cmp r2, #0
-        bne pa_apart
+        bl apart
         b pa_jnext
 pa_merge:
         ldr r0, [r11, #S_MERGE]

@@ -128,3 +128,12 @@ three commits after it, with a `*` at the end when built with uncommitted
 changes. The games show it on their title screens. In the
 sources, `$VERSION$` becomes that text and `$VERSION_LEN$` its length
 (see `tools/gamebuild.py`).
+
+## Data and directories
+
+Each program keeps its data (settings, best score, saved games) in one
+variable, such as `GooData`. If it is in an enclosing directory, that one
+is used and updated, whichever subdirectory the program is started from.
+If there is none yet, it is created in the current directory. For separate
+data in a subdirectory, copy the variable there first.
+`python3 common/test_dirs.py` checks this in the DB48x simulator.

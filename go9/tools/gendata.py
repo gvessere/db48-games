@@ -62,7 +62,14 @@ def main():
     pats = patterns()
     out += f'        .equ NPATS, {len(pats)}\n@ Shapes (see patterns in tools/gendata.py)\nPATS:\n' + words(pats)
     out += '''SRC_LOAD:       .asciz "IFERR 'Go9Data' RCL THEN DROP Data \\"\\" END"
-SRC_SAVE:       .asciz "'Go9Data' STO 0 FREEZE"
+@ Go9Data is stored where it was found (RCL also looks in the enclosing
+@ directories, STO does not): up to that directory, STO, and back. Not
+@ found anywhere: in the current directory
+SRC_SAVE:       .ascii "PATH SWAP IFERR 'Go9Data' RCL THEN DROP ELSE DROP WHILE IFERR "
+                .ascii "PATH { Go9Data } + RCL THEN DROP PATH SIZE 1 > ELSE DROP 0 END "
+                .ascii "REPEAT UPDIR END END IFERR 'Go9Data' STO THEN DROP SWAP END "
+                .ascii "WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END DROP "
+                .asciz "0 FREEZE"
 SRC_LOST:       .asciz "DROP 0 FREEZE"
         .align 2
 '''

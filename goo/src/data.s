@@ -108,7 +108,7 @@ KCONST:
         .word 0x3EC7C5C2, 0x4043EF15, 0x3D75C28F, 0x3FC00000, 0x43C74000, 0x43598000
         .word 0x3D800000, 0x41800000, 0x3C23D70A, 0x3B449BA6, 0x3B95A025, 0x3F8F5C29
         .word 0x43480000, 0x42DA0000, 0x400CCCCD, 0x400CCCCD, 0x42280000, 0x40000000
-        .word 0x3E23D70A
+        .word 0x3E23D70A, 0x41100000, 0x3E19999A
 @ Unit circle at a blob's points (cos, sin)
 UNIT:
         .word 0x3F800000, 0x00000000, 0x3F6C835E, 0x3EC3EF15, 0x3F3504F3, 0x3F3504F3
@@ -368,5 +368,12 @@ HELPTXT:	.asciz "Goo $VERSION$"
         .align 2
         .equ NHELP, 12
 SRC_LOAD:       .asciz "IFERR 'GooData' RCL THEN DROP Data \"\" END"
-SRC_SAVE:       .asciz "'GooData' STO 0 FREEZE"
+@ GooData is stored where it was found (RCL also looks in the enclosing
+@ directories, STO does not): up to that directory, STO, and back. Not
+@ found anywhere: in the current directory
+SRC_SAVE:       .ascii "PATH SWAP IFERR 'GooData' RCL THEN DROP ELSE DROP WHILE IFERR "
+                .ascii "PATH { GooData } + RCL THEN DROP PATH SIZE 1 > ELSE DROP 0 END "
+                .ascii "REPEAT UPDIR END END IFERR 'GooData' STO THEN DROP SWAP END "
+                .ascii "WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END DROP "
+                .asciz "0 FREEZE"
         .align 2

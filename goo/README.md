@@ -41,7 +41,7 @@ state**, and run `Goo`. Or assemble it there: copy `Goo_src.txt` to `DATA`, then
 | 0 | Blast from the centre |
 | + − | With no parameters shown: one more, one less blob |
 | ENTER | Start the scene again |
-| EXIT | Quit; the settings are kept in `GooData` |
+| EXIT | Quit; the settings are kept in `GooData` (see *Data and directories* in the main README) |
 
 ## Parameters
 
@@ -66,7 +66,9 @@ A blob is a ring of 16 points, moved 60 times a second in single-precision
 floating point: Verlet motion, then three passes that restore the edges'
 lengths, the area, a little roundness, and push points out of walls. Blobs
 collide outline against outline: a point inside another blob goes out through
-its nearest edge, and that edge gives way as much. With 24 packed blobs the
+its nearest edge on its own blob's side, and that edge gives way as much;
+blobs deep in each other also move apart as a whole, and an outline squashed
+until it folds is pulled back towards round. With 24 packed blobs the
 estimate is about 85 million cycles a second for the physics (of the DM42n's
 160 million); when the processor can't keep up, time slows down rather than
 the physics breaking. The original DM42 is half as fast.

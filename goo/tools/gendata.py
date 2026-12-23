@@ -18,7 +18,8 @@ K = [('ZERO', 0), ('HALF', .5), ('ONE', 1), ('EPS', 1e-4), ('DAMP', .998),
      ('RP', 1.5), ('XMAX', 400 - 1.5), ('YMAX', 219 - 1.5), ('INVNP', 1 / NP),
      ('16', 16), ('P01', .01), ('P003', .003), ('INVH', 1 / 219),
      ('1P1', 1.12), ('CX', 200), ('CY', 109), ('IMPACT', 2.2), ('INSET', 2.2),
-     ('RCAP', 42), ('TWO', 2), ('CLOSE', .16)]
+     ('RCAP', 42), ('TWO', 2), ('CLOSE', .16),
+     ('DEEP', 9), ('UNFOLD', .15)]
 SCENES = ['TANK', 'PEGS', 'SLOPES', 'STIR', 'FUNNEL']
 OBS = [[],
        [(70, 120, 70, 120, 11), (150, 165, 150, 165, 11), (200, 95, 200, 95, 13),
@@ -86,7 +87,14 @@ def main():
              'ENTER  start the scene again', 'EXIT   quit (settings are kept)']
     out += strings('HELPTXT', help_) + f'        .equ NHELP, {len(help_)}\n'
     out += '''SRC_LOAD:       .asciz "IFERR 'GooData' RCL THEN DROP Data \\"\\" END"
-SRC_SAVE:       .asciz "'GooData' STO 0 FREEZE"
+@ GooData is stored where it was found (RCL also looks in the enclosing
+@ directories, STO does not): up to that directory, STO, and back. Not
+@ found anywhere: in the current directory
+SRC_SAVE:       .ascii "PATH SWAP IFERR 'GooData' RCL THEN DROP ELSE DROP WHILE IFERR "
+                .ascii "PATH { GooData } + RCL THEN DROP PATH SIZE 1 > ELSE DROP 0 END "
+                .ascii "REPEAT UPDIR END END IFERR 'GooData' STO THEN DROP SWAP END "
+                .ascii "WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END DROP "
+                .asciz "0 FREEZE"
         .align 2
 '''
     open(os.path.join(SRC, 'data.s'), 'w').write(out)
