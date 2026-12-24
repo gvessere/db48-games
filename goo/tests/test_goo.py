@@ -97,6 +97,22 @@ for name, v in dict(water=(22, 20, 90, 2, 5, 5, 10, 5, 0, 0, 21, 24, 6, 3),
     c(f'{name}: blobs squeezed together stay apart, not folded',
       sum(a for a, b in late) / 6 <= 4 and sum(b for a, b in late) / 6 <= 3, late)
 
+# Pegs and the ends of lines stay out of blobs, also between two of their points
+for name, scene in (('PEGS', 1), ('FUNNEL', 4)):
+    q = load('goo'); q.run(ms=200)
+    for n, x in zip('GRAV STIFF PRES ROUND VISC FRIC BNC STK HEAT MERGE SIZE COUNT STIR SCENE'.split(),
+                    (22, 20, 90, 2, 5, 5, 10, 5, 0, 0, 36, 8, 0, scene)):
+        q.put('S_' + n, x)
+    hits = []
+    for t in range(30):
+        if t == 15:
+            q.key('K8', 1)
+        q.run(ms=100)
+        ends = [struct.unpack('<2f', q.mu.mem_read(q.addr('OBS') + i * q.O['OSIZE'] + e, 8))
+                for i in range(q.get('U_NOBS')) for e in (0, 8)]
+        hits.append(sum(inside(x, y, xs, ys) for x, y in ends for xs, ys, r in blobs(q)))
+    c(f'{name}: no peg or line end inside a blob', sum(hits[10:]) <= 1, hits)
+
 # A press nobody made, in the queue while + is held, is not taken; a real one is
 q = load('goo', repeat_ms=100); q.run(ms=300)
 v = q.get('S_GRAV')
