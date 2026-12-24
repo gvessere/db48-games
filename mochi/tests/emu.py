@@ -10,6 +10,7 @@ that can miss, a clock, and the beeper.
     g.run(frames=100)             # until 100 more frames (or ms=...)
     g.save('shot.png')
 """
+import re
 import os
 import struct
 import subprocess
@@ -40,6 +41,20 @@ API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
        'ResizeData']
 API_VERSION = 5
 DATA_HEAP = 0x31000000  # Bytes of data objects (NewData, Data "" ...)
+
+def plain_sto(src):
+    """The command that stores X where it was found, among the enclosing
+    directories, as a plain STO: there are no directories here (tried on
+    the real DB48x)."""
+    m = re.search(r"PATH SWAP IFERR '(\w+)' RCL ", src)
+    if not m:
+        return src
+    x = m.group(1)
+    cmd = (f"PATH SWAP IFERR '{x}' RCL THEN DROP ELSE DROP WHILE IFERR PATH {{ {x} }} + RCL "
+           f"THEN DROP PATH SIZE 1 > ELSE DROP 0 END REPEAT UPDIR END END IFERR '{x}' STO THEN DROP "
+           "SWAP END WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END DROP")
+    assert cmd in src, src
+    return src.replace(cmd, f"'{x}' STO")
 
 
 class Data:
@@ -121,6 +136,7 @@ class Game:
         self.redraws = []       # what 0 FREEZE popped (DB48x redraws)
         self.rvars = {} if rvars is None else rvars
         self.rlog = []
+        self.rpl_error = None
         self.minsp = STACK_TOP
         self.keep_frames = False
         self.resume_at = None
@@ -274,8 +290,13 @@ class Game:
             else:
                 res = 1
         elif name == 'Evaluate':
-            src = bytes(mu.mem_read(r0, r1)).decode()
+            src = plain_sto(bytes(mu.mem_read(r0, r1)).decode())
             self.rlog.append(src)
+            m = re.fullmatch(r'"([^"]*)" DOERR', src)
+            if m:                       # An RPL error with this message
+                self.rpl_error = m.group(1)
+                src = ''
+                res = 1
             self.rpl_eval(src.split())
         elif name == 'NewData':
             self.rpl.append(self.new_data(bytes(r0)))
@@ -336,6 +357,8 @@ class Game:
                 self.redraws.append(self.rpl.pop())
             elif t == 'DROP':
                 self.rpl.pop()
+            elif t == 'GC':             # What it freed
+                self.rpl.append(0)
             elif t == 'FreeMemory':     # (CALC_FREE: bytes free, to test
                 self.rpl.append(int(os.environ.get('CALC_FREE', 100000)))
             else:

@@ -32,7 +32,7 @@ scratch_get:
         ldr r0, =SRC_FREE       @ Free memory: enough?
         ldr r1, [r11, #U_BASE]
         add r0, r1
-        movs r1, #10
+        movs r1, #18
         rpl Evaluate
         cmp r0, #0
         bne sg_low
@@ -149,6 +149,6 @@ sd_done:
         pop {r4, pc}
         .ltorg
 
-SRC_FREE:       .ascii "FreeMemory"
+SRC_FREE:       .ascii "GC DROP FreeMemory" @ (FreeMemory counts garbage as used)
 SRC_DROPS:      .ascii "DROP"
         .align 2

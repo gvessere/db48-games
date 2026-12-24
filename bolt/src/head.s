@@ -443,6 +443,13 @@ SRC_LOAD:       .asciz "IFERR 'BoltData' RCL THEN DROP Data \"\" END"
 SRC_DROP:       .asciz "DROP"
 @ 0 FREEZE: DB48x redraws its whole screen (header, stack, menu), which
 @ the game drew over
-SRC_SAVE:       .asciz "'BoltData' STO 0 FREEZE"
+@ BoltData is stored where it was found (RCL also looks in the enclosing
+@ directories, STO does not): up to that directory, STO, and back. Not
+@ found anywhere: in the current directory
+SRC_SAVE:       .ascii "PATH SWAP IFERR 'BoltData' RCL THEN DROP ELSE DROP WHILE IFERR "
+                .ascii "PATH { BoltData } + RCL THEN DROP PATH SIZE 1 > ELSE DROP 0 END "
+                .ascii "REPEAT UPDIR END END IFERR 'BoltData' STO THEN DROP SWAP END "
+                .ascii "WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END DROP "
+                .asciz "0 FREEZE"
 SRC_REDRAW:     .asciz "0 FREEZE"
         .align 2

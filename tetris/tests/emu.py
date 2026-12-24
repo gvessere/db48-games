@@ -186,11 +186,11 @@ class Sim:
             self.evals.append(s)
             # TetrisData holds the 9 words of self.cfg: best score, options,
             # 7 words of keys (a data object, at an address in the heap)
-            if 'TetrisData' in s and 'RCL' in s:
+            if s.startswith("IFERR 'TetrisData' RCL"):
                 cfg = getattr(self, 'cfg', None)
                 self.stack.append(self.new_data(
                     struct.pack('<9i', *cfg) if cfg else b''))
-            elif 'TetrisData' in s and 'STO' in s:
+            elif "IFERR 'TetrisData' STO " in s:
                 addr, n = self.stack.pop()
                 self.cfg = list(struct.unpack('<%di' % (n // 4),
                                               bytes(uc.mem_read(addr, n))))
