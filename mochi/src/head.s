@@ -408,9 +408,10 @@ st_kc:
         bne st_nomem
         bl load_best
         b main_mem
-st_nomem:
-        bl no_memory_screen
-        b main_quit
+st_nomem:                       @ An RPL error (nothing was drawn or pushed)
+        bl clock_back
+        ldr r0, =SRC_NOMEM
+        b mq_eval
 main_mem:
         bl flush_keys
 
@@ -516,6 +517,15 @@ cl_loop:
         subs r0, #1
         bx lr
 
+@ clock_back: clock wakeups back as they were
+clock_back:
+        ldr r1, [r11, #U_SDB]
+        ldr r0, [r1]
+        ldr r2, [r11, #U_CLKWK]
+        orr r0, r0, r2
+        str r0, [r1]
+        bx lr
+
 @ Quitting. Storing a variable moves objects in RPL memory, our code
 @ included, so the store is the very last thing we do: push the best
 @ score and the sound setting, and jump to Evaluate with the stores.
@@ -525,11 +535,7 @@ main_quit:
         bl sound_silence
         bl clear_screen
         bl refresh
-        ldr r1, [r11, #U_SDB]   @ Clock wakeups back as they were
-        ldr r0, [r1]
-        ldr r2, [r11, #U_CLKWK]
-        orr r0, r0, r2
-        str r0, [r1]
+        bl clock_back
         ldr r0, [r11, #U_BESTNEW]
         cmp r0, #0
         beq mq_plain
@@ -573,6 +579,7 @@ mq_plain:                       @ Nothing to store: DB48x's screen back
 
 SRC_LOAD:       .asciz "IFERR 'MochiData' RCL THEN DROP Data \"\" END"
 SRC_DROP:       .asciz "DROP"
+SRC_NOMEM:      .asciz "\"Not enough memory\" DOERR"
 @ 0 FREEZE: DB48x redraws its whole screen (header, stack, menu), which
 @ the game drew over
 @ MochiData is stored where it was found (RCL also looks in the enclosing

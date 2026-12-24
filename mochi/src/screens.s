@@ -493,27 +493,6 @@ the_end_screen:
         pop {r4, pc}
         .ltorg
 
-@ no_memory_screen: not enough RPL memory for the scratch area: say so,
-@ wait for a key
-no_memory_screen:
-        push {r4, lr}
-        bl clear_screen
-        movs r1, #90
-        ldr r2, =STR_NOMEM
-        movs r3, #2
-        bl text_mid
-        movs r1, #130
-        ldr r2, =STR_NOMEM2
-        movs r3, #1
-        bl text_mid
-        bl refresh
-        bl flush_keys
-        bl wait_key
-        pop {r4, pc}
-        .ltorg
-
-STR_NOMEM:      .asciz "NOT ENOUGH MEMORY"
-STR_NOMEM2:     .asciz "MOCHI NEEDS ABOUT 16 KB OF FREE MEMORY"
 STR_TITLE:      .asciz "MOCHI"
 STR_HELP1:      .asciz "4 6: TILT   8: SQUASH, LET GO: JUMP"
 STR_HELP2:      .asciz "2: SPLIT INTO LITTLE MOCHIS   -: MERGE THEM"
