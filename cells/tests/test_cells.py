@@ -157,7 +157,6 @@ c('a digit edits BORN', g.get('S_BORN') == b0 ^ 64)
 g.key('BSP'); g.key('F4'); g.key('K5'); g.key('K6'); g.key('K5')
 s = planes()
 c('drawing two cells', s.sum() == 2, s.sum())
-g.save('/tmp/s/cd.png', 1)
 g.key('F4'); g.key('F6'); g.key('ENTER')
 for f in range(5):
     for k in ('F4', 'K5', 'K8', 'K5', 'F5', 'DOT', 'F1', 'F1', 'F1', 'ENTER', 'F2', 'F3'):
