@@ -224,7 +224,8 @@ shot(j, 'machine')
 os.environ['CALC_FREE'] = '30000'
 m = load('go9')
 m.run(ms=300)
-c('too little memory: says so and stops', m.done and 'memory' in m.rlog[-1], m.rlog[-1:])
+c('too little memory: an RPL error, nothing on the stack',
+  m.done and m.rpl_error == 'Not enough memory' and not m.rpl, (m.rpl_error, m.rpl))
 del os.environ['CALC_FREE']
 code = calc_asm('go9')
 if code:

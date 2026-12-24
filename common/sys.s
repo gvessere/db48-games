@@ -107,8 +107,8 @@ model_set:
         bl flush_keys
         bl app_main
         b sys_quit
-st_nomem:                       @ Not enough memory, or DB48X too old: the
-        ldr r0, =SRC_NOMEM      @ message is left on the RPL stack
+st_nomem:                       @ Not enough memory, or DB48X too old: an
+        ldr r0, =SRC_NOMEM      @ RPL error (the stack is as it was)
         ldr r1, [r11, #U_BASE]
         ldr r2, [r9]
         cmp r2, #5
@@ -140,9 +140,9 @@ sq_eval:                        @ r0 = label of the command to evaluate
         .ltorg
 
 SRC_REDRAW:     .asciz "0 FREEZE"
-SRC_NOMEM:      .asciz "\"Not enough memory\" 0 FREEZE"
-SRC_OLD:        .asciz "\"Needs DB48X 0.10.0s3 or later\" 0 FREEZE"
-SRC_FREE:       .asciz "FreeMemory"
+SRC_NOMEM:      .asciz "\"Not enough memory\" DOERR"
+SRC_OLD:        .asciz "\"Needs DB48X 0.10.0s3 or later\" DOERR"
+SRC_FREE:       .asciz "GC DROP FreeMemory" @ (FreeMemory counts garbage as used)
 SRC_DROP:       .asciz "DROP"
         .align 2
 

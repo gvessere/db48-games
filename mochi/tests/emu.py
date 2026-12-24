@@ -136,6 +136,7 @@ class Game:
         self.redraws = []       # what 0 FREEZE popped (DB48x redraws)
         self.rvars = {} if rvars is None else rvars
         self.rlog = []
+        self.rpl_error = None
         self.minsp = STACK_TOP
         self.keep_frames = False
         self.resume_at = None
@@ -291,6 +292,11 @@ class Game:
         elif name == 'Evaluate':
             src = plain_sto(bytes(mu.mem_read(r0, r1)).decode())
             self.rlog.append(src)
+            m = re.fullmatch(r'"([^"]*)" DOERR', src)
+            if m:                       # An RPL error with this message
+                self.rpl_error = m.group(1)
+                src = ''
+                res = 1
             self.rpl_eval(src.split())
         elif name == 'NewData':
             self.rpl.append(self.new_data(bytes(r0)))
@@ -351,6 +357,8 @@ class Game:
                 self.redraws.append(self.rpl.pop())
             elif t == 'DROP':
                 self.rpl.pop()
+            elif t == 'GC':             # What it freed
+                self.rpl.append(0)
             elif t == 'FreeMemory':     # (CALC_FREE: bytes free, to test
                 self.rpl.append(int(os.environ.get('CALC_FREE', 100000)))
             else:
