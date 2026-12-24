@@ -10,7 +10,9 @@ The blob is a ring of N points, a bag of jelly. Each step (1/60 s):
      length (KE: soft, so the skin stretches), the area to its size (the
      pressure inside, KA), the shape a little towards a circle turned as
      the blob is turned (KS: weak, so it wobbles), and points inside the
-     ground are pushed out along the distance field's slope.
+     ground are pushed out along the distance field's slope, and so are
+     the middles of long edges. An outline folded over itself is pulled
+     more towards the circle.
   3. Friction: points touching the ground lose part of their sliding
      speed, so the blob rolls instead of sliding.
 A jump: while the jump key is held, the blob is pulled towards a wide,
@@ -161,7 +163,7 @@ class Blob:
             sqa, sqb = SQUASH_X, SQUASH_Y
         else:
             sqa = sqb = 1.0
-        for _ in range(ITER):
+        for pas in range(ITER):
             for k in range(N):              # Edges
                 m = (k + 1) % N
                 dx, dy = px[m] - px[k], py[m] - py[k]
@@ -191,14 +193,20 @@ class Blob:
             # along and across gravity), turned as the blob is turned
             cx, cy = sum(px) / N, sum(py) / N
             c = s_ = 0.0
+            lx, ly = px[-1] - cx, py[-1] - cy
+            folded = False      # A point behind the one before?
             for k in range(N):
                 qx, qy = self.unit[k]
                 rx, ry = px[k] - cx, py[k] - cy
+                folded = folded or lx * ry - ly * rx < 0
+                lx, ly = rx, ry
                 c += rx * qx + ry * qy
                 s_ += qx * ry - qy * rx
             ln = math.sqrt(c * c + s_ * s_) + 1e-9
             c, s_ = c / ln * self.r, s_ / ln * self.r
             ks = KS * (R_MIN / self.r) ** 2 * (KSQ if self.charge else 1.0)
+            if folded:
+                ks = max(ks, 2 * KS)
             an, bn = -self.gn[0], -self.gn[1]   # into the ground
             for k in range(N):
                 qx, qy = self.unit[k]
@@ -222,6 +230,22 @@ class Blob:
                     px[k] += nx * (RP - d)
                     py[k] += ny * (RP - d)
                     self.nx[k], self.ny[k] = nx, ny
+            for k in range(-1, N - 1) if pas % 2 else ():   # Edges' middles
+                m = k + 1
+                if (px[m] - px[k]) ** 2 + (py[m] - py[k]) ** 2 <= 16:
+                    continue
+                d, nx, ny = self.f.sample((px[k] + px[m]) / 2, (py[k] + py[m]) / 2)
+                if d >= RP:
+                    continue
+                out = min(RP - d, 2.0)
+                nx, ny = py[k] - py[m], px[m] - px[k]   # Into the blob
+                ln = math.sqrt(nx * nx + ny * ny)
+                nx, ny = nx / ln, ny / ln
+                for n in (k, m):
+                    px[n] += nx * out
+                    py[n] += ny * out
+                    if self.nx[n] == 0 and self.ny[n] == 0:
+                        self.nx[n], self.ny[n] = nx, ny
         touched = False
         for k in range(N):                  # Friction
             nx, ny = self.nx[k], self.ny[k]

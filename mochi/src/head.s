@@ -133,6 +133,10 @@
         .equ QY, 672            @ (to draw between steps)
         .equ GX, 768            @ Scratch: area slope of each point
         .equ GY, 864
+        .equ B_X0, GX           @ Between blobs, there: the bounding box
+        .equ B_X1, GX + 4
+        .equ B_Y0, GX + 8
+        .equ B_Y1, GX + 12
         .equ B_R, 960           @ Radius now (grows towards RU sqrt(mass))
         .equ B_CX, 964          @ Centre (mean of the points)
         .equ B_CY, 968

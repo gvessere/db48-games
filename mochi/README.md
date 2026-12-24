@@ -131,6 +131,11 @@ it. Squashing pulls the shape towards a wide, flat ellipse along the
 ground it touches instead. Growing just changes the radius the
 constraints aim for, a little each step.
 
+A blob's points are up to 8 pixels apart, more when it stretches, so the
+middles of its edges are kept out of the ground too: a thin ledge or a
+sharp corner does not poke in between two points. An outline squashed
+until it folds over itself is pulled back harder until it unfolds.
+
 **Many blobs.** There can be up to eight. Each is a record of about
 1.2 KB (its points and its own values): too much for the native code's
 small stack, so, as Chess does for its hash table, the game borrows
@@ -140,7 +145,7 @@ Nothing else is allocated while the game runs, so it cannot move; it is
 dropped before quitting. After each step, every two blobs that touch
 either merge (the lighter into the heavier, which then grows smoothly)
 or, within three seconds of a split, push each other's points out of
-their circles. The camera follows their centre of mass.
+their outlines, and move apart as a whole if one is deep in the other. The camera follows their centre of mass.
 
 **The ground** is not made of tiles. Each level is drawn from smooth
 shapes on a PC (`tools/levels.py`) and kept as a *signed distance field*:
