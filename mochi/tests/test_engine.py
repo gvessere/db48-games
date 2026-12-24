@@ -43,7 +43,7 @@ solid = levels.LEVELS[0]().finish().solid
 g = load()
 goto_level(g, 0)
 set_mass(g, 16)
-teleport(g, 885, 380)
+teleport(g, 885, 532)
 deep = []
 for t in range(100):
     g.held = [K['K4']] if t < 60 else [K['K6']]
@@ -74,7 +74,7 @@ c('split Mochis stay out of each other', many > 1 and tangled <= 5, (many, tangl
 # jumping and without being stung
 g = load()
 goto_level(g, 1)
-for m, x, y in ((1, 1245, 450), (2, 1245, 450), (8, 1245, 450), (16, 1425, 425)):
+for m, x, y in ((1, 1245, 800), (2, 1245, 800), (8, 1245, 800), (16, 1425, 775)):
     b = g.word(O['U_BLOBS'], False)
     g.held = []
     set_mass(g, m)

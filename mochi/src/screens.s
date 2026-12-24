@@ -255,7 +255,7 @@ level_intro:
         bl buf_mid
         add r0, r11, #U_BUF     @ 30 BERRIES TO FIND
         ldrh r1, [r4, #20]
-        movs r2, #2
+        movs r2, #3
         bl put_numz
         ldr r1, =STR_TOFIND
         bl put_str
@@ -294,7 +294,7 @@ level_clear_screen:
         movs r1, #60
         udiv r0, r0, r1
         str r0, [r11, #U_SECS]
-        rsbs r6, r0, #180
+        rsbs r6, r0, #PAR
         it lt
         movlt r6, #0
         movs r0, #20
@@ -314,12 +314,12 @@ level_clear_screen:
         ldr r1, =STR_BERRIES
         bl put_str
         ldr r1, [r11, #U_EATEN]
-        movs r2, #2
+        movs r2, #3
         bl put_numz
         movs r1, #'/'
         strb r1, [r0], #1
         ldr r1, [r11, #U_BERRIES]
-        movs r2, #2
+        movs r2, #3
         bl put_numz
         mov r1, r4
         movs r7, #80

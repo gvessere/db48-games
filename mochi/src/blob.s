@@ -8,7 +8,9 @@
 @  nothing (distances are kept up to 12 pixels only, so most blocks away
 @  from an edge are the same): sample (i, j) is byte (j & 3) * 8 + (i & 7)
 @  of the block whose number is the halfword (j >> 2) * U_GW + (i >> 3)
-@  of the block map U_FIELD; the blocks start at U_BLK.
+@  of the block map U_FIELD; the blocks start at U_BLK. Bit 15 of the
+@  halfword is not part of the number: it is 1 where the ground is ice,
+@  slippery (blob_friction) and drawn otherwise (ground_line).
 @
 @  There are up to MAXB blobs: Mochi splits into small ones (key 2), and
 @  they merge again when they touch (MERGE_WAIT steps after a split at
@@ -507,8 +509,9 @@ cn_loop:
 @ ----------------------------------------------------------------------------
 @  blob_ground: points inside the ground (closer to its edge than RP)
 @  are pushed out along the field's slope; the direction is kept for
-@  friction
-@    r4 point    r6 count    s16 RP
+@  friction. A point that went past the middle of a thin ledge goes back
+@  towards the blob's centre: out along the slope would be through it.
+@    r4 point    r6 count    s16 RP    s8, s9 centre (from blob_shape)
 @ ----------------------------------------------------------------------------
 blob_ground:
         push {r4, r6, lr}
@@ -540,6 +543,25 @@ bg_dir:
         vsub.f32 s0, s16, s0    @ Out by RP - distance
         vldr s3, [r4, #PX]
         vldr s4, [r4, #PY]
+        vsub.f32 s5, s8, s3     @ Would that be away from its centre, by
+        vsub.f32 s6, s9, s4     @ more than 4 pixels? It is past the middle
+        vmul.f32 s7, s1, s5     @ of a thin ledge
+        vmla.f32 s7, s2, s6
+        vldr s10, [r11, #K_HALF]
+        vmul.f32 s10, s10, s10
+        vldr s11, [r11, #K_16]
+        vmul.f32 s10, s10, s11
+        vadd.f32 s7, s7, s10
+        vcmp.f32 s7, #0.0
+        vmrs APSR_nzcv, fpscr
+        bge bg_out
+        vmul.f32 s7, s5, s5     @ Back towards the centre, 4 pixels
+        vmla.f32 s7, s6, s6
+        vsqrt.f32 s7, s7
+        vdiv.f32 s1, s5, s7
+        vdiv.f32 s2, s6, s7
+        vmov.f32 s0, s10
+bg_out:
         vmla.f32 s3, s1, s0
         vmla.f32 s4, s2, s0
         vstr s3, [r4, #PX]
@@ -635,12 +657,16 @@ bs_out:                         @ The point r0 by s0 along s1, s2
 
 @ ----------------------------------------------------------------------------
 @  blob_friction: a point touching the ground loses FRIC of its sliding
-@  speed (along the ground), so the ring rolls. B_AIR: steps since any
-@  point touched.
-@    r0 point    r1 count    r2 1 if any touched
+@  speed (along the ground), so the ring rolls; on ice, FRIC / 256 only.
+@  B_AIR: steps since any point touched.
+@    r0 point    r1 count    r2 1 if any touched    s9 FRIC / 256
 @ ----------------------------------------------------------------------------
 blob_friction:
+        push {r4, lr}
         vldr s8, [r11, #K_FRIC]
+        vldr s9, [r11, #K_16]
+        vdiv.f32 s10, s8, s9
+        vdiv.f32 s9, s10, s9
         mov r0, r10
         movs r1, #NP
         movs r2, #0
@@ -662,8 +688,32 @@ bf_loop:
         vmla.f32 s6, s3, s1
         vmls.f32 s2, s6, s0     @ Along it: t = v - vn n
         vmls.f32 s3, s6, s1
-        vmla.f32 s4, s2, s8     @ One step ago += t * FRIC
-        vmla.f32 s5, s3, s8
+        vldr s0, [r0, #PX]      @ Its block (64 x 32 pixels): ice?
+        vldr s1, [r0, #PY]
+        vcvt.s32.f32 s0, s0
+        vcvt.s32.f32 s1, s1
+        vmov r3, s0
+        vmov r12, s1
+        asr r3, r3, #6
+        asr r12, r12, #5
+        ldr r4, [r11, #U_GH]    @ (above and below the field: its edge)
+        subs r4, #1
+        cmp r12, r4, asr #2
+        it gt
+        asrgt r12, r4, #2
+        cmp r12, #0
+        it lt
+        movlt r12, #0
+        ldr r4, [r11, #U_GW]
+        mla r3, r12, r4, r3
+        ldr r4, [r11, #U_FIELD]
+        ldrh r3, [r4, r3, lsl #1]
+        vmov.f32 s0, s8
+        tst r3, #0x8000
+        it ne
+        vmovne.f32 s0, s9
+        vmla.f32 s4, s2, s0     @ One step ago += t * FRIC
+        vmla.f32 s5, s3, s0
         vstr s4, [r0, #OX]
         vstr s5, [r0, #OY]
 bf_next:
@@ -679,7 +729,7 @@ bf_next:
         it ne
         movne r0, #0
         str r0, [r10, #B_AIR]
-        bx lr
+        pop {r4, pc}
 
 @ ----------------------------------------------------------------------------
 @  blob_centre: B_CX, B_CY = mean of the points, B_VX, B_VY = their mean
@@ -823,6 +873,7 @@ sample:
         add r3, r3, r0, lsr #3
         ldr r2, [r11, #U_FIELD]
         ldrh r3, [r2, r3, lsl #1]
+        bfc r3, #15, #1         @ (bit 15: ice)
         ldr r2, [r11, #U_BLK]   @ Its byte
         add r2, r2, r3, lsl #5
         and r1, r1, #3

@@ -17,7 +17,7 @@ import gamebuild                    # noqa: E402
 
 GAME = gamebuild.Game(
     name='Mochi', var='Mochi', root=os.path.dirname(HERE),
-    sources=['head.s', 'play.s', 'blob.s', 'scratch.s', 'draw.s', 'text.s',
+    sources=['head.s', 'play.s', 'blob.s', 'scratch.s', 'unpack.s', 'draw.s', 'text.s',
              'screens.s', 'sound.s', 'data.s'],
     version='0.1')
 

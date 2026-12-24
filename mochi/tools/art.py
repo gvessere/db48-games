@@ -65,6 +65,28 @@ def urchin(phase):
     return _rows(g)
 
 
+def mushroom(squashed):
+    """A springy mushroom, 32 x 24: a spotted cap on a short stem"""
+    g = _grid(32, 24)
+    top, h = (10, 9) if squashed else (3, 13)
+    for y in range(top + h - 1, 24):        # Stem, white with black sides
+        for x in range(11, 21):
+            g[y][x] = '#' if x in (11, 12, 19, 20) or y == 23 else '.'
+    for y in range(h):                      # Cap
+        w = 15.5 * math.sqrt(1 - ((h - 1 - y) / h) ** 2)
+        for x in range(32):
+            if abs(x + 0.5 - 16) <= w:
+                g[top + y][x] = '#'
+    k = 0.6 if squashed else 1.0            # Spots
+    for sx, sy, r in ((8, 9, 2.6), (17, 5, 2.4), (24, 9, 2.4)):
+        for y in range(24):
+            for x in range(32):
+                if (x + 0.5 - sx) ** 2 + ((y + 0.5 - top - sy * k) / k) ** 2 <= r * r:
+                    if g[y][x] == '#' and y < top + h - 1:
+                        g[y][x] = '.'
+    return _rows(g)
+
+
 def flag(up):
     """A pole with a pennant, low or raised"""
     g = _grid(16, 26)
@@ -144,6 +166,8 @@ def split32(rows):
 
 _FL, _FR = split32(flower(False))
 _OL, _OR = split32(flower(True))
+_ML, _MR = split32(mushroom(False))
+_SL, _SR = split32(mushroom(True))
 
 # (name, rows, anchor x, anchor y), in the order of the SP_ numbers
 SPECK = [" .. ", "....", "....", " .. "]
@@ -173,6 +197,10 @@ SPRITES = [
     ('MOUTH', MOUTH, 2, 0),
     ('MOUTHO', MOUTH_O, 2, 1),
     ('SPECK', SPECK, 2, 2),
+    ('SPRING', _ML, 16, 13),
+    ('SPRINGR', _MR, 0, 13),
+    ('SPRINGS', _SL, 16, 13),
+    ('SPRINGSR', _SR, 0, 13),
 ]
 
 # ---------------------------------------------------------------------------

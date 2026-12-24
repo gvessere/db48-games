@@ -88,8 +88,8 @@ pl_done:
 @ ----------------------------------------------------------------------------
 @  load_level: set up level U_LEVEL from its start
 @  LEVELTAB entry (32 bytes): +0 blocks across, +2 samples down, +4
-@  width, +6 height (pixels), +8 block map, +12 objects (labels), +16
-@  start x, +18 start y, +20 berries, +22 objects, +24 name, +28 blocks
+@  width, +6 height (pixels), +8 packed ground, +12 objects (labels), +16
+@  start x, +18 start y, +20 berries, +22 objects, +24 name
 @ ----------------------------------------------------------------------------
 load_level:
         push {r4, r5, r6, lr}
@@ -114,15 +114,23 @@ load_level:
         ldrh r0, [r4, #2]
         subs r0, #2
         str r0, [r11, #U_JMAX]
+        ldr r0, [r11, #U_SCR]   @ The ground: unpacked after the rest of
+        ldr r1, =LVMAP          @ the scratch area
+        add r0, r0, r1
+        str r0, [r11, #U_FIELD]
+        ldrh r1, [r4]
+        ldrh r2, [r4, #2]
+        adds r2, #3
+        lsr r2, r2, #2
+        mul r1, r1, r2
+        add r0, r0, r1, lsl #1
+        str r0, [r11, #U_BLK]
         ldr r0, [r4, #8]
         add r0, r5
-        str r0, [r11, #U_FIELD]
+        bl unpack_level
         ldr r0, [r4, #12]
         add r0, r5
         str r0, [r11, #U_OBJ]
-        ldr r0, [r4, #28]
-        add r0, r5
-        str r0, [r11, #U_BLK]
         ldrh r0, [r4, #20]
         str r0, [r11, #U_BERRIES]
         ldrh r0, [r4, #22]
@@ -132,10 +140,13 @@ load_level:
         ldrh r0, [r4, #18]
         str r0, [r11, #U_SPAWNY]
         movs r0, #0
-        str r0, [r11, #U_TAKEN]
-        str r0, [r11, #U_TAKEN + 4]
-        str r0, [r11, #U_TAKEN + 8]
-        str r0, [r11, #U_TAKEN + 12]
+        add r1, r11, #U_TAKEN
+        movs r2, #8
+ll_taken:
+        str r0, [r1], #4
+        subs r2, #1
+        bne ll_taken
+        str r0, [r11, #U_SPRT]
         str r0, [r11, #U_EATEN]
         str r0, [r11, #U_TICKS]
         str r0, [r11, #U_RESULT]
@@ -573,6 +584,11 @@ objects_update:
         push {r4, r10, r11, lr}
         ldr r10, [r11, #U_BLOBS]
         movs r4, #MAXB
+        ldr r0, [r11, #U_SPRT]
+        cmp r0, #0
+        itt gt
+        subgt r0, #1
+        strgt r0, [r11, #U_SPRT]
 ou_blob:
         ldr r0, [r10, #B_ALIVE]
         cmp r0, #0
@@ -630,6 +646,9 @@ ou_loop:
         cmp r7, #O_GOAL
         it eq
         moveq r0, #16
+        cmp r7, #O_SPRING
+        it eq
+        moveq r0, #8
         vmov s3, r0
         vcvt.f32.s32 s3, s3
         vadd.f32 s3, s3, s18
@@ -643,6 +662,8 @@ ou_loop:
         beq ou_spike
         cmp r7, #O_FLAG
         beq ou_flag
+        cmp r7, #O_SPRING
+        beq ou_spring
         ldr r0, [r11, #U_GOALT] @ The flower
         cmp r0, #0
         bne ou_next
@@ -671,6 +692,29 @@ ou_berry:
         movs r0, #1
         str r0, [r11, #U_HUD]
         ldr r0, =SFX_BERRY
+        bl sfx_play
+        b ou_next
+ou_spring:                      @ A mushroom: unless the blob goes up
+        vldr s0, [r10, #B_VY]   @ already, it goes up at 9.5 pixels a step
+        vldr s1, [r11, #K_ONE]  @ (whatever its speed), and on sideways
+        vneg.f32 s1, s1
+        vcmp.f32 s0, s1
+        vmrs APSR_nzcv, fpscr
+        blt ou_next
+        movs r0, #19
+        vmov s1, r0
+        vcvt.f32.s32 s1, s1
+        vldr s2, [r11, #K_HALF]
+        vmul.f32 s1, s1, s2
+        vadd.f32 s0, s0, s1
+        vneg.f32 s0, s0
+        vstr s0, [r10, #B_JY]
+        movs r0, #99
+        str r0, [r10, #B_AIR]
+        str r5, [r11, #U_SPRI]
+        movs r0, #12
+        str r0, [r11, #U_SPRT]
+        ldr r0, =SFX_SPRING
         bl sfx_play
         b ou_next
 ou_flag:

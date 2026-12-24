@@ -226,9 +226,13 @@ class Blob:
                     ln = math.sqrt(nx * nx + ny * ny)
                     if ln < 1e-4:
                         nx, ny, ln = 0.0, -1.0, 1.0
-                    nx, ny = nx / ln, ny / ln
-                    px[k] += nx * (RP - d)
-                    py[k] += ny * (RP - d)
+                    nx, ny, out = nx / ln, ny / ln, RP - d
+                    x, y = cx - px[k], cy - py[k]
+                    if nx * x + ny * y < -4:    # Past the middle of a thin
+                        ln = math.hypot(x, y)   # ledge: back to the centre
+                        nx, ny, out = x / ln, y / ln, 4.0
+                    px[k] += nx * out
+                    py[k] += ny * out
                     self.nx[k], self.ny[k] = nx, ny
             for k in range(-1, N - 1) if pas % 2 else ():   # Edges' middles
                 m = k + 1
