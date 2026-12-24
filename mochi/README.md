@@ -89,7 +89,7 @@ turns the sound on or off, **EXIT** quits.
   as it touches one. Some
   levels hide berries in pockets under the ground, behind slots only
   little Mochis fit through (split again to get out if they merged
-  inside).
+  inside; in the Caves, a ramp leads out).
 - Leave the keys alone for two seconds and the Mochis come alive: each
   on its own rhythm, it looks left, then right, hops in place, hops a
   little to the left and to the right, and hops once more.

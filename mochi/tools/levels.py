@@ -79,6 +79,12 @@ class Level:
     def hole_box(self, x0, y0, x1, y1, r=8):
         self.solid &= ~self._rbox(x0, y0, x1, y1, r)
 
+    def ramp(self, x, x0, y0, x1, y1):
+        """Dig from x to x1, down to y0 up to x0, then up to y1 at x1"""
+        ys = np.interp(self.xx[0], [x0, x1], [y0, y1])
+        self.solid &= ~((self.xx >= x) & (self.xx < x1) & (self.yy > y1 - 40) &
+                        (self.yy < ys[None, :]))
+
     # objects ---------------------------------------------------------------
     def berry(self, x, y):
         self.objs.append(('berry', x, y))
@@ -210,9 +216,10 @@ def caves():
             (2550, 352), (2650, 352), (2780, 300), (3000, 280),
             (3300, 330), (3500, 260), (3800, 220), (4400, 240)])
     L.disc(560, 410, 22)                    # Stones to roll over
-    L.hole_box(1220, 434, 1460, 474, 12)    # A pocket under the floor,
-    L.hole_box(1232, 410, 1254, 444, 4)     # through slots only small
-    L.hole_box(1426, 410, 1448, 444, 4)     # Mochis fit
+    L.hole_box(1220, 434, 1412, 474, 12)    # A pocket under the floor,
+    L.hole_box(1228, 410, 1262, 444, 6)     # through a slot (small Mochis)
+    L.ramp(1386, 1400, 474, 1576, 408)      # and out up a ramp, gentle
+                                            # enough to roll up
     L.disc(1620, 410, 26)
     L.disc(2420, 302, 18)                   # Stalactites
     L.disc(3080, 288, 22)
@@ -222,11 +229,12 @@ def caves():
     L.arc(520, 600, 3, 30)
     L.arc(760, 980, 6)
     L.flag(1020)
-    L.arc(1200, 1310, 3)                    # In the low tunnel
-    L.arc(1270, 1410, 6, y=460)             # In the pocket
-    L.spike(1400)
-    L.arc(1440, 1560, 4)
+    L.berry(1200, L.on_ground(1200, 16))    # In the low tunnel
+    L.arc(1290, 1330, 2)
+    L.arc(1264, 1374, 6, y=460)             # In the pocket
+    L.arc(1440, 1560, 4)                    # Up the ramp
     L.arc(1590, 1650, 3, 10)
+    L.spike(1725)
     L.flag(1820)
     L.spike(1900)
     L.arc(1960, 2140, 5, 24)

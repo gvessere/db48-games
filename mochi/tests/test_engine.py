@@ -69,4 +69,26 @@ for t in range(100):
     many = max(many, len(rs))
     tangled += any(a is not b and inside(a[0].mean(), a[1].mean(), *b) for a in rs for b in rs)
 c('split Mochis stay out of each other', many > 1 and tangled <= 5, (many, tangled))
+
+# The pocket of level 2: any Mochi rolls out of it, up the ramp, without
+# jumping and without being stung
+g = load()
+goto_level(g, 1)
+for m, x, y in ((1, 1245, 450), (2, 1245, 450), (8, 1245, 450), (16, 1425, 425)):
+    b = g.word(O['U_BLOBS'], False)
+    g.held = []
+    set_mass(g, m)
+    teleport(g, x, y)
+    w(g, O['U_TILT'], 0)
+    g.run(ms=300)
+    g.held = [K['K6']]
+    hurt = False
+    for t in range(140):
+        g.run(ms=50)
+        set_mass(g, m)
+        hurt |= struct.unpack('<i', g.mu.mem_read(b + O['B_HURT'], 4))[0] > 0
+        if blob(g)['x'] > 1580:
+            break
+    c(f'level 2: a Mochi of mass {m} rolls out of the pocket',
+      blob(g)['x'] > 1580 and not hurt, (int(blob(g)['x']), hurt))
 c.done()
