@@ -6,11 +6,11 @@ whole screen leans, and Mochi, a soft wobbly blob of jelly, rolls down
 whichever way the ground now slopes. Squash it and let go, and the world
 jolts up and throws it into the air. Press 2 and Mochi splits into up
 to eight little Mochis that roll on their own and squeeze through gaps
-the big one can't; when they touch again, they merge. Four levels of
+the big one can't; when they touch again, they merge. Five levels of
 smooth hills, caves, cliffs and sky, and every berry makes Mochi visibly
 bigger.
 
-![The title with Mochi on its stage, the meadow leaning right, little Mochis in a hidden pocket, a big Mochi rolling down in the sky](screenshots.png)
+![The title with Mochi on its stage, little Mochis on a frozen pond, an ice slide under icicles, ledges and a mushroom in the cliffs, stalactites in the canyon, the climb in the sky](screenshots.png)
 
 ## Requirements
 
@@ -215,13 +215,13 @@ physics step, about 35,000 per Mochi.
 | `src/data.s` | Levels, sprites, font, tunes, physics constants (generated) |
 | `tools/build.py` | Builds the release files into `dist/` and the test program into `build/` |
 | `tools/gendata.py` | Generates `src/data.s` |
-| `tools/levels.py` | The four levels, as shapes |
+| `tools/levels.py` | The five levels, as shapes |
 | `tools/sim.py` | The blob's physics in Python, step for step as in `blob.s`: to tune the numbers (they go to `data.s` from here) |
 | `tools/art.py`, `tools/music.py` | Sprites and font; tunes and effects (all original) |
 | `tools/preview.py` | Draws each level as the game does, with its objects, to `build/` |
 | `tests/emu.py` | Unicorn emulator with DMCP and DB48x API stubs |
 | `tests/bot.py` | A test player |
-| `tests/test_play.py` | The test player gets through the four levels |
+| `tests/test_play.py` | From one level to the next, and the end |
 | `tests/test_calcasm.py` | The program built by the calculator's `ASM` plays exactly like the one built by GNU as |
 | `tests/play_level.py` | One level with the test player |
 | `tests/demo_screens.py` | Makes `screenshots.png` |
