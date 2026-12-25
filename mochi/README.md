@@ -22,7 +22,8 @@ from the [`built-in-assembler` branch of gvessere/db48x](https://github.com/gves
 The [main page](../README.md#firmware) explains how to install it.
 
 The game runs on either hardware: the original DM42, or the DM42n and
-DM32. It finds out which calculator it is on when it starts.
+DM32. It takes 43 KB of memory, and another 45 KB while it runs.
+It finds out which calculator it is on when it starts.
 
 ## Install
 
@@ -89,7 +90,7 @@ turns the sound on or off, **EXIT** quits.
   as it touches one. Some
   levels hide berries in pockets under the ground, behind slots only
   little Mochis fit through (split again to get out if they merged
-  inside).
+  inside; in the Caves, a ramp leads out).
 - Leave the keys alone for two seconds and the Mochis come alive: each
   on its own rhythm, it looks left, then right, hops in place, hops a
   little to the left and to the right, and hops once more.
@@ -98,20 +99,27 @@ turns the sound on or off, **EXIT** quits.
   is gone, and when the last one is gone, Mochi starts again from the
   last **flag** reached.
 - Each level ends at the **flower**. Your score: 100 a berry, 1000 more
-  for all of them, and 20 a second under three minutes. The best score is
+  for all of them, and 20 a second under five minutes. The best score is
   kept with the sound setting in a data object in the variable `MochiData`
   (DB48X native API 5 or later; with an older one, nothing is saved).
 
 ### The levels
 
-1. **Meadow**: hills to learn tilting, berries up in the air to jump for,
-   a dip, a ledge and a floating stone, then a long slide.
-2. **Caves**: under a roof, with stones on the floor, stalactites, and a
-   tunnel so low that a big Mochi has to squeeze through.
-3. **Cliffs**: islands over a rolling valley, a long climb, stepping
-   stones.
-4. **Sky**: a long climb of ramps and shelves, islands above it, then the
-   ride down.
+Each is a minute or two of rolling, longer to find every berry. **Ice**
+(a glassy rim, with bands of light inside) has almost no grip: Mochi
+speeds up faster there and glides on. **Mushrooms** throw it up, higher
+than a jump. Wherever you fall, there is a way out.
+
+1. **Meadow**: hills to learn on, the first mushrooms, stones over a
+   frozen pond, a tower of ledges, a slide with a jump at its end.
+2. **Caves**: a low tunnel, a pocket with a ramp out, a shaft to climb
+   from ledge to ledge, an ice cave with a long slide under icicles.
+3. **Cliffs**: islands over deep valleys, a wall to climb by its ledges,
+   a ski jump, crooked beams over urchins.
+4. **Canyon**: slides (two of them ice), crevasses to clear, a frozen
+   half pipe, a staircase, a cave of stalactites, floating beams.
+5. **Sky**: a climb to a frozen summit, then from cloud to cloud, and a
+   last slide down.
 
 ## How it works
 
@@ -131,6 +139,11 @@ it. Squashing pulls the shape towards a wide, flat ellipse along the
 ground it touches instead. Growing just changes the radius the
 constraints aim for, a little each step.
 
+A blob's points are up to 8 pixels apart, more when it stretches, so the
+middles of its edges are kept out of the ground too: a thin ledge or a
+sharp corner does not poke in between two points. An outline squashed
+until it folds over itself is pulled back harder until it unfolds.
+
 **Many blobs.** There can be up to eight. Each is a record of about
 1.2 KB (its points and its own values): too much for the native code's
 small stack, so, as Chess does for its hash table, the game borrows
@@ -140,7 +153,7 @@ Nothing else is allocated while the game runs, so it cannot move; it is
 dropped before quitting. After each step, every two blobs that touch
 either merge (the lighter into the heavier, which then grows smoothly)
 or, within three seconds of a split, push each other's points out of
-their circles. The camera follows their centre of mass.
+their outlines, and move apart as a whole if one is deep in the other. The camera follows their centre of mass.
 
 **The ground** is not made of tiles. Each level is drawn from smooth
 shapes on a PC (`tools/levels.py`) and kept as a *signed distance field*:
@@ -151,8 +164,21 @@ field between samples, white where it is positive, a black edge just
 inside, hatching deeper. So the hills stay smooth curves at any camera
 position and any angle. Distances are kept up to 12 pixels only, and the field is
 stored in blocks of 8 × 4 samples, each block once however often it is
-used: the sky and the deep ground cost almost nothing, and the four
-levels (4000 to 4400 pixels wide) take about 27 KB.
+used, with a map of the blocks. The five levels (7700 to 9600 pixels
+wide) would still take 98 KB: `tools/pack.py` packs them into 18 KB (each
+sample is guessed from its neighbours, and the errors go through an
+adaptive arithmetic coder), and the game unpacks one level when it starts.
+
+**Ice** is a bit in the map, for blocks of 64 × 32 pixels: points touching
+the ground there lose almost none of their sliding speed, and the inside
+is drawn with a thin inner line and bands of slanted lines.
+
+**Can the levels be finished?** `tools/route.py` makes sure: `route.c`
+does the physics exactly as the game does, bit for bit, and explores each
+level until it finds keys that lead to the flower without touching an
+urchin; `tests/test_routes.py` plays them on the real program. With
+`--traps`, it also looks for a way on from the ground everywhere, for a
+small, a middling and a full-size Mochi.
 
 **Drawing**: the view turns with the tilt, around the camera: screen
 pixel (x, y) shows the world point camera + x (cos, -sin) + y (sin, cos).
@@ -178,6 +204,7 @@ physics step, about 35,000 per Mochi.
 
 | Path | Contents |
 |---|---|
+| `src/unpack.s` | Unpacks a level's ground |
 | `src/head.s` | Settings, memory map, startup, main loop, quit |
 | `src/play.s` | A level: timing, keys, objects, the camera |
 | `src/blob.s` | The blob's physics, the distance field |

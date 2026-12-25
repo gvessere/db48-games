@@ -37,9 +37,18 @@ def main():
         L = make()
         q = L.field()
         im = Image.fromarray(render(q, L.w, L.h)).convert('RGB')
+        a = np.array(im)                    # The ice in blue
+        for y in range(0, L.h, 32):
+            for x in range(0, L.w, 64):
+                if L.icy(x, y):
+                    t = a[y:y + 32, x:x + 64]
+                    t[..., 0] = np.where(L.solid[y:y + 32, x:x + 64], 130, t[..., 0])
+                    t[..., 1] = np.where(L.solid[y:y + 32, x:x + 64], 200, t[..., 1])
+                    t[..., 2] = 255
+        im = Image.fromarray(a)
         dr = ImageDraw.Draw(im)
         col = dict(berry=(220, 0, 0), spike=(0, 0, 255), flag=(0, 160, 0),
-                   goal=(255, 0, 255))
+                   goal=(255, 0, 255), spring=(255, 120, 0))
         for kind, x, y in L.objs:
             r = 6 if kind == 'berry' else 8
             dr.ellipse((x - r, y - r, x + r, y + r), outline=col[kind], width=2)

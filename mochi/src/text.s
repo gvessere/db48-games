@@ -21,16 +21,16 @@ draw_hud:
         movs r3, #1
         movs r12, #1
         bl rect_c
-        add r0, r11, #U_BUF     @ BERRIES 12/30
+        add r0, r11, #U_BUF     @ BERRIES 012/030
         ldr r1, =STR_BERRIES
         bl put_str
         ldr r1, [r11, #U_EATEN]
-        movs r2, #2
+        movs r2, #3
         bl put_numz
         movs r1, #'/'
         strb r1, [r0], #1
         ldr r1, [r11, #U_BERRIES]
-        movs r2, #2
+        movs r2, #3
         bl put_numz
         movs r0, #4
         bl hud_buf
@@ -43,7 +43,7 @@ draw_hud:
         mla r1, r1, r2, r3
         movs r2, #6
         bl put_numz
-        movs r0, #128
+        movs r0, #140
         bl hud_buf
         add r0, r11, #U_BUF     @ TIME 1:05
         ldr r1, =STR_TIME

@@ -12,7 +12,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import art          # noqa: E402
-import levels       # noqa: E402
+import levels        # noqa: E402
+import pack          # noqa: E402
 import music        # noqa: E402
 import sim          # noqa: E402
 
@@ -79,7 +80,7 @@ def constants():
             S.HOP_V, S.HOP_SIDE]
 
 
-OBJ = {'berry': 1, 'spike': 2, 'flag': 3, 'goal': 4}
+OBJ = {'berry': 1, 'spike': 2, 'flag': 3, 'goal': 4, 'spring': 5}
 
 
 def main():
@@ -128,56 +129,57 @@ def main():
     L.append(f'        .equ NLEVELS, {len(levels.LEVELS)}')
     L.append(f'        .equ STAGE, {len(levels.LEVELS)}       @ The title\'s stage, after the levels')
     L.append('@ Levels: samples across (with the extra columns), samples down,')
-    L.append('@ blocks across, samples down, width, height, block map, objects,')
-    L.append('@ start x, start y, berries, objects, name, blocks')
+    L.append('@ blocks across, samples down, width, height, packed ground, objects,')
+    L.append('@ start x, start y, berries, objects, name')
     L.append('LEVELTAB:')
     body = []
-    sizes = []
+    sizes, size = [], 0
     for n, make in enumerate(levels.LEVELS + [levels.stage]):
         lv = make()
         q = lv.field()
         gh, gw = q.shape
         nb = sum(1 for o in lv.objs if o[0] == 'berry')
-        assert len(lv.objs) <= 128, 'at most 128 objects a level'
+        assert len(lv.objs) <= 256, 'at most 256 objects a level'
         assert lv.w % levels.CELL == 0 and lv.h % levels.CELL == 0
         bw = (gw + 2 + 7) // 8 + 1
         L.append(f'        .hword {bw}, {gh}, {lv.w}, {lv.h}')
         L.append(f'        .word FIELD{n}, OBJS{n}')
         L.append(f'        .hword {lv.start[0]}, {lv.start[1]}, {nb}, {len(lv.objs)}')
-        L.append(f'        .word NAME{n}, BLOCKS{n}')
+        L.append(f'        .word NAME{n}, 0')
         body.append(f'NAME{n}:  .asciz "{lv.name}"')
         body.append('        .align 2')
         body.append(f'OBJS{n}:')
         for kind, x, y in lv.objs:
             body.append(f'        .hword {OBJ[kind]}, {int(x)}, {int(y)}, 0')
-        # The field, in blocks of 8 x 4 samples (32 bytes), each stored
-        # once however many times it is used (the sky, deep ground): a
-        # map of block numbers (BW across, a halfword each), then the blocks.
+        # The field, in blocks of 8 x 4 samples (32 bytes), each kept once
+        # however many times it is used (the sky, deep ground): a map of
+        # block numbers (bit 15: ice), then the blocks; packed (pack.py).
         # The edge samples are repeated to fill the last blocks, and one
         # more column of blocks: the renderer reads up to 2 samples past
         # the screen.
         bw = (gw + 2 + 7) // 8 + 1
         bh = (gh + 3) // 4
         full = np.pad(q, ((0, bh * 4 - gh), (0, bw * 8 - gw)), mode='edge')
-        blocks, bmap = [], []
+        ids, bmap = {}, np.zeros((bh, bw), np.int32)
         for by in range(bh):
             for bx in range(bw):
                 blk = full[by * 4:by * 4 + 4, bx * 8:bx * 8 + 8].astype(np.int8).tobytes()
-                if blk not in blocks:
-                    blocks.append(blk)
-                bmap.append(blocks.index(blk))
-        sizes.append((lv.name, len(blocks), bw, bh))
+                bmap[by, bx] = ids.setdefault(blk, len(ids)) | lv.icy(bx * 64, by * 32) << 15
+        assert len(ids) <= 512, 'at most 512 different blocks a level'
+        data, blocks = pack.encode(bmap, full)
+        assert blocks == b''.join(ids)
+        size = max(size, 2 * bmap.size + len(blocks))
+        sizes.append((lv.name, len(data), bw, bh))
         body.append(f'FIELD{n}:')
-        for i in range(0, len(bmap), 24):
-            body.append('        .hword ' + ', '.join(str(v) for v in bmap[i:i + 24]))
-        body.append('        .align 3')
-        body.append(f'BLOCKS{n}:')
-        for blk in blocks:
-            words = struct.unpack('<8I', blk)
-            for i in range(0, 8, 8):
-                body.append('        .word ' + ', '.join('0x%08X' % w for w in words[i:i + 8]))
-        body.append('        .align 2')
+        data += bytes(-len(data) % 4)
+        words = struct.unpack(f'<{len(data) // 4}I', data)
+        for i in range(0, len(words), 8):
+            body.append('        .word ' + ', '.join('0x%08X' % w for w in words[i:i + 8]))
     L += body
+    L.append(f'        .equ LVSIZE, {size + 7 & ~7}    @ Bytes of the biggest level, unpacked')
+    L.append(f'        .equ UP_NPROB, {pack.NPROB}    @ Packed levels: numbers of the questions')
+    for k in ('LEFT', 'UP', 'NEW', 'NUM', 'SAMPLE'):
+        L.append(f'        .equ UP_P{k}, {getattr(pack, "P_" + k)}')
 
     L.append('@ Font: 8 x 8, characters 32 to 95, a byte a row (bit 7 = left)')
     L.append('FONT8:')
@@ -190,7 +192,7 @@ def main():
     L.append('CODE_END:')
     with open(os.path.join(ROOT, 'src', 'data.s'), 'w') as fh:
         fh.write('\n'.join(L) + '\n')
-    print('src/data.s written:', ', '.join(f'{n} {b} blocks ({w} x {h})' for n, b, w, h in sizes))
+    print('src/data.s written:', ', '.join(f'{n} {b} bytes ({w} x {h} blocks)' for n, b, w, h in sizes))
 
 
 if __name__ == '__main__':

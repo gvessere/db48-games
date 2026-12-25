@@ -340,6 +340,18 @@ gl_rows:
         moveq r1, #0xAA
         movne r1, #0
         str r1, [r11, #U_HP]
+        ldr r1, [sp]            @ Inside the ice: nearly white, and bands
+        and r2, r1, #3          @ of thin slanted lines
+        ldr r3, =HATCH
+        ldr r0, [r11, #U_BASE]
+        add r3, r0
+        ldrb r0, [r3, r2]
+        str r0, [r11, #U_ICEG]
+        ands r2, r1, #7
+        ite eq
+        moveq r0, #0x08
+        movne r0, #0
+        str r0, [r11, #U_ICEF]
         ldr r4, [r11, #U_GA]
         ldr r5, [r11, #U_GB]
         ldrsh r0, [r4, #GR_MIN] @ Both rows of corners outside the
@@ -400,6 +412,8 @@ gl_cell:
         push {lr}
         ldrsh r0, [r4, #2]!     @ V1: down the cell's right side
         ldrsh r1, [r5, #2]!
+        tst r0, #1
+        bne gc_ice
         sub r1, r1, r0
         mul r1, r1, r6
         add r0, r0, r1, asr #2
@@ -441,6 +455,51 @@ gc_put:
         orr r8, r1, r8, lsl #8
         mov r7, r0
         pop {pc}
+@ Ice: the black edge (2 pixels), a white rim, a thin line 4 to 5 pixels
+@ down, then the inside
+gc_ice:
+        ldr r12, [r11, #U_ICEF]
+        tst r0, #2
+        it ne
+        ldrne r12, [r11, #U_ICEG]
+        sub r1, r1, r0
+        mul r1, r1, r6
+        add r0, r0, r1, asr #2
+        cmp r7, #0
+        ble gi_in
+        cmp r0, #0
+        bgt gc_white
+        b gi_mixed
+gi_in:
+        cmn r7, #160
+        bgt gi_mixed
+        cmn r0, #160
+        bgt gi_mixed
+        mov r1, r12
+        b gc_put
+gi_mixed:
+        lsl r2, r7, #3          @ D, in 1/256 pixel
+        sub r3, r0, r7
+        movs r1, #0
+        mov lr, #0x80
+gi_px:
+        cmp r2, #0
+        bgt gi_next
+        cmn r2, #512
+        bgt gi_ink
+        cmn r2, #1024
+        bgt gi_next
+        cmn r2, #1280
+        bgt gi_ink
+        tst r12, lr
+        beq gi_next
+gi_ink:
+        orr r1, r1, lr
+gi_next:
+        add r2, r2, r3
+        lsrs lr, lr, #1
+        bne gi_px
+        b gc_put
 
 @ grid_row: r0 = screen line, r1 = a row of GROW bytes: the field at
 @ the 53 corners x = 0, 8, ... 416 of that line, halfwords (1/32 pixel).
@@ -469,6 +528,17 @@ grid_row:
         sxth r8, r8
 gr_loop:
         bl field_v
+        tst r0, #1
+        beq gr_put
+        add r1, r4, r5, asr #1  @ Ice: bit 1 in the bands of light, that
+        ubfx r1, r1, #12, #7    @ lean in the world: x + y / 2 mod 128
+        cmp r1, #24
+        it lt
+        orrlt r0, r0, #2
+        cmp r8, #0              @ (never grey at once)
+        it lt
+        movlt r8, #0
+gr_put:
         strh r0, [r7], #2
         cmp r0, r10
         it lt
@@ -487,7 +557,7 @@ gr_loop:
         pop {r4-r10, pc}
 
 @ field_v: r4, r5 = world point (1/4096 pixel) -> r0 = the field there
-@ in 1/32 pixel, bilinear between the 4 samples around (outside the
+@ in 1/32 pixel (its two lowest bits: 0, or 1 on ice), bilinear between the 4 samples around (outside the
 @ field: the nearest). The 4 samples are usually in one block (see
 @ blob.s); when not, the block below or to the right is looked up too.
 @ (uses r1-r3, r12)
@@ -530,6 +600,8 @@ field_v:
         mla r4, r4, r12, r5
         ldr r12, [r11, #U_FIELD]
         ldrh r4, [r12, r4, lsl #1]
+        lsr r1, r4, #15         @ (r1 = 1 if it is ice)
+        bfc r4, #15, #1
         ldr r12, [r11, #U_BLK]  @ Sample (i, j) in it
         add r12, r12, r4, lsl #5
         add r12, r12, r3, lsl #3
@@ -540,7 +612,9 @@ field_v:
         ldrsb r3, [r12, #9]
         b fv_mix
 fv_slow:
+        push {r3, r9}           @ (r9: 1 if it is ice)
         bl blk_ptr              @ r2 = sample (i, j)
+        mov r9, r3
         mov r12, r2
         and r3, r1, #3          @ r12, r2 = samples (i, j), (i, j + 1)
         cmp r3, #3
@@ -559,7 +633,7 @@ fv_row:
         beq fv_col
         ldrsb r5, [r12, #1]     @ a10, a11 (same block)
         ldrsb r3, [r2, #1]
-        b fv_mix
+        b fv_slend
 fv_col:
         push {r4, r6}           @ (column i + 1 in the blocks to the right)
         adds r0, #1
@@ -569,6 +643,9 @@ fv_col:
         bl blk_ptr
         ldrsb r3, [r2]          @ a11
         pop {r4, r6}
+fv_slend:
+        mov r1, r9
+        pop {r2, r9}
 fv_mix:
         sub r5, r5, r4          @ top = a00 2048 + (a10 - a00) fx
         mul r5, r5, r7
@@ -580,9 +657,11 @@ fv_mix:
         mul r6, r6, r8
         add r0, r6, r4, lsl #11
         asr r0, r0, #19         @ (1/4 pixel x 2^22 -> 1/32 pixel)
+        bic r0, r0, #3          @ Bit 0: ice
+        orr r0, r0, r1
         pop {r4-r8, pc}
 
-@ blk_ptr: r0 = i, r1 = j -> r2 = address of sample (i, j) (uses r3)
+@ blk_ptr: r0 = i, r1 = j -> r2 = address of sample (i, j), r3 = 1 on ice
 blk_ptr:
         ldr r2, [r11, #U_GW]    @ Its block's number
         lsr r3, r1, #2
@@ -590,12 +669,16 @@ blk_ptr:
         add r3, r3, r0, lsr #3
         ldr r2, [r11, #U_FIELD]
         ldrh r3, [r2, r3, lsl #1]
+        push {r3}
+        bfc r3, #15, #1
         ldr r2, [r11, #U_BLK]   @ The sample in it
         add r2, r2, r3, lsl #5
         and r3, r1, #3
         add r2, r2, r3, lsl #3
         and r3, r0, #7
         add r2, r2, r3
+        pop {r3}
+        lsr r3, r3, #15
         bx lr
 
 @ lerp_pair: r0, r1 = two pairs of floats, s16 = t: r2 = the pair
@@ -851,6 +934,29 @@ bd_flag:
         bl add_sprite
         b bd_next
 bd_goal:
+        cmp r7, #O_SPRING
+        bne bd_flower
+        mov r7, r1              @ A mushroom: two halves; squashed just
+        mov r8, r2              @ after it threw a blob
+        movs r0, #SP_SPRING
+        ldr r1, [r11, #U_SPRI]
+        cmp r1, r5
+        bne bd_shroom
+        ldr r1, [r11, #U_SPRT]
+        cmp r1, #0
+        it gt
+        movgt r0, #SP_SPRINGS
+bd_shroom:
+        str r0, [sp, #-8]!
+        mov r1, r7
+        bl add_sprite
+        ldr r0, [sp], #8
+        adds r0, #1
+        mov r1, r7
+        mov r2, r8
+        bl add_sprite
+        b bd_next
+bd_flower:
         mov r7, r1              @ The flower: two halves
         mov r8, r2
         ldr r0, [r11, #U_GOALT] @ (open once reached)

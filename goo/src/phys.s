@@ -43,6 +43,7 @@ gs_shape:
         bl blob_edges
         bl blob_area
         bl blob_shape
+        bl blob_ends
         bl blob_walls
 gs_snext:
         add r10, r10, #BSIZE
@@ -60,6 +61,7 @@ gs_end:
         ldr r0, [r10, #B_ALIVE]
         cmp r0, #0
         beq gs_enext
+        bl blob_ends
         bl blob_walls           @ (collisions may have pushed it out)
         bl blob_contact
         bl blob_centre
@@ -535,6 +537,172 @@ bw_tank:
         vstr s17, [r10, #B_X1]
         vstr s18, [r10, #B_Y0]
         vstr s19, [r10, #B_Y1]
+        pop {r4, r6-r8, pc}
+
+@ ----------------------------------------------------------------------------
+@  blob_ends: the ends of the thick lines (and the discs) out of the blob.
+@  blob_walls only moves the blob's points: a disc smaller than the gap
+@  between two of them would go in through the edge. The edge nearest to
+@  the end moves away from it, or, if the end is inside, back over it
+@  (at most 4 pixels at a time), each of its points by how near it is.
+@    r4 end    r6 ends left    r7 line    r8 lines left
+@    s16, s17 the end    s18 radius + RP    s19 distance squared, best so far
+@    s20 its t    s21, s22 from the edge to the end    s23, s24 the edge
+@    r1, r2 the points of the edge
+@ ----------------------------------------------------------------------------
+blob_ends:
+        push {r4, r6-r8, lr}
+        add r7, r11, #OBS
+        ldr r8, [r11, #U_NOBS]
+bk_line:
+        cmp r8, #0
+        beq bk_done
+        mov r4, r7
+        movs r6, #2
+bk_end:
+        vldr s16, [r4]
+        vldr s17, [r4, #4]
+        vldr s18, [r7, #16]
+        vldr s0, [r11, #K_RP]
+        vadd.f32 s18, s18, s0
+        vldr s0, [r11, #K_TWO]  @ Away from the blob's box (as it was at
+        vadd.f32 s0, s0, s18    @ the last blob_walls)?
+        vldr s1, [r10, #B_X0]
+        vsub.f32 s1, s1, s0
+        vcmp.f32 s16, s1
+        vmrs APSR_nzcv, fpscr
+        blt bk_next
+        vldr s1, [r10, #B_X1]
+        vadd.f32 s1, s1, s0
+        vcmp.f32 s16, s1
+        vmrs APSR_nzcv, fpscr
+        bgt bk_next
+        vldr s1, [r10, #B_Y0]
+        vsub.f32 s1, s1, s0
+        vcmp.f32 s17, s1
+        vmrs APSR_nzcv, fpscr
+        blt bk_next
+        vldr s1, [r10, #B_Y1]
+        vadd.f32 s1, s1, s0
+        vcmp.f32 s17, s1
+        vmrs APSR_nzcv, fpscr
+        bgt bk_next
+        vldr s19, [r10, #B_AW]  @ (more than any distance squared)
+        vadd.f32 s19, s19, s19
+        vldr s15, [r11, #K_ONE]
+        vldr s14, [r11, #K_EPS]
+        vldr s13, [r11, #K_ZERO]
+        movs r1, #0
+        add r0, r10, #4 * NP - 4 @ Each edge, from the last point
+        mov r3, r10
+        movs r12, #NP
+bk_edge:
+        vldr s0, [r0, #PX]
+        vldr s1, [r0, #PY]
+        vldr s2, [r3, #PX]
+        vldr s3, [r3, #PY]
+        vsub.f32 s2, s2, s0     @ e
+        vsub.f32 s3, s3, s1
+        vsub.f32 s4, s16, s0    @ d = end - its first point
+        vsub.f32 s5, s17, s1
+        vmul.f32 s6, s2, s2     @ t = d . e / e . e, in 0..1
+        vmla.f32 s6, s3, s3
+        vadd.f32 s6, s6, s14
+        vmul.f32 s7, s4, s2
+        vmla.f32 s7, s5, s3
+        vcmp.f32 s7, #0.0
+        vmrs APSR_nzcv, fpscr
+        it le
+        vmovle.f32 s7, s13
+        ble bk_t
+        vcmp.f32 s7, s6
+        vmrs APSR_nzcv, fpscr
+        ite ge
+        vmovge.f32 s7, s15
+        vdivlt.f32 s7, s7, s6
+bk_t:
+        vmls.f32 s4, s2, s7     @ From the nearest point to the end
+        vmls.f32 s5, s3, s7
+        vmul.f32 s6, s4, s4
+        vmla.f32 s6, s5, s5
+        vcmp.f32 s6, s19
+        vmrs APSR_nzcv, fpscr
+        bge bk_enext
+        vmov.f32 s19, s6
+        vmov.f32 s20, s7
+        vmov.f32 s21, s4
+        vmov.f32 s22, s5
+        vmov.f32 s23, s2
+        vmov.f32 s24, s3
+        mov r1, r0
+        mov r2, r3
+bk_enext:
+        mov r0, r3
+        adds r3, #4
+        subs r12, #1
+        bne bk_edge
+        cmp r1, #0
+        beq bk_next
+        vsqrt.f32 s19, s19      @ The distance, negative inside; s21, s22
+        vadd.f32 s0, s19, s14   @ = the direction out of the blob
+        vdiv.f32 s21, s21, s0
+        vdiv.f32 s22, s22, s0
+        vmul.f32 s0, s21, s24
+        vmls.f32 s0, s22, s23
+        vcmp.f32 s0, #0.0
+        vmrs APSR_nzcv, fpscr
+        ittt lt
+        vneglt.f32 s19, s19
+        vneglt.f32 s21, s21
+        vneglt.f32 s22, s22
+        vsub.f32 s0, s18, s19   @ How far to move the edge
+        vcmp.f32 s0, #0.0
+        vmrs APSR_nzcv, fpscr
+        ble bk_next
+        vldr s1, [r11, #K_TWO]
+        vadd.f32 s1, s1, s1
+        vcmp.f32 s0, s1
+        vmrs APSR_nzcv, fpscr
+        it gt
+        vmovgt.f32 s0, s1
+        vsub.f32 s2, s15, s20   @ Shares 1 - t and t, over the sum of their
+        vmul.f32 s3, s2, s2     @ squares: the nearest point moves by s0
+        vmla.f32 s3, s20, s20
+        vdiv.f32 s0, s0, s3
+        vmul.f32 s2, s2, s0
+        vmul.f32 s3, s20, s0
+        vldr s4, [r1, #PX]
+        vldr s5, [r1, #PY]
+        vmls.f32 s4, s21, s2
+        vmls.f32 s5, s22, s2
+        vstr s4, [r1, #PX]
+        vstr s5, [r1, #PY]
+        vldr s4, [r2, #PX]
+        vldr s5, [r2, #PY]
+        vmls.f32 s4, s21, s3
+        vmls.f32 s5, s22, s3
+        vstr s4, [r2, #PX]
+        vstr s5, [r2, #PY]
+bk_next:
+        vldr s0, [r7]           @ A disc has only one end
+        vldr s1, [r7, #8]
+        vcmp.f32 s0, s1
+        vmrs APSR_nzcv, fpscr
+        bne bk_other
+        vldr s0, [r7, #4]
+        vldr s1, [r7, #12]
+        vcmp.f32 s0, s1
+        vmrs APSR_nzcv, fpscr
+        beq bk_lnext
+bk_other:
+        adds r4, #8
+        subs r6, #1
+        bne bk_end
+bk_lnext:
+        adds r7, #OSIZE
+        subs r8, #1
+        b bk_line
+bk_done:
         pop {r4, r6-r8, pc}
 
 @ ----------------------------------------------------------------------------

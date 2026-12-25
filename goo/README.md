@@ -68,7 +68,8 @@ lengths, the area, a little roundness, and push points out of walls. Blobs
 collide outline against outline: a point inside another blob goes out through
 its nearest edge on its own blob's side, and that edge gives way as much;
 blobs deep in each other also move apart as a whole, and an outline squashed
-until it folds is pulled back towards round. With 24 packed blobs the
+until it folds is pulled back towards round. Pegs and the ends of lines are
+tested against the blobs' edges too, not only the points against them. With 24 packed blobs the
 estimate is about 85 million cycles a second for the physics (of the DM42n's
 160 million); when the processor can't keep up, time slows down rather than
 the physics breaking. The original DM42 is half as fast.

@@ -47,6 +47,7 @@
 @    play.s     a level: timing, keys, objects, camera
 @    blob.s     the blobs' physics, splitting and merging, the field
 @    scratch.s  memory for the blobs, borrowed from RPL memory
+@    unpack.s   unpacking a level
 @    draw.s     rendering the play area: ground, blob, sprites
 @    text.s     rectangles, text, the score line
 @    screens.s  title, level intro, level clear, pause, the end
@@ -133,6 +134,10 @@
         .equ QY, 672            @ (to draw between steps)
         .equ GX, 768            @ Scratch: area slope of each point
         .equ GY, 864
+        .equ B_X0, GX           @ Between blobs, there: the bounding box
+        .equ B_X1, GX + 4
+        .equ B_Y0, GX + 8
+        .equ B_Y1, GX + 12
         .equ B_R, 960           @ Radius now (grows towards RU sqrt(mass))
         .equ B_CX, 964          @ Centre (mean of the points)
         .equ B_CY, 968
@@ -277,7 +282,8 @@
         .equ U_BX0, 504        @ Blob as drawn: rows covered (screen),
         .equ U_BY0, 508        @ first and last + 1
         .equ U_BY1, 512
-        .equ U_SPARE3, 516     @ (unused)
+        .equ U_ICEF, 516       @ Inside the ice, 8 pixels of this line:
+                               @ its plain part (its bands: U_ICEG)
         .equ U_NDL, 520        @ Entries in the sprite list
         .equ U_SND, 524        @ 1: sound on
         .equ U_MPTR, 528       @ Music: next note (0 = no music),
@@ -308,8 +314,8 @@
         .equ U_M1, U_BLK + 8    @ entries of the upper and lower samples,
         .equ U_ROFF0, U_BLK + 12 @ and the samples' rows in their blocks
         .equ U_ROFF1, U_BLK + 16 @ (x 8)
-        .equ U_TAKEN, U_BLK + 24 @ 128 bits: berry eaten, flag reached
-        .equ U_WX0, U_TAKEN + 16 @ Drawing: world x, y (1/4096 pixel) of
+        .equ U_TAKEN, U_BLK + 24 @ 256 bits: berry eaten, flag reached
+        .equ U_WX0, U_TAKEN + 32 @ Drawing: world x, y (1/4096 pixel) of
         .equ U_WY0, U_WX0 + 4   @ screen x 0 on the line of the camera,
         .equ U_SN12, U_WX0 + 8  @ sin and cos of the tilt (x 4096),
         .equ U_CS12, U_WX0 + 12
@@ -323,7 +329,10 @@
         .equ U_BUMP, U_WX0 + 44 @ The world's jolt: screen offset now,
         .equ U_BUMPT, U_WX0 + 48 @ steps since the jump (-1: none)
         .equ U_CXS, U_WX0 + 52
-        .equ WORK, U_WX0 + 56
+        .equ U_SPRI, U_WX0 + 56 @ The mushroom that just threw a blob up:
+        .equ U_SPRT, U_WX0 + 60 @ its object number, and steps left of it
+        .equ U_ICEG, U_WX0 + 64 @ Bands of light in the ice (see U_ICEF)
+        .equ WORK, U_WX0 + 72
 
 @ Sprite list entry
         .equ D_X, 0             @ Screen x of the left edge
@@ -337,6 +346,8 @@
         .equ O_SPIKE, 2
         .equ O_FLAG, 3
         .equ O_GOAL, 4
+        .equ O_SPRING, 5        @ A mushroom: it throws a blob up
+        .equ PAR, 300           @ Seconds: a level done faster gives points
         .equ OSIZE, 8           @ Object record: type, x, y (halfwords)
 
 @ Screen
@@ -595,5 +606,8 @@ SRC_REDRAW:     .asciz "0 FREEZE"
 
         .equ GROW, 128          @ One row of cell corners: 53 halfwords,
         .equ GR_MIN, 108        @ then their lowest and highest
-        .equ SCRATCH, MAXB * BSIZE + NDL * DLSIZE + 2 * GROW @ Bytes of
-                                @ scratch area
+        .equ LVMAP, MAXB * BSIZE + NDL * DLSIZE + 2 * GROW @ In the scratch
+                                @ area: the level's ground, unpacked: its
+                                @ map of blocks, then the blocks
+        .equ SCRATCH, LVMAP + LVSIZE @ Bytes of scratch area (LVSIZE: what the
+                                @ biggest level takes, in data.s)
