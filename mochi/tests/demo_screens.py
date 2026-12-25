@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Make the screenshots for the README (screenshots.png): the title with
-# Mochi alive on its stage, the meadow leaning right, little Mochis in the
-# meadow's hidden pocket, and a big Mochi rolling down in the sky. Run
-# tools/build.py first.
-from bot import *
+# Mochi alive on its stage, little Mochis on the meadow's frozen pond, and
+# moments of the routes test_routes.py plays (steps into them: choose new
+# ones after tools/route.py). Run tools/build.py first.
+from test_routes import *
 from PIL import Image
 
 shots = []
@@ -11,28 +11,36 @@ g = load()
 g.run(ms=2400)                  # The demo leans the stage right
 shots.append(g.image())
 
-
-def at(level, x, y, mass, keys, ms, split=False):
-    g = load()
-    goto_level(g, level)
-    set_mass(g, mass)
-    teleport(g, x, y)
-    if split:
-        g.run(ms=600)
-        g.tap(10, K['K2'])
-    g.held = keys
-    g.run(ms=ms)
-    return g.image()
+g = load()                      # Split on the ice
+goto_level(g, 0)
+set_mass(g, 14)
+teleport(g, 2200, 535)
+g.run(ms=600)
+g.tap(10, K['K2'])
+g.held = [K['K6']]
+g.run(ms=800)
+shots.append(g.image())
 
 
-shots.append(at(0, 560, 270, 5, [K['K6']], 700))
-shots.append(at(0, 800, 340, 10, [K['K6']], 1900, split=True))
-shots.append(at(3, 2850, 240, 20, [K['K6']], 1100))
-S, PAD = 1, 6
-out = Image.new('L', (2 * 400 * S + 3 * PAD, 2 * 240 * S + 3 * PAD), 128)
+def moment(level, step):
+    """The screen at that step of the level's route"""
+    got = []
+
+    def look(g, i):
+        if i == step:
+            got.append(g.image())
+    follow(level, look)
+    return got[0]
+
+
+shots.append(moment(1, 1704))   # Caves: the ice slide, under icicles
+shots.append(moment(2, 1064))   # Cliffs: ledges and a mushroom
+shots.append(moment(3, 1896))   # Canyon: stalactites
+shots.append(moment(4, 1448))   # Sky: the climb
+PAD = 6
+out = Image.new('L', (2 * 400 + 3 * PAD, 3 * 240 + 4 * PAD), 128)
 for i, im in enumerate(shots):
-    im = im.resize((400 * S, 240 * S), Image.NEAREST)
-    out.paste(im, (PAD + (i % 2) * (400 * S + PAD), PAD + (i // 2) * (240 * S + PAD)))
+    out.paste(im, (PAD + (i % 2) * (400 + PAD), PAD + (i // 2) * (240 + PAD)))
 path = os.path.join(HERE, '..', 'screenshots.png')
 out.save(path)
 print('wrote', os.path.normpath(path))
